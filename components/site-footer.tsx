@@ -1,0 +1,47 @@
+import Link from "next/link";
+import { contactDetails, localDemo } from "@/lib/config";
+
+export function SiteFooter() {
+  const { address, phone, phoneHref, zalo, messenger } = contactDetails();
+
+  return <footer className="footer">
+    <div className="wrap footer-main">
+      <div className="footer-brand">
+        <Link className="footer-logos" href="/" aria-label="NT Vina và Organic Green, trang chủ">
+          <img className="footer-logo-nt" src="/assets/home/nt-vina-outro.webp" alt="" width={280} height={170} loading="lazy" />
+          <span className="footer-logo-divider" aria-hidden="true" />
+          <img className="footer-logo-og" src="/assets/home/organic-green-outro.webp" alt="" width={1120} height={248} loading="lazy" />
+        </Link>
+        <p>Công ty TNHH Thực phẩm sạch Organic Green</p>
+        {address && <p>{address}</p>}
+      </div>
+
+      <nav aria-labelledby="footer-links-heading">
+        <h2 id="footer-links-heading">Khám phá</h2>
+        <ul className="footer-links">
+          <li><Link href="/gioi-thieu">Giới thiệu</Link></li>
+          <li><Link href="/san-pham">Sản phẩm</Link></li>
+          <li><Link href="/cong-dong">Cộng đồng</Link></li>
+          <li><Link href="/lien-he">Liên hệ</Link></li>
+        </ul>
+      </nav>
+
+      <section className="footer-contact" aria-labelledby="footer-contact-heading">
+        <h2 id="footer-contact-heading">Tư vấn chăn nuôi</h2>
+        {phoneHref ? <a className="footer-phone" href={phoneHref}>{phone}</a> :
+          <p>Gửi mã sản phẩm hoặc cho biết vật nuôi và giai đoạn nuôi.</p>}
+        <Link className="button footer-cta" href="/lien-he#nhan-tu-van">Nhận tư vấn <span aria-hidden="true">↗</span></Link>
+        {(zalo || messenger) && <div className="footer-social">
+          {zalo && <a href={zalo} target="_blank" rel="noopener noreferrer">Zalo</a>}
+          {messenger && <a href={messenger} target="_blank" rel="noopener noreferrer">Messenger</a>}
+        </div>}
+      </section>
+    </div>
+
+    <div className="wrap footer-bottom">
+      <p>© {new Date().getUTCFullYear()} Organic Green</p>
+      <Link href="/quan-tri">Quản trị</Link>
+      {localDemo() && <p className="footer-note">Bản nghiệm thu cục bộ · Sản phẩm và thông tin trong bản này dùng để kiểm thử.</p>}
+    </div>
+  </footer>;
+}

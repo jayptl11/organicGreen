@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
-import { canIndex, localDemo } from "@/lib/config";
+import { canIndex } from "@/lib/config";
 import "./globals.css";
 import "./brand.css";
 
@@ -26,16 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <a href="#noi-dung" className="skip-link">Đến nội dung chính</a>
       <SiteNav />
       <main id="noi-dung">{children}</main>
-      <footer className="footer">
-        <div className="wrap footer-main">
-          <div><Link href="/" className="brand"><img src="/assets/organic-green.png" alt="Organic Green" width={161} height={38} /></Link>
-            <p>Công ty TNHH Thực phẩm sạch Organic Green</p></div>
-          <nav className="footer-links" aria-label="Liên kết cuối trang">
-            <Link href="/gioi-thieu">Giới thiệu</Link><Link href="/san-pham">Sản phẩm</Link><Link href="/cong-dong">Cộng đồng</Link><Link href="/lien-he">Liên hệ</Link><Link href="/quan-tri">Quản trị</Link>
-          </nav>
-        </div>
-        {localDemo() && <p className="wrap footer-note">Bản nghiệm thu cục bộ · Sản phẩm và thông tin trong bản này dùng để kiểm thử.</p>}
-      </footer>
+      <SiteFooter />
     </body>
   </html>;
 }

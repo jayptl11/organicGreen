@@ -50,7 +50,8 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-padding-top: 92px; }
-body { margin: 0; color: var(--ink); background: var(--cream); font: 16px/1.55 var(--sans); }
+body { display: flex; min-height: 100vh; min-height: 100dvh; flex-direction: column; margin: 0; color: var(--ink); background: var(--cream); font: 16px/1.55 var(--sans); }
+#noi-dung { flex: 1 0 auto; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; }
 button { color: inherit; cursor: pointer; }
@@ -72,7 +73,7 @@ h3 { line-height: 1.23; }
 .button.outline:hover { background: var(--leaf); }
 .link-button { border: 0; padding: 0; background: transparent; color: inherit; text-align: left; font-weight: 650; }
 .inline-link { display: inline-flex; align-items: center; gap: .55rem; color: var(--forest); font-weight: 700; }
-.inline-link:hover, .footer a:hover, .link-button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.inline-link:hover, .footer a:not(.button):hover, .link-button:hover { text-decoration: underline; text-underline-offset: 4px; }
 .dim { color: var(--muted); }
 
 .masthead { position: sticky; top: 0; z-index: 5; background: var(--cream); border-bottom: 1px solid #e4e0d3; }
@@ -131,11 +132,29 @@ h3 { line-height: 1.23; }
 .contact-band { padding-block: 30px; color: #fffdf1; background: var(--forest); }
 .contact-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .contact-inner h2 { font-size: clamp(26px, 3.3vw, 45px); }
-.footer { background: #e9eadc; color: var(--deep); padding-block: 35px 17px; }
-.footer-main { display: flex; justify-content: space-between; gap: 22px; align-items: start; }
-.footer-main p { margin-top: 10px; font-size: .87rem; }
-.footer-links { display: flex; flex-wrap: wrap; gap: 17px 25px; align-items: center; font-size: .88rem; }
-.footer-note { padding-top: 15px; margin-top: 20px; border-top: 1px solid #d4d8c8; color: #4b5d4e; font-size: .8rem; }
+.footer {
+  padding-block: clamp(24px, 4.4vw, 52px) 18px;
+  color: #f5f2e6;
+  background: radial-gradient(ellipse at 8% 0%, #304b38, transparent 63%), #14291f;
+}
+.footer-main { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .75fr) minmax(0, 1fr); align-items: start; gap: clamp(22px, 6vw, 92px); }
+.footer h2 { margin-bottom: 9px; color: #f5db9b; font: 700 .96rem/1.3 var(--sans); letter-spacing: 0; }
+.footer-main p { max-width: 31ch; color: #dce5d8; font-size: .89rem; }
+.footer-brand p + p { margin-top: 5px; }
+.footer-logos { display: inline-flex; align-items: center; gap: clamp(10px, 1.5vw, 20px); max-width: 100%; margin-bottom: 14px; }
+.footer-logos img { height: auto; }
+.footer-logo-nt { width: clamp(63px, 7vw, 92px); flex: 0 0 auto; }
+.footer-logo-divider { flex: 0 0 1px; height: 35px; background: #f5db9b55; }
+.footer-logo-og { width: clamp(137px, 17vw, 224px); min-width: 0; }
+.footer-links { list-style: none; margin: 0; padding: 0; font-size: .89rem; }
+.footer-links a { display: inline-flex; align-items: center; min-height: 28px; }
+.footer-phone { display: inline-block; color: #fff9eb; font-weight: 700; }
+.footer-cta { margin-top: 12px; min-height: 42px; padding: 8px 15px; border-radius: 100px; color: #233023; background: linear-gradient(160deg, #fff3d6, #e5c570); font-size: .86rem; }
+.footer-cta:hover { background: #f6d891; }
+.footer-social { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: .83rem; }
+.footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: clamp(20px, 3vw, 32px); padding-top: 13px; border-top: 1px solid #e4efd137; color: #ced9cb; font-size: .8rem; }
+.footer-note { flex-basis: 100%; }
+.footer a:focus-visible { outline-color: #f7dc98; }
 
 .page { padding-block: 32px 70px; min-height: 70vh; }
 .crumb { display: flex; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: .83rem; margin-bottom: 25px; }
@@ -243,8 +262,8 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
   .journal-band .feature-copy { padding-left: 0; }
   .journal-band .feature-photo { grid-row: 1; }
   .contact-inner { flex-wrap: wrap; }
-  .footer-main { flex-direction: column; gap: 12px; }
-  .footer { padding-top: 22px; }
+  .footer-main { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 21px 16px; }
+  .footer-brand { grid-column: 1 / -1; }
   .page { padding-block: 20px 43px; }
   .crumb { margin-bottom: 14px; }
   .catalog-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; }

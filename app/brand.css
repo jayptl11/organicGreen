@@ -90,8 +90,6 @@ body:has(.masthead-public) .header-inner { height: 68px; }
 }
 .og-home-glass-on-photo:hover { --glass-fill: linear-gradient(155deg, #6b8977bf, #294838d9 52%, #1d3429ee); }
 
-body:has(.masthead-public) .footer { background: #192d23; color: #f5f3e8; }
-body:has(.masthead-public) .footer-note { color: #e1e6d8; border-color: #88a08759; }
 body:has(.masthead-public) .header-contact { font-family: "Be Vietnam Pro", "Segoe UI", sans-serif; font-weight: 700; }
 body:has(.masthead-public) .header-contact span { display: none; }
 
