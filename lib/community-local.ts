@@ -1,0 +1,270 @@
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type {
+  CommentDecision, CommunityComment, CommunityPost, Partner, PostContent, PostDecision, PublicComment, PublicPost, Topic,
+} from "./community";
+
+const directory = join(process.cwd(), ".local", "community");
+const demoPartner = "00000000-0000-4000-8000-000000000101";
+const demoPost = "00000000-0000-4000-8000-000000000102";
+export const demoPartnerEmail = "doitac@example.test";
+export const demoIllustration = "minh-hoa.webp";
+const state = globalThis as typeof globalThis & { ogCommunityLocal?: DatabaseSync };
+const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+const now = () => new Date().toISOString();
+
+function passwordHash(password: string, salt = randomBytes(16).toString("hex")) {
+  return salt + ":" + scryptSync(password, salt, 48).toString("hex");
+}
+
+function equal(a: string, b: string) {
+  return a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
+
+function db() {
+  if (state.ogCommunityLocal) return state.ogCommunityLocal;
+  mkdirSync(directory, { recursive: true });
+  const database = new DatabaseSync(join(directory, "community.sqlite"));
+  database.exec(`
+    pragma busy_timeout = 5000;
+    pragma journal_mode = WAL;
+    create table if not exists partners (
+      user_id text primary key, email text not null unique, display_name text not null,
+      status text not null, password text, invite_hash text, invite_expires integer
+    );
+    create table if not exists posts (
+      id text primary key, author_id text not null, slug text not null unique, approved text, pending text,
+      review_state text not null default 'pending', review_reason text, revision integer not null default 1,
+      hidden integer not null default 0, pinned integer not null default 0,
+      published_at text, updated_at text not null, reviewed_at text, reviewed_by text
+    );
+    create unique index if not exists single_pin on posts (pinned) where pinned = 1;
+    create table if not exists comments (
+      id text primary key, post_id text not null, guest_key text not null, display_name text not null, body text not null,
+      status text not null default 'pending', created_at text not null, reviewed_at text, reviewed_by text
+    );
+    create table if not exists likes (
+      post_id text not null, guest_key text not null, primary key (post_id, guest_key)
+    );
+  `);
+  database.prepare(`insert into partners (user_id, email, display_name, status)
+    values (?, ?, 'Đối tác minh họa', 'active') on conflict (user_id) do nothing`).run(demoPartner, demoPartnerEmail);
+  const example: PostContent = {
+    title: "Một buổi sáng ở khu úm gà", topic: "nhat-ky",
+    body: "Sáng nay mình ghi lại vài góc trong khu úm để cuối tuần cả đội cùng xem. Mỗi lần đi một vòng, mình thường chụp cùng một góc và thêm ngày vào tên ảnh.\n\nMọi người dùng sổ giấy hay thư mục ảnh để bàn giao giữa các ca?",
+    images: [demoIllustration], image_sizes: { [demoIllustration]: 233228 }, video: null,
+  };
+  // The fixture is initialized once and stays editable in subsequent demo runs.
+  database.prepare(`insert into posts (id, author_id, slug, approved, review_state, published_at, updated_at, pinned)
+    select ?, ?, 'mot-buoi-sang-o-khu-um', ?, 'approved', ?, ?, 1 where not exists (select 1 from posts)
+    on conflict (id) do nothing`).run(demoPost, demoPartner, JSON.stringify(example), now(), now());
+  state.ogCommunityLocal = database;
+  return database;
+}
+
+function transaction<T>(operation: (database: DatabaseSync) => T) {
+  const database = db();
+  database.exec("begin immediate");
+  try {
+    const result = operation(database);
+    database.exec("commit");
+    return result;
+  } catch (error) {
+    database.exec("rollback");
+    throw error;
+  }
+}
+
+function unpack(row: Record<string, unknown>): CommunityPost {
+  return {
+    ...row,
+    approved: row.approved ? JSON.parse(String(row.approved)) : null,
+    pending: row.pending ? JSON.parse(String(row.pending)) : null,
+    hidden: Boolean(row.hidden), pinned: Boolean(row.pinned),
+  } as CommunityPost;
+}
+
+export function localPartners() {
+  return db().prepare("select user_id, email, display_name, status from partners order by display_name").all()
+    .map((row) => ({ ...row }) as Partner);
+}
+
+export function localPartner(id: string) {
+  return (db().prepare("select user_id, email, display_name, status from partners where user_id = ?").get(id) as Partner | undefined) || null;
+}
+
+export function localInvite(email: string, name: string) {
+  const token = randomBytes(32).toString("hex");
+  transaction((database) => {
+    const current = database.prepare("select user_id, status from partners where email = ?").get(email);
+    if (current && current.status !== "invited") throw new Error("PARTNER_EXISTS");
+    const values = [digest(token), Date.now() + 24 * 60 * 60 * 1000] as const;
+    if (current) database.prepare("update partners set invite_hash = ?, invite_expires = ? where user_id = ?").run(...values, String(current.user_id));
+    else database.prepare(`insert into partners (user_id, email, display_name, status, invite_hash, invite_expires)
+      values (?, ?, ?, 'invited', ?, ?)`).run(randomUUID(), email, name, ...values);
+  });
+  return token;
+}
+
+export function localAcceptInvite(token: string, password: string) {
+  return transaction((database) => {
+    const hash = digest(token);
+    const row = database.prepare("select user_id from partners where invite_hash = ? and invite_expires > ? and status = 'invited'").get(hash, Date.now());
+    if (!row) return null;
+    const id = String(row.user_id);
+    database.prepare("update partners set status = 'active', password = ?, invite_hash = null, invite_expires = null where user_id = ?").run(passwordHash(password), id);
+    return id;
+  });
+}
+
+export function localPartnerLogin(email: string, password: string) {
+  const row = db().prepare("select user_id, password from partners where email = ? and status = 'active'").get(email);
+  if (!row) return null;
+  const stored = typeof row.password === "string" ? row.password : null;
+  const ok = stored ? equal(passwordHash(password, stored.split(":")[0]), stored)
+    : email === demoPartnerEmail && password === process.env.OG_DEMO_PASSWORD;
+  return ok ? String(row.user_id) : null;
+}
+
+export function localSetPartner(id: string, active: boolean) {
+  const previous = active ? "disabled" : "active";
+  const result = db().prepare("update partners set status = ? where user_id = ? and status = ?")
+    .run(active ? "active" : "disabled", id, previous);
+  if (!result.changes) throw new Error("PARTNER_CHANGED");
+}
+
+export function localPosts(author?: string) {
+  const sql = "select * from posts where review_state <> 'deleted'";
+  const rows = author
+    ? db().prepare(sql + " and author_id = ? order by updated_at desc").all(author)
+    : db().prepare(sql + " order by updated_at desc").all();
+  return rows.map(unpack);
+}
+
+export function localPost(id: string) {
+  const row = db().prepare("select * from posts where id = ?").get(id);
+  return row ? unpack(row) : null;
+}
+
+const visible = "approved is not null and hidden = 0 and review_state <> 'deleted'";
+
+export function localFeed({ slug, topic, offset, limit }: { slug?: string; topic?: Topic; offset: number; limit: number }) {
+  const filters = [visible];
+  const args: (string | number)[] = [];
+  if (slug) { filters.push("p.slug = ?"); args.push(slug); }
+  if (topic) { filters.push("json_extract(p.approved, '$.topic') = ?"); args.push(topic); }
+  const rows = db().prepare(`select p.id, p.slug, p.approved as content, p.published_at, p.pinned,
+    a.display_name as author_name, (select count(*) from likes l where l.post_id = p.id) as likes
+    from posts p join partners a on a.user_id = p.author_id where ${filters.join(" and ")}
+    order by p.pinned desc, p.published_at desc, p.id limit ? offset ?`).all(...args, limit, offset);
+  return rows.map((row) => ({ ...row, content: JSON.parse(String(row.content)), pinned: Boolean(row.pinned) }) as PublicPost);
+}
+
+export function localSubmit(id: string, author: string, slug: string, content: PostContent, revision: number) {
+  transaction((database) => {
+    if (localPartner(author)?.status !== "active") throw new Error("PARTNER_INACTIVE");
+    if (!revision) {
+      database.prepare("insert into posts (id, author_id, slug, pending, updated_at) values (?, ?, ?, ?, ?)")
+        .run(id, author, slug, JSON.stringify(content), now());
+    } else {
+      const result = database.prepare(`update posts set pending = ?, review_state = 'pending', review_reason = null,
+        updated_at = ?, revision = revision + 1 where id = ? and author_id = ? and revision = ? and review_state in ('approved', 'changes')`)
+        .run(JSON.stringify(content), now(), id, author, revision);
+      if (!result.changes) throw new Error("POST_CHANGED");
+    }
+  });
+}
+
+export function localModerate(id: string, revision: number, admin: string, decision: PostDecision, reason: string) {
+  transaction((database) => {
+    const post = localPost(id);
+    if (!post || post.revision !== revision || post.review_state === "deleted") throw new Error("POST_CHANGED");
+    switch (decision) {
+      case "approve":
+        if (post.review_state !== "pending" || !post.pending) throw new Error("POST_CHANGED");
+        post.approved = post.pending;
+        post.pending = null;
+        post.review_state = "approved";
+        post.review_reason = null;
+        post.published_at ??= now();
+        break;
+      case "return":
+        if (post.review_state !== "pending" || !reason) throw new Error("POST_CHANGED");
+        post.review_state = "changes";
+        post.review_reason = reason;
+        break;
+      case "pin":
+        if (!post.approved || post.hidden) throw new Error("POST_CHANGED");
+        database.prepare("update posts set pinned = 0, revision = revision + 1 where pinned = 1 and id <> ?").run(id);
+        post.pinned = true;
+        break;
+      case "unpin": post.pinned = false; break;
+      case "hide":
+        if (!post.approved) throw new Error("POST_CHANGED");
+        post.hidden = true;
+        post.pinned = false;
+        break;
+      case "restore":
+        if (!post.approved) throw new Error("POST_CHANGED");
+        post.hidden = false;
+        break;
+      case "delete":
+        post.review_state = "deleted";
+        post.hidden = true;
+        post.pinned = false;
+        post.pending = null;
+        break;
+    }
+    database.prepare(`update posts set approved = ?, pending = ?, review_state = ?, review_reason = ?, published_at = ?,
+      hidden = ?, pinned = ?, revision = revision + 1, updated_at = ?, reviewed_at = ?, reviewed_by = ? where id = ?`)
+      .run(post.approved ? JSON.stringify(post.approved) : null, post.pending ? JSON.stringify(post.pending) : null,
+        post.review_state, post.review_reason, post.published_at, Number(post.hidden), Number(post.pinned), now(), now(), admin, id);
+  });
+}
+
+export function localPublicComments(id: string, offset: number, limit: number) {
+  return db().prepare(`select c.id, c.display_name, c.body, c.created_at from comments c
+    where c.post_id = ? and c.status = 'approved' and exists (select 1 from posts where id = c.post_id and ${visible})
+    order by c.created_at desc, c.id limit ? offset ?`).all(id, limit, offset).map((row) => ({ ...row }) as PublicComment);
+}
+
+export function localComments(status: string, offset: number, limit: number) {
+  return db().prepare(`select id, post_id, display_name, body, status, created_at, reviewed_at, reviewed_by
+    from comments where status = ? order by created_at desc, id limit ? offset ?`).all(status, limit, offset)
+    .map((row) => ({ ...row }) as CommunityComment);
+}
+
+export function localAddComment(id: string, guest: string, name: string, body: string) {
+  transaction((database) => {
+    if (!database.prepare("select 1 from posts where id = ? and " + visible).get(id)) throw new Error("POST_UNAVAILABLE");
+    if (database.prepare("select 1 from comments where guest_key = ? and created_at > ?").get(guest, new Date(Date.now() - 30_000).toISOString())) {
+      throw new Error("COMMENT_RATE");
+    }
+    database.prepare("insert into comments (id, post_id, guest_key, display_name, body, created_at) values (?, ?, ?, ?, ?, ?)")
+      .run(randomUUID(), id, guest, name, body, now());
+  });
+}
+
+export function localModerateComment(id: string, status: CommentDecision, admin: string) {
+  const result = db().prepare("update comments set status = ?, reviewed_at = ?, reviewed_by = ? where id = ? and status <> 'deleted'")
+    .run(status, now(), admin, id);
+  if (!result.changes) throw new Error("COMMENT_CHANGED");
+}
+
+export function localLiked(id: string, guest: string) {
+  return Boolean(db().prepare("select 1 from likes where post_id = ? and guest_key = ?").get(id, guest));
+}
+
+export function localLike(id: string, guest: string, on: boolean) {
+  transaction((database) => {
+    if (!database.prepare("select 1 from posts where id = ? and " + visible).get(id)) throw new Error("POST_UNAVAILABLE");
+    database.prepare(on ? "insert into likes values (?, ?) on conflict do nothing" : "delete from likes where post_id = ? and guest_key = ?")
+      .run(id, guest);
+  });
+}
+
+export function localCommunityImage(id: string, file: string) {
+  return file === demoIllustration ? join(process.cwd(), "public", "assets", "khu-um.webp") : join(directory, "media", id, file);
+}

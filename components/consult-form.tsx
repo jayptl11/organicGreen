@@ -1,0 +1,33 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { requestConsultation } from "@/app/actions";
+import { ActionFeedback } from "./action-feedback";
+
+export function ConsultForm({ product, slug, submission, demo }: { product: string; slug: string; submission: string; demo: boolean }) {
+  const [result, action, pending] = useActionState(requestConsultation, {});
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [label, setLabel] = useState(product);
+  const [message, setMessage] = useState("");
+  if (result.success) return <section className="form-message success-message" role="status">
+    <strong>Đã nhận yêu cầu tư vấn.</strong>
+    <p>{demo ? "Yêu cầu đã lưu vào trang quản trị của bản nghiệm thu." : "Organic Green sẽ dùng thông tin bạn cung cấp để liên hệ."}</p>
+  </section>;
+  return <form action={action} className="form">
+    {demo && <p className="dim">Dùng thông tin giả để kiểm thử.</p>}
+    <input type="hidden" name="product_slug" value={slug} />
+    <input type="hidden" name="submission" value={submission} />
+    <div className="trap" aria-hidden="true"><label>Website công ty<input name="company_site" tabIndex={-1} autoComplete="off" /></label></div>
+    <label className="field">Họ và tên<input name="name" autoComplete="name" required maxLength={80}
+      value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên của bạn" /></label>
+    <label className="field">Số điện thoại<input name="phone" type="tel" autoComplete="tel" required maxLength={25}
+      value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Số để liên hệ" /></label>
+    <label className="field">Sản phẩm quan tâm<input name="product_label" readOnly={Boolean(slug)} maxLength={220}
+      value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ví dụ 1101S" /></label>
+    <label className="field">Lời nhắn<textarea name="message" rows={3} maxLength={1000} value={message}
+      onChange={(e) => setMessage(e.target.value)} placeholder="Bạn muốn được tư vấn về điều gì?" /></label>
+    <ActionFeedback result={result} />
+    <button className="button" disabled={pending}>{pending ? "Đang gửi…" : "Gửi yêu cầu"} <span aria-hidden="true">→</span></button>
+  </form>;
+}

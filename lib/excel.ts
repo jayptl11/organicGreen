@@ -1,0 +1,47 @@
+import ExcelJS from "exceljs";
+import { excelColumns, sheetName } from "./excel-columns";
+import type { ProductInput } from "./catalog";
+import { codeKey, parseProduct } from "./validation";
+
+export async function readProducts(buffer: ArrayBuffer) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  const sheet = workbook.getWorksheet(sheetName);
+  const errors: string[] = [];
+  const products: { row: number; product: ProductInput }[] = [];
+  if (!sheet) return { products, errors: ["Tệp phải có trang tính “Sản phẩm”. Dùng mẫu Excel trên trang nhập."] };
+  if (sheet.actualRowCount > 501) return { products, errors: ["Mỗi lần nhập tối đa 500 dòng sản phẩm."] };
+  const fields = Object.entries(excelColumns) as [keyof ProductInput, string][];
+  const header = sheet.getRow(1);
+  const columns = new Map<string, number>();
+  header.eachCell((cell, column) => {
+    const label = cell.text.trim();
+    if (fields.some(([, name]) => name === label) && columns.has(label)) errors.push("Dòng 1 · Trùng cột “" + label + "”.");
+    columns.set(label, column);
+  });
+  for (const key of ["code", "name", "category"] as const) {
+    if (!columns.has(excelColumns[key])) errors.push("Dòng 1 · Thiếu cột “" + excelColumns[key] + "”.");
+  }
+  if (errors.length) return { products, errors };
+  const firstRow = new Map<string, number>();
+  sheet.eachRow((row, index) => {
+    if (index === 1) return;
+    const raw = {} as Record<keyof ProductInput, string>;
+    for (const [key, title] of fields) {
+      const column = columns.get(title);
+      const cell = column ? row.getCell(column) : null;
+      if (cell?.formula) errors.push("Dòng " + index + " · Cột “" + title + "” cần giá trị thay cho công thức.");
+      raw[key] = cell?.text.trim() ?? "";
+    }
+    if (!Object.values(raw).some(Boolean)) return;
+    const { product, issues } = parseProduct(raw);
+    const code = codeKey(raw.code);
+    const previous = firstRow.get(code);
+    if (code && previous) issues.push("Mã trùng với dòng " + previous + ".");
+    else if (code) firstRow.set(code, index);
+    if (issues.length) errors.push("Dòng " + index + " · " + issues.join(" "));
+    else products.push({ row: index, product });
+  });
+  if (!products.length && !errors.length) errors.push("Chưa có dòng sản phẩm để nhập.");
+  return { products, errors };
+}

@@ -1,0 +1,8 @@
+<h2>Đặt lại mật khẩu Organic Green</h2>
+{{ if eq .RedirectTo (printf "%s/cong-dong/dat-mat-khau" .SiteURL) }}
+  <p>Dùng liên kết sau để hoàn tất lời mời còn chờ kích hoạt.</p>
+  <p><a href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}&amp;type=recovery">Hoàn tất đặt mật khẩu</a></p>
+{{ else }}
+  <p><a href="{{ .ConfirmationURL }}">Đặt lại mật khẩu</a></p>
+{{ end }}
+<p>Nếu bạn không yêu cầu liên kết này, có thể bỏ qua email.</p>

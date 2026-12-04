@@ -1,0 +1,67 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { Breadcrumb } from "@/components/public";
+import { CommentForm, LikeArticle } from "@/components/community-forms";
+import { PostAuthor, PostPhotos, PostVideo } from "@/components/community-view";
+import { ShareButton } from "@/components/share-button";
+import { communityPost, likedByVisitor, publishedComments } from "@/lib/community-data";
+import { postExcerpt, postImagePath, postPath, topics } from "@/lib/community";
+import { dateInVietnam, param, type Query } from "@/lib/catalog";
+
+const getPost = cache(communityPost);
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Query> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const post = await getPost((await params).slug);
+  if (!post) return { title: "Bài viết không có sẵn", robots: { index: false } };
+  const description = postExcerpt(post.content.body, 150);
+  return {
+    title: post.content.title,
+    description,
+    alternates: { canonical: postPath(post.slug) },
+    openGraph: { title: post.content.title, description, type: "article", publishedTime: post.published_at,
+      images: post.content.images.length ? [postImagePath(post.id, post.content.images[0])] : ["/assets/trang-trai.webp"] },
+  };
+}
+
+export default async function CommunityArticle({ params, searchParams }: Props) {
+  const post = await getPost((await params).slug);
+  if (!post) notFound();
+  const query = await searchParams;
+  const page = Math.max(1, Math.min(10000, Number.parseInt(param(query, "binh-luan"), 10) || 1));
+  const [liked, comments] = await Promise.all([likedByVisitor(post.id), publishedComments(post.id, (page - 1) * 20, 21)]);
+  const content = post.content;
+  return <article className="og-public og-article">
+    <header className="og-article-heading">
+      <div className="og-public-wrap">
+        <Breadcrumb items={[["/cong-dong", "Cộng đồng"], [null, topics[content.topic]]]} />
+        <span className="tag">{topics[content.topic]}</span>
+        <h1>{content.title}</h1>
+        <PostAuthor author={post.author_name} published={post.published_at} />
+      </div>
+    </header>
+    {content.images.length > 0 && <div className="og-public-wrap og-article-media"><PostPhotos id={post.id} content={content} /></div>}
+    <div className="og-public-wrap community-article og-article-body">
+      <p className="post-body">{content.body}</p>
+      <PostVideo url={content.video} />
+      <div className="product-actions article-actions">
+        <LikeArticle id={post.id} slug={post.slug} liked={liked} count={post.likes} />
+        <a className="button outline" href="#binh-luan">Bình luận</a>
+        <ShareButton title={content.title} />
+      </div>
+      <section className="detail-panel comments-panel" id="binh-luan">
+        <h2>Bình luận</h2>
+        {comments.length ? <ul className="comments-list">{comments.slice(0, 20).map((item) => <li key={item.id}>
+          <strong>{item.display_name}</strong> <span className="dim">{dateInVietnam(item.created_at)}</span><p>{item.body}</p>
+        </li>)}</ul> : <p className="dim">Chưa có bình luận công khai.</p>}
+        {(page > 1 || comments.length > 20) && <nav className="filters pager" aria-label="Trang bình luận">
+          {page > 1 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page - 1) + "#binh-luan"}>← Trang trước</Link>}
+          {comments.length > 20 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page + 1) + "#binh-luan"}>Trang sau →</Link>}
+        </nav>}
+        <CommentForm id={post.id} />
+      </section>
+    </div>
+  </article>;
+}

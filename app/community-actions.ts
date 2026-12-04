@@ -1,0 +1,231 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { acceptPartnerInvite, invitePartner, requirePartner, setPartnerAccess, signInPartner, signOutPartner } from "@/lib/community-auth";
+import {
+  addCommunityComment, communityFilename, moderateCommunityComment, moderatePost, partnerPost, savePost, setCommunityLike,
+} from "@/lib/community-data";
+import { postPath, topics, type CommentDecision, type PostDecision, type Topic } from "@/lib/community";
+import { uuid } from "@/lib/data";
+import { dupeKey } from "@/lib/catalog";
+import { field, imageFile } from "@/lib/validation";
+
+export type CommunityState = { error?: string; message?: string; inviteLink?: string };
+const emailAddress = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const moderation = new Set(["approve", "return", "pin", "unpin", "hide", "restore", "delete"]);
+
+function reason(error: unknown) {
+  return (error as { message?: unknown })?.message || "";
+}
+
+function refreshCommunity() {
+  revalidatePath("/");
+  revalidatePath("/cong-dong");
+  revalidatePath("/cong-dong/bai-viet/[slug]", "page");
+  revalidatePath("/cong-dong/bai-cua-toi");
+  revalidatePath("/quan-tri/kiem-duyet");
+  revalidatePath("/quan-tri/kiem-duyet/[id]", "page");
+}
+
+export async function partnerLoginAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  const email = field(form, "email").toLowerCase();
+  const password = form.get("password");
+  if (!emailAddress.test(email) || email.length > 254 || typeof password !== "string" || !password || password.length > 256) {
+    return { error: "Nhập email và mật khẩu của đối tác." };
+  }
+  try {
+    if (!await signInPartner(email, password)) return { error: "Thông tin đăng nhập chưa đúng hoặc tài khoản chưa có quyền đối tác." };
+  } catch {
+    return { error: "Chưa kết nối được dịch vụ đăng nhập. Vui lòng thử lại." };
+  }
+  redirect("/cong-dong/bai-cua-toi");
+}
+
+export async function partnerLogoutAction() {
+  await signOutPartner();
+  redirect("/cong-dong");
+}
+
+export async function acceptInviteAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  const token = field(form, "token");
+  const type = field(form, "type");
+  const password = form.get("password");
+  if (!/^[A-Za-z0-9_-]{16,256}$/.test(token) || (type !== "invite" && type !== "recovery")) {
+    return { error: "Liên kết không hợp lệ. Liên hệ quản trị để nhận thư mời mới." };
+  }
+  if (typeof password !== "string" || password.length < 10 || Buffer.byteLength(password) > 72 || password !== form.get("confirm_password")) {
+    return { error: "Dùng mật khẩu từ 10 ký tự, tối đa 72 byte và xác nhận lại đúng mật khẩu." };
+  }
+  try {
+    if (!await acceptPartnerInvite(token, type, password)) return { error: "Lời mời đã dùng hoặc hết hạn. Liên hệ quản trị để nhận thư mời mới." };
+  } catch {
+    return { error: "Chưa hoàn tất đặt mật khẩu. Liên hệ quản trị để nhận lại thư mời." };
+  }
+  redirect("/cong-dong/bai-cua-toi");
+}
+
+export async function invitePartnerAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  await requireAdmin();
+  const email = field(form, "email").toLowerCase();
+  const name = field(form, "name");
+  const id = field(form, "resend");
+  if (id ? !uuid.test(id) : (!emailAddress.test(email) || email.length > 254 || !name || name.length > 80)) {
+    return { error: "Nhập địa chỉ email hợp lệ và tên hiển thị tối đa 80 ký tự." };
+  }
+  try {
+    const inviteLink = await invitePartner(email, name, id || undefined);
+    revalidatePath("/quan-tri/doi-tac");
+    return { message: inviteLink ? "Đã tạo lời mời thử trên máy." : "Đã gửi thư mời.", inviteLink };
+  } catch (error) {
+    if (reason(error) === "INVITE_ORIGIN") return { error: "Cần cấu hình địa chỉ HTTPS của website trước khi gửi thư mời." };
+    if (reason(error) === "PARTNER_EXISTS") return { error: "Email đã có trong danh sách đối tác. Với lời mời đang chờ, dùng Gửi lại." };
+    if (reason(error) === "INVITE_PENDING") {
+      revalidatePath("/quan-tri/doi-tac");
+      return { error: "Đã lưu tài khoản chờ kích hoạt. Kiểm tra SMTP rồi dùng Gửi lại lời mời." };
+    }
+    return { error: "Chưa gửi được thư mời. Kiểm tra trạng thái đối tác và cấu hình SMTP." };
+  }
+}
+
+export async function partnerAccessAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  await requireAdmin();
+  const id = field(form, "id");
+  const value = field(form, "active");
+  if (!uuid.test(id) || (value !== "on" && value !== "off")) return { error: "Yêu cầu không hợp lệ." };
+  try {
+    await setPartnerAccess(id, value === "on");
+    revalidatePath("/quan-tri/doi-tac");
+    return { message: value === "on" ? "Đã bật quyền đăng." : "Đã tắt quyền đăng." };
+  } catch {
+    return { error: "Trạng thái đối tác đã thay đổi. Tải lại trang và thử lại." };
+  }
+}
+
+const videoHosts = ["youtube.com", "youtu.be", "facebook.com", "fb.watch", "tiktok.com"];
+function videoUrl(value: string) {
+  if (!value || value.length > 600) return null;
+  try {
+    const url = new URL(value);
+    const allowed = videoHosts.some((host) => url.hostname === host || url.hostname.endsWith("." + host));
+    return allowed && url.protocol === "https:" && !url.port && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function submitPostAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  const partner = await requirePartner();
+  const id = field(form, "id");
+  const title = field(form, "title");
+  const body = field(form, "body");
+  const topic = field(form, "topic");
+  const video = field(form, "video");
+  const rawRevision = field(form, "revision");
+  const revision = Number(rawRevision);
+  if (!uuid.test(id) || !/^\d{1,9}$/.test(rawRevision)) return { error: "Bài viết không hợp lệ." };
+  if (!title || title.length > 120 || !body || body.length > 6000 || !Object.hasOwn(topics, topic)) {
+    return { error: "Chọn chủ đề, nhập tiêu đề tối đa 120 ký tự và nội dung tối đa 6.000 ký tự." };
+  }
+  const link = videoUrl(video);
+  if (video && !link) return { error: "Dán liên kết HTTPS hợp lệ từ YouTube, Facebook hoặc TikTok." };
+  const existing = revision ? await partnerPost(partner.user_id, id) : null;
+  if (revision && (!existing || existing.revision !== revision || existing.review_state === "pending")) {
+    return { error: "Bài đã thay đổi hoặc đang chờ duyệt. Mở lại bài trước khi gửi." };
+  }
+  const previous = existing?.pending ?? existing?.approved;
+  const keeps = new Set(form.getAll("keep_image").filter((file): file is string => typeof file === "string"));
+  const images = previous?.images.filter((file) => keeps.has(file)) ?? [];
+  const imageSizes = Object.fromEntries(images.map((file) => [file, previous?.image_sizes?.[file] ?? 0]));
+  const files = form.getAll("images").filter((file): file is File => file instanceof File && file.size > 0);
+  const totalBytes = Object.values(imageSizes).reduce((sum, size) => sum + size, 0) + files.reduce((sum, file) => sum + file.size, 0);
+  if (images.length + files.length > 3 || totalBytes > 3 * 1024 * 1024) {
+    return { error: "Mỗi bài tối đa 3 ảnh, tổng dung lượng tối đa 3 MB." };
+  }
+  let uploads;
+  try {
+    uploads = await Promise.all(files.map(imageFile));
+  } catch (error) {
+    return { error: typeof reason(error) === "string" && reason(error) ? String(reason(error)) : "Ảnh đính kèm không hợp lệ." };
+  }
+  const base = dupeKey(title).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 64) || "nhat-ky";
+  const slug = existing?.slug || base + "-" + id.replaceAll("-", "").slice(0, 12);
+  try {
+    await savePost(partner, id, slug, revision, { title, body, topic: topic as Topic, video: link, images, image_sizes: imageSizes }, uploads);
+  } catch (error) {
+    if (reason(error) === "PARTNER_INACTIVE") return { error: "Tài khoản đã bị tắt quyền đăng bài." };
+    return { error: "Chưa gửi được bài. Kiểm tra Bài viết của tôi trước khi thử lại." };
+  }
+  revalidatePath("/cong-dong/bai-cua-toi");
+  revalidatePath("/quan-tri/kiem-duyet");
+  redirect("/cong-dong/bai-cua-toi?da-gui=1");
+}
+
+export async function postDecisionAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  await requireAdmin();
+  const id = field(form, "id");
+  const revision = Number(field(form, "revision"));
+  const decision = field(form, "decision");
+  const note = field(form, "reason");
+  if (!uuid.test(id) || !Number.isSafeInteger(revision) || revision < 1 || !moderation.has(decision)) {
+    return { error: "Yêu cầu duyệt bài không hợp lệ." };
+  }
+  if (decision === "return" && (!note || note.length > 500)) return { error: "Nhập lý do trả bài tối đa 500 ký tự." };
+  try {
+    await moderatePost(id, revision, decision as PostDecision, note);
+    refreshCommunity();
+  } catch {
+    return { error: "Chưa lưu được quyết định. Tải lại bài để xem trạng thái mới nhất." };
+  }
+  if (decision === "delete") redirect("/quan-tri/kiem-duyet");
+  return { message: "Đã lưu quyết định kiểm duyệt." };
+}
+
+export async function commentAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  const id = field(form, "id");
+  const name = field(form, "name");
+  const body = field(form, "body");
+  if (!uuid.test(id) || field(form, "company_site") || !name || name.length > 60 || !body || body.length > 800) {
+    return { error: "Nhập tên hiển thị tối đa 60 ký tự và bình luận tối đa 800 ký tự." };
+  }
+  try {
+    await addCommunityComment(id, name, body);
+    revalidatePath("/quan-tri/kiem-duyet");
+    return { message: "Đã gửi bình luận. Bình luận sẽ xuất hiện sau khi được duyệt." };
+  } catch (error) {
+    return { error: reason(error) === "COMMENT_RATE" ? "Chờ 30 giây trước khi gửi bình luận tiếp theo."
+      : "Chưa gửi được bình luận. Kiểm tra bài còn công khai và thử lại." };
+  }
+}
+
+export async function commentDecisionAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  await requireAdmin();
+  const id = field(form, "id");
+  const decision = field(form, "decision");
+  if (!uuid.test(id) || !["approved", "hidden", "deleted"].includes(decision)) return { error: "Thao tác không hợp lệ." };
+  try {
+    await moderateCommunityComment(id, decision as CommentDecision);
+    refreshCommunity();
+    return { message: "Đã cập nhật bình luận." };
+  } catch {
+    return { error: "Chưa cập nhật được bình luận. Tải lại trang và thử lại." };
+  }
+}
+
+export async function likeAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  const id = field(form, "id");
+  const slug = field(form, "slug");
+  const liked = field(form, "liked");
+  if (!uuid.test(id) || !/^[a-z0-9][a-z0-9-]{0,100}$/.test(slug) || !["on", "off"].includes(liked)) {
+    return { error: "Bài viết không hợp lệ." };
+  }
+  try {
+    await setCommunityLike(id, liked === "on");
+    revalidatePath(postPath(slug));
+    revalidatePath("/cong-dong");
+    return {};
+  } catch {
+    return { error: "Chưa lưu được lượt thích." };
+  }
+}

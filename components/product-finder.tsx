@@ -1,0 +1,106 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { animals, type Animal, type Product } from "@/lib/catalog";
+
+type Preview = Pick<Product, "code" | "name" | "slug" | "image_url">;
+export type Facet = { animal: Animal | null; stage: string | null; group: string | null; preview?: Preview };
+
+const homeAnimalCards = [
+  { key: "heo", label: "Heo", image: "/assets/trang-trai.webp" },
+  { key: "ga", label: "Gà", image: "/assets/khu-um.webp" },
+  { key: "ngan-vit", label: "Ngan/vịt", image: "/assets/home/ngan-vit.webp" },
+] as const;
+
+export function ProductFinder({ items, category = "thuc-an", selected = {}, full = false }: {
+  items: Facet[];
+  category?: string;
+  selected?: { animal?: string; stage?: string; group?: string; search?: string };
+  full?: boolean;
+}) {
+  const cards = full ? [] : homeAnimalCards.filter(({ key }) => items.some((item) => item.animal === key));
+  const [animal, setAnimal] = useState(selected.animal ?? cards[0]?.key ?? "");
+  const [stage, setStage] = useState(selected.stage ?? "");
+  const animalItems = items.filter((item) => !animal || item.animal === animal);
+  const stages = [...new Set(animalItems.flatMap((item) => item.stage ? [item.stage] : []))].sort();
+  const matches = full ? [] : animalItems.filter((item) => !stage || item.stage === stage);
+  const spotlight = matches.find((item) => item.preview?.image_url) ?? matches.find((item) => item.preview);
+  function chooseAnimal(value: string) {
+    setAnimal(value);
+    setStage("");
+  }
+  if (!full) return <section id="chon-giai-phap" className="og-home-wrap og-home-section og-home-finder" aria-labelledby="home-finder-title">
+    <div className="og-home-section-head">
+      <div>
+        <h2 id="home-finder-title" data-home-reveal="heading">Bạn đang nuôi gì?</h2>
+        <p>Tra cứu thức ăn chăn nuôi theo vật nuôi và giai đoạn nuôi.</p>
+      </div>
+      <Link className="og-home-text-link" href="/san-pham">Xem toàn bộ</Link>
+    </div>
+    {cards.length ? <div className="og-home-finder-studio">
+      <form className="og-home-finder-options" action="/san-pham">
+        <input type="hidden" name="danhmuc" value={category} />
+        <fieldset className="og-home-animals">
+          <legend className="og-home-visually-hidden">Vật nuôi</legend>
+          {cards.map((card) => <label className="og-home-animal" key={card.key} data-home-reveal="card">
+            <input type="radio" name="vatnuoi" value={card.key} checked={animal === card.key}
+              onChange={() => chooseAnimal(card.key)} />
+            <span className="og-home-animal-photo" data-animal={card.key}>
+              <img src={card.image} alt="" width={390} height={230} loading="lazy" />
+              <span><strong>{card.label}</strong><span className="og-home-animal-check" aria-hidden="true">✓</span></span>
+            </span>
+          </label>)}
+        </fieldset>
+        <p className="og-home-photo-note">Ảnh vật nuôi minh họa</p>
+        <div className="og-home-find-controls">
+          <label className="field">Giai đoạn nuôi
+            <select name="giaidoan" value={stage} onChange={(event) => setStage(event.target.value)}>
+              <option value="">Tất cả giai đoạn</option>
+              {stages.map((label) => <option value={label} key={label}>{label}</option>)}
+            </select>
+          </label>
+          <button className="button og-home-glass og-home-glass-gold" type="submit">Xem sản phẩm</button>
+        </div>
+        <p className="og-home-finder-count" role="status">{matches.length} sản phẩm khớp bộ lọc</p>
+      </form>
+      {spotlight?.preview && <section className="og-home-finder-preview" aria-label="Xem nhanh sản phẩm" data-home-reveal="card">
+        <div className="og-home-finder-product" key={spotlight.preview.slug}>
+          <div className="og-home-finder-product-copy">
+            <p className="og-home-finder-code">{spotlight.preview.code}</p>
+            <h3>{spotlight.preview.name}</h3>
+            <Link className="og-home-text-link" href={"/san-pham/" + spotlight.preview.slug}>Xem chi tiết</Link>
+          </div>
+          {spotlight.preview.image_url && <div className="og-home-finder-pack">
+            <img src={spotlight.preview.image_url} alt={"Bao bì " + spotlight.preview.code} loading="lazy" />
+          </div>}
+        </div>
+      </section>}
+    </div> : <Link className="button og-home-glass" href="/san-pham">Xem danh mục sản phẩm</Link>}
+  </section>;
+
+  const groups = [...new Set(items.flatMap((item) => item.group ? [item.group] : []))].sort();
+  return <form action="/san-pham" className="catalog-filter catalog-filter-full">
+    <input type="hidden" name="danhmuc" value={category} />
+    <label className="field">Vật nuôi
+      <select name="vatnuoi" value={animal} onChange={(event) => chooseAnimal(event.target.value)}>
+        <option value="">Chọn vật nuôi</option>
+        {Object.entries(animals).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+      </select>
+    </label>
+    <label className="field">Giai đoạn nuôi
+      <select name="giaidoan" value={stage} onChange={(event) => setStage(event.target.value)}>
+        <option value="">Tất cả giai đoạn</option>
+        {stages.map((label) => <option value={label} key={label}>{label}</option>)}
+      </select>
+    </label>
+    <label className="field">Nhóm sản phẩm<select name="nhom" defaultValue={selected.group || ""}>
+      <option value="">Tất cả nhóm</option>
+      {groups.map((label) => <option value={label} key={label}>{label}</option>)}
+    </select></label>
+    <label className="field search-field">Tên hoặc mã sản phẩm
+      <input name="q" type="search" defaultValue={selected.search} placeholder="Ví dụ 1101S" maxLength={160} />
+    </label>
+    <button className="button" type="submit">Lọc sản phẩm <span aria-hidden="true">→</span></button>
+  </form>;
+}

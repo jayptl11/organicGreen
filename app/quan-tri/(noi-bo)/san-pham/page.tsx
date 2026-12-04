@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { categories, dupeKey, param, productStatuses, type Query } from "@/lib/catalog";
+import { allProducts } from "@/lib/data";
+
+export const metadata: Metadata = { title: "Quản lý sản phẩm" };
+
+export default async function AdminProducts({ searchParams }: { searchParams: Promise<Query> }) {
+  const query = await searchParams;
+  const category = param(query, "danhmuc");
+  const status = param(query, "trangthai");
+  const search = param(query, "q");
+  const products = (await allProducts()).filter((item) =>
+    (!category || item.category === category) && (!status || item.status === status) &&
+    (!search || dupeKey(item.name + " " + item.code).includes(dupeKey(search))));
+  return <>
+    <div className="section-heading">
+      <h1>Quản lý sản phẩm</h1>
+      <div className="product-actions">
+        <Link className="button outline" href="/quan-tri/san-pham/nhap-excel">Nhập Excel</Link>
+        <Link className="button" href="/quan-tri/san-pham/them">Thêm sản phẩm</Link>
+      </div>
+    </div>
+    {param(query, "da-luu") && <p className="form-message success-message" role="status">Đã lưu sản phẩm.</p>}
+    <form className="catalog-filter admin-filter" action="/quan-tri/san-pham">
+      <label className="field">Danh mục<select name="danhmuc" defaultValue={category}>
+        <option value="">Tất cả</option>{Object.entries(categories).map(([key, value]) => <option key={key} value={key}>{value.name}</option>)}
+      </select></label>
+      <label className="field">Trạng thái<select name="trangthai" defaultValue={status}>
+        <option value="">Tất cả</option>{Object.entries(productStatuses).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
+      </select></label>
+      <label className="field search-field">Tên hoặc mã<input type="search" name="q" defaultValue={search} maxLength={160} /></label>
+      <button className="button" type="submit">Lọc</button>
+    </form>
+    {products.length ? <div className="table-wrap"><table>
+      <thead><tr><th scope="col">Mã</th><th scope="col">Tên sản phẩm</th><th scope="col">Danh mục</th><th scope="col">Trạng thái</th></tr></thead>
+      <tbody>{products.map((product) => <tr key={product.id}>
+        <td>{product.code}</td>
+        <td><Link className="inline-link" href={"/quan-tri/san-pham/" + product.id}>{product.name}</Link></td>
+        <td>{categories[product.category].name}</td><td><span className="tag">{productStatuses[product.status]}</span></td>
+      </tr>)}</tbody>
+    </table></div> : <div className="empty"><p>Chưa có sản phẩm phù hợp.</p></div>}
+  </>;
+}

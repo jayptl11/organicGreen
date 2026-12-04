@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { PublicMasthead } from "@/components/public";
+import { PublicPostCard } from "@/components/community-view";
+import { communityPageSize, topics, type Topic } from "@/lib/community";
+import { communityFeed } from "@/lib/community-data";
+import { partnerSession } from "@/lib/community-auth";
+import { param, type Query } from "@/lib/catalog";
+
+export const metadata: Metadata = {
+  title: "Nhật ký trang trại",
+  description: "Câu chuyện, hỏi đáp và kinh nghiệm từ cộng đồng đối tác Organic Green.",
+  alternates: { canonical: "/cong-dong" },
+};
+
+export default async function CommunityPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const query = await searchParams;
+  const rawTopic = param(query, "chu-de");
+  const topic = Object.hasOwn(topics, rawTopic) ? rawTopic as Topic : undefined;
+  const page = Math.max(1, Math.min(10000, Number.parseInt(param(query, "trang"), 10) || 1));
+  const [partner, rows] = await Promise.all([
+    partnerSession(), communityFeed({ topic, offset: (page - 1) * communityPageSize, limit: communityPageSize + 1 }),
+  ]);
+  const url = (key = "", pageNumber = 1) => {
+    const search = new URLSearchParams();
+    if (key) search.set("chu-de", key);
+    if (pageNumber > 1) search.set("trang", String(pageNumber));
+    return "/cong-dong" + (search.size ? "?" + search : "");
+  };
+  return <div className="og-public og-community">
+    <PublicMasthead title={<>Nhật ký <em>trang trại</em></>} crumbs={[[null, "Cộng đồng"]]}
+      description="Câu chuyện, hỏi đáp và kinh nghiệm từ đối tác Organic Green."
+      photo={{ name: "home/ngan-vit", alt: "Ngan và vịt trong khu chăn nuôi" }}>
+      <Link className="button" href={partner ? "/cong-dong/viet-bai" : "/cong-dong/dang-nhap"}>
+        {partner ? "Viết bài" : "Đăng nhập đối tác"}
+      </Link>
+    </PublicMasthead>
+    <div className="og-public-wrap community-content">
+      <section className="community-feed" aria-label="Bảng tin cộng đồng">
+        <nav className="filters og-public-segments" aria-label="Chủ đề cộng đồng">
+          {[["", "Tất cả"], ...Object.entries(topics)].map(([key, label]) =>
+            <Link className={"chip" + ((topic || "") === key ? " active" : "")} href={url(key)} key={key}
+              aria-current={(topic || "") === key ? "true" : undefined}>{label}</Link>)}
+        </nav>
+        {rows.length ? rows.slice(0, communityPageSize).map((post) => <PublicPostCard key={post.id} post={post} featured={post.pinned && page === 1} />)
+          : <div className="empty"><h2>Chưa có bài viết</h2><p>{topic || page > 1 ? "Xem các bài ở chủ đề khác." : "Bài của đối tác sẽ xuất hiện sau khi được duyệt."}</p>
+            {(topic || page > 1) && <Link className="inline-link" href="/cong-dong">Xem bảng tin</Link>}</div>}
+        {(page > 1 || rows.length > communityPageSize) && <nav className="filters pager" aria-label="Trang bảng tin">
+          {page > 1 && <Link className="chip" href={url(topic, page - 1)}>← Trang trước</Link>}
+          {rows.length > communityPageSize && <Link className="chip" href={url(topic, page + 1)}>Trang sau →</Link>}
+        </nav>}
+      </section>
+      <aside className="community-side">
+        {partner && <section className="sidebar-panel"><h2>Góc đối tác</h2><p>{partner.display_name}</p>
+          <Link className="inline-link" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link></section>}
+        {!partner && <section className="sidebar-panel"><h2>Tham gia cộng đồng</h2>
+          <p>Bạn có thể đọc, thích và gửi bình luận. Đối tác được Organic Green cấp tài khoản có thể gửi bài để duyệt.</p></section>}
+        <section className="sidebar-panel"><h2>Thức ăn chăn nuôi</h2><p>Tra cứu theo vật nuôi và giai đoạn nuôi.</p>
+          <Link className="inline-link" href="/#chon-giai-phap">Tìm sản phẩm</Link></section>
+      </aside>
+    </div>
+  </div>;
+}

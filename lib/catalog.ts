@@ -1,0 +1,74 @@
+export const categories = {
+  "thuc-an": { name: "Thức ăn chăn nuôi", copy: "Tra cứu theo vật nuôi và từng giai đoạn." },
+  "thu-y": { name: "Thuốc thú y", copy: "Xem thông tin sản phẩm và trao đổi nhu cầu tại trại." },
+  "cong-nghe": { name: "Công nghệ chăn nuôi", copy: "Phần mềm và thiết bị tích hợp AI hỗ trợ vận hành." },
+} as const;
+
+export const animals = {
+  heo: "Heo", ga: "Gà", "ngan-vit": "Ngan / vịt", "trau-bo": "Trâu / bò", khac: "Khác",
+} as const;
+
+export const productStatuses = { draft: "Nháp", published: "Công khai", hidden: "Ẩn" } as const;
+export const leadStatuses = {
+  new: "Mới", contacted: "Đã liên hệ", won: "Đã chốt", lost: "Không chốt",
+} as const;
+
+export type Category = keyof typeof categories;
+export type Animal = keyof typeof animals;
+export type ProductStatus = keyof typeof productStatuses;
+export type LeadStatus = keyof typeof leadStatuses;
+
+export type ProductInput = {
+  code: string;
+  name: string;
+  category: Category;
+  animal: Animal | null;
+  stage: string | null;
+  group_name: string | null;
+  summary: string | null;
+  details: string | null;
+};
+
+export type Product = ProductInput & {
+  id: string;
+  slug: string;
+  image_url: string | null;
+  status: ProductStatus;
+  updated_at: string;
+};
+
+export type LeadInput = {
+  name: string;
+  phone: string;
+  product_id: string | null;
+  product_label: string | null;
+  message: string | null;
+};
+
+export type Lead = LeadInput & { id: string; status: LeadStatus; created_at: string };
+
+export type Query = Record<string, string | string[] | undefined>;
+
+export function param(query: Query, key: string) {
+  const value = query[key];
+  return (Array.isArray(value) ? value[0] : value)?.trim().slice(0, 160) || "";
+}
+
+export function catalogUrl(values: Record<string, string>) {
+  const query = new URLSearchParams(Object.entries(values).filter(([, value]) => value));
+  return "/san-pham" + (query.size ? "?" + query.toString() : "");
+}
+
+export function dupeKey(value: string) {
+  return value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").replaceAll("đ", "d");
+}
+
+export function labelFor(product: Product) {
+  return product.code + " – " + product.name;
+}
+
+export function dateInVietnam(value: string) {
+  return new Intl.DateTimeFormat("vi-VN", {
+    dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
+  }).format(new Date(value));
+}
