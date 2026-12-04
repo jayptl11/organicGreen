@@ -2,8 +2,8 @@ export const sheetName = "Sản phẩm";
 export const excelColumns = {
   code: "Mã sản phẩm",
   name: "Tên sản phẩm",
-  category: "Mã danh mục",
-  animal: "Mã vật nuôi",
+  category: "Danh mục",
+  animal: "Vật nuôi",
   stage: "Giai đoạn nuôi",
   group_name: "Nhóm sản phẩm",
   summary: "Mô tả ngắn",

@@ -1,0 +1,23 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+export const metadata: Metadata = { title: "Nội dung website" };
+
+const pages = [
+  { path: "/", title: "Trang chủ", description: "Thay video mở đầu, ảnh và lời giới thiệu." },
+  { path: "/gioi-thieu", title: "Giới thiệu", description: "Sửa câu chuyện doanh nghiệp, mốc thời gian và ảnh." },
+  { path: "/lien-he", title: "Liên hệ", description: "Cập nhật hotline, địa chỉ và các kênh nhắn tin." },
+];
+
+export default function EditorialHub() {
+  return <>
+    <h1>Nội dung website</h1>
+    <p className="dim">Mở trang, chọn phần cần sửa rồi xem trước thay đổi ngay trên trang.</p>
+    <ul className="admin-page-list">
+      {pages.map(({ path, title, description }) => <li key={path} className="detail-panel">
+        <div><h2>{title}</h2><p>{description}</p></div>
+        <Link className="button outline" href={`${path}?chinh-sua=1`} aria-label={`Chỉnh sửa ${title}`}>Chỉnh sửa trang</Link>
+      </li>)}
+    </ul>
+  </>;
+}

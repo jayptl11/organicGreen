@@ -27,6 +27,8 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
   const page = Math.min(pages, Math.max(1, Number.parseInt(param(query, "trang"), 10) || 1));
   const shown = matches.slice((page - 1) * size, page * size);
   const current = { danhmuc: category, vatnuoi: animal, giaidoan: stage, nhom: group, q: search };
+  const hasFilters = Boolean(animal || stage || group || search);
+  const categoryLink = catalogUrl({ danhmuc: category });
   const options = [["", "Tất cả"], ...Object.entries(categories).map(([key, item]) => [key, item.name])];
   return <div className="og-public og-catalog">
     <PublicMasthead title={<>Sản phẩm <em>chăn nuôi</em></>} crumbs={[[null, "Sản phẩm"]]}
@@ -37,20 +39,26 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
         {options.map(([key, label]) => <Link key={key} className={"chip" + (key === category ? " active" : "")}
           href={catalogUrl({ danhmuc: key })} aria-current={key === category ? "true" : undefined}>{label}</Link>)}
       </nav>
-      <ProductFinder full key={catalogUrl(current)} category={category}
-        selected={{ animal, stage, group, search }} items={available.map((item) => ({ animal: item.animal, stage: item.stage, group: item.group_name }))} />
-      <div className="result-bar">
+      {available.length > 0 && <ProductFinder full key={catalogUrl(current)} category={category}
+        selected={{ animal, stage, group, search }} items={available.map((item) => ({ animal: item.animal, stage: item.stage, group: item.group_name }))} />}
+      {shown.length > 0 && <div className="result-bar">
         <p className="dim">{matches.length} sản phẩm{animal && Object.hasOwn(animals, animal) ? " · " + animals[animal as keyof typeof animals] : ""}{stage ? " · " + stage : ""}</p>
-        {Object.values(current).some(Boolean) && <Link className="inline-link" href="/san-pham">Xóa bộ lọc</Link>}
-      </div>
+        {hasFilters && <Link className="inline-link" href={categoryLink}>Bỏ bộ lọc</Link>}
+      </div>}
       {shown.length ? <div className="product-grid">{shown.map((item) => <ProductCard item={item} key={item.id} />)}</div>
-        : <section className="empty"><h3>Chưa có sản phẩm phù hợp</h3>
-          <p>Thử đổi bộ lọc hoặc gửi nhu cầu để đội tư vấn hỗ trợ.</p>
-          <Link className="button" href="/lien-he#nhan-tu-van">Nhận tư vấn</Link></section>}
+        : <section className="empty catalog-empty">
+          <h2>{available.length ? "Không tìm thấy sản phẩm phù hợp" : "Danh mục này chưa có sản phẩm"}</h2>
+          <p>{available.length ? "Thử từ khóa khác hoặc xem lại các sản phẩm trong danh mục." : "Bạn có thể xem các danh mục khác hoặc liên hệ Organic Green để được hỗ trợ."}</p>
+          <div className="product-actions">
+            {available.length ? <Link className="button outline" href={categoryLink}>Bỏ bộ lọc</Link> :
+              <Link className="button outline" href="/san-pham">Xem tất cả sản phẩm</Link>}
+            <Link className="button" href="/lien-he#nhan-tu-van">Nhận tư vấn</Link>
+          </div>
+        </section>}
       {pages > 1 && <nav className="pager filters" aria-label="Trang kết quả">
-        {page > 1 && <Link className="chip" href={catalogUrl({ ...current, trang: String(page - 1) })}>← Trước</Link>}
+        {page > 1 && <Link className="chip" href={catalogUrl({ ...current, trang: String(page - 1) })}>← Trang trước</Link>}
         <span className="og-page-count">Trang {page}/{pages}</span>
-        {page < pages && <Link className="chip" href={catalogUrl({ ...current, trang: String(page + 1) })}>Sau →</Link>}
+        {page < pages && <Link className="chip" href={catalogUrl({ ...current, trang: String(page + 1) })}>Trang sau →</Link>}
       </nav>}
     </div>
   </div>;

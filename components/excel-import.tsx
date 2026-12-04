@@ -28,9 +28,9 @@ export function ExcelImport() {
 
   return <div className="excel-import">
     <form className="form" onSubmit={(event) => { event.preventDefault(); void send("preview"); }}>
-      <label className="field">Tệp Excel<input type="file" accept=".xlsx" required disabled={pending}
-        onChange={(event) => { setFile(event.target.files?.[0] || null); setResult({}); }} /></label>
-      <button className="button" disabled={!file || pending}>{pending ? "Đang xử lý…" : "Xem trước"}</button>
+      <label className="field">Chọn tệp Excel<input type="file" accept=".xlsx" required disabled={pending}
+        onChange={(event) => { setFile(event.target.files?.[0] || null); setResult({}); }} /><small>Tệp .xlsx tối đa 2 MB.</small></label>
+      <button className="button" disabled={!file || pending}>{pending ? "Đang xử lý…" : "Kiểm tra danh sách"}</button>
     </form>
     {result.error && <p className="form-message error-message" role="alert">{result.error}</p>}
     {result.errors && <div className="form-message error-message" role="alert"><strong>Sửa các dòng dưới đây trước khi nhập.</strong>

@@ -170,6 +170,8 @@ h3 { line-height: 1.23; }
 }
 .site-edit-toolbar span:not(:empty) { padding: 6px 12px; border: 1px solid #d2d9c6; border-radius: 50px; background: #fffdf2; color: var(--deep); font-size: .82rem; font-weight: 650; }
 .site-edit-toggle { border: 1px solid #e6cf98; border-radius: 40px; background: #223e30; box-shadow: 0 8px 25px #16302345; }
+.site-edit-toolbar .site-edit-return { min-height: 42px; padding: 7px 12px; border-radius: 40px; background: var(--paper); font-size: .85rem; }
+.site-edit-toolbar .site-edit-return:hover { background: var(--leaf); }
 .site-edit-region { position: relative; outline: 1px dashed #8d713d; outline-offset: -2px; }
 .site-edit-region-button {
   position: absolute;
@@ -432,6 +434,14 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
 .login-panel { max-width: 480px; margin-inline: auto; }
 .login-panel .kicker { margin-bottom: 7px; }
 .admin-panel { max-width: 950px; margin-top: 17px; }
+.admin-page-list { display: grid; gap: 12px; max-width: 840px; margin: 20px 0 0; padding: 0; list-style: none; }
+.admin-page-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.admin-page-list h2 { margin: 0 0 4px; }
+.excel-steps ol { margin: 0 0 16px; padding-inline-start: 22px; }
+.excel-steps li + li { margin-top: 4px; }
+.community-video-field { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.community-video-field summary { cursor: pointer; color: var(--forest); font-weight: 650; }
+.community-video-field .field { margin-top: 11px; }
 .admin-form { margin-top: 0; }
 .fields-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .product-images-editor { display: grid; min-width: 0; gap: 8px; margin: 0; padding: 0; border: 0; }

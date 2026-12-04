@@ -79,13 +79,13 @@ export async function invitePartnerAction(_state: CommunityState, form: FormData
     revalidatePath("/quan-tri/doi-tac");
     return { message: inviteLink ? "Đã tạo lời mời thử trên máy." : "Đã gửi thư mời.", inviteLink };
   } catch (error) {
-    if (reason(error) === "INVITE_ORIGIN") return { error: "Cần cấu hình địa chỉ HTTPS của website trước khi gửi thư mời." };
+    if (reason(error) === "INVITE_ORIGIN") return { error: "Website chưa gửi được thư mời. Báo người phụ trách website để bật tính năng này." };
     if (reason(error) === "PARTNER_EXISTS") return { error: "Email đã có trong danh sách đối tác. Với lời mời đang chờ, dùng Gửi lại." };
     if (reason(error) === "INVITE_PENDING") {
       revalidatePath("/quan-tri/doi-tac");
-      return { error: "Đã lưu tài khoản chờ kích hoạt. Kiểm tra SMTP rồi dùng Gửi lại lời mời." };
+      return { error: "Đã thêm đối tác vào danh sách, nhưng thư mời chưa gửi được. Chọn Gửi lại lời mời bên cạnh tên đối tác." };
     }
-    return { error: "Chưa gửi được thư mời. Kiểm tra trạng thái đối tác và cấu hình SMTP." };
+    return { error: "Chưa gửi được thư mời. Thử lại sau ít phút. Nếu vẫn lỗi, báo người phụ trách website." };
   }
 }
 
@@ -129,7 +129,7 @@ export async function submitPostAction(_state: CommunityState, form: FormData): 
     return { error: "Chọn chủ đề, nhập tiêu đề tối đa 120 ký tự và nội dung tối đa 6.000 ký tự." };
   }
   const link = videoUrl(video);
-  if (video && !link) return { error: "Dán liên kết HTTPS hợp lệ từ YouTube, Facebook hoặc TikTok." };
+  if (video && !link) return { error: "Mở video trên YouTube, Facebook hoặc TikTok, bấm Chia sẻ, rồi sao chép liên kết và dán lại." };
   const existing = revision ? await partnerPost(partner.user_id, id) : null;
   if (revision && (!existing || existing.revision !== revision || existing.review_state === "pending")) {
     return { error: "Bài đã thay đổi hoặc đang chờ duyệt. Mở lại bài trước khi gửi." };

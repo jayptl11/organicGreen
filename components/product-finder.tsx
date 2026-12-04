@@ -23,6 +23,7 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
   const cards = full ? [] : homeAnimalCards.filter(({ key }) => items.some((item) => item.animal === key));
   const [animal, setAnimal] = useState(selected.animal ?? cards[0]?.key ?? "");
   const [stage, setStage] = useState(selected.stage ?? "");
+  const [group, setGroup] = useState(selected.group ?? "");
   const animalItems = items.filter((item) => !animal || item.animal === animal);
   const stages = [...new Set(animalItems.flatMap((item) => item.stage ? [item.stage] : []))].sort();
   const matches = full ? [] : animalItems.filter((item) => !stage || item.stage === stage);
@@ -30,6 +31,7 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
   function chooseAnimal(value: string) {
     setAnimal(value);
     setStage("");
+    if (group && !items.some((item) => (!value || item.animal === value) && item.group === group)) setGroup("");
   }
   if (!full) return <section id="chon-giai-phap" className="og-home-wrap og-home-section og-home-finder" aria-labelledby="home-finder-title">
     <div className="og-home-section-head">
@@ -80,22 +82,28 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
     </div> : <Link className="button og-home-glass" href="/san-pham">Xem danh mục sản phẩm</Link>}
   </section>;
 
-  const groups = [...new Set(items.flatMap((item) => item.group ? [item.group] : []))].sort();
+  const availableAnimals = new Set(items.map((item) => item.animal));
+  const groups = [...new Set(animalItems.flatMap((item) => item.group && (!stage || item.stage === stage) ? [item.group] : []))].sort();
   return <form action="/san-pham" className="catalog-filter catalog-filter-full">
     <input type="hidden" name="danhmuc" value={category} />
     <label className="field">Vật nuôi
       <select name="vatnuoi" value={animal} onChange={(event) => chooseAnimal(event.target.value)}>
-        <option value="">Chọn vật nuôi</option>
-        {Object.entries(animals).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+        <option value="">Tất cả vật nuôi</option>
+        {Object.entries(animals).filter(([value]) => value === animal || availableAnimals.has(value as Animal))
+          .map(([value, label]) => <option value={value} key={value}>{label}</option>)}
       </select>
     </label>
     <label className="field">Giai đoạn nuôi
-      <select name="giaidoan" value={stage} onChange={(event) => setStage(event.target.value)}>
+      <select name="giaidoan" value={stage} onChange={(event) => {
+        const value = event.target.value;
+        setStage(value);
+        if (group && !animalItems.some((item) => (!value || item.stage === value) && item.group === group)) setGroup("");
+      }}>
         <option value="">Tất cả giai đoạn</option>
         {stages.map((label) => <option value={label} key={label}>{label}</option>)}
       </select>
     </label>
-    <label className="field">Nhóm sản phẩm<select name="nhom" defaultValue={selected.group || ""}>
+    <label className="field">Nhóm sản phẩm<select name="nhom" value={group} onChange={(event) => setGroup(event.target.value)}>
       <option value="">Tất cả nhóm</option>
       {groups.map((label) => <option value={label} key={label}>{label}</option>)}
     </select></label>

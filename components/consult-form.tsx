@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { requestConsultation } from "@/app/actions";
 import { ActionFeedback } from "./action-feedback";
 
@@ -23,9 +24,10 @@ export function ConsultForm({ product, slug, submission, demo }: { product: stri
       value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên của bạn" /></label>
     <label className="field">Số điện thoại<input name="phone" type="tel" autoComplete="tel" required maxLength={25}
       value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Số để liên hệ" /></label>
-    <label className="field">Sản phẩm quan tâm<input name="product_label" readOnly={Boolean(slug)} maxLength={220}
+    <label className="field">{slug ? "Sản phẩm quan tâm" : "Sản phẩm quan tâm (không bắt buộc)"}<input name="product_label" readOnly={Boolean(slug)} maxLength={220}
       value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ví dụ 1101S" /></label>
-    <label className="field">Lời nhắn<textarea name="message" rows={3} maxLength={1000} value={message}
+    {slug && <Link className="inline-link" href="/san-pham">Chọn sản phẩm khác</Link>}
+    <label className="field">Lời nhắn (không bắt buộc)<textarea name="message" rows={3} maxLength={1000} value={message}
       onChange={(e) => setMessage(e.target.value)} placeholder="Bạn muốn được tư vấn về điều gì?" /></label>
     <ActionFeedback result={result} />
     <button className="button" disabled={pending}>{pending ? "Đang gửi…" : "Gửi yêu cầu"} <span aria-hidden="true">→</span></button>

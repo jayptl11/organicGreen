@@ -89,9 +89,12 @@ export function PostEditor({ id, revision, initial }: { id: string; revision: nu
     </fieldset> : null}
     <label className="field">Ảnh đính kèm<input type="file" name="images" multiple accept="image/png,image/jpeg,image/webp"
       onChange={() => setBytesError("")} /><small>Tối đa 3 ảnh và tổng 3 MB. PNG, JPEG hoặc WebP. Mỗi ảnh tối đa 2 MB.</small></label>
-    <label className="field">Liên kết video<input name="video" type="url" maxLength={600} value={video}
-      onChange={(event) => setVideo(event.target.value)} placeholder="https://…" />
-      <small>Dán liên kết YouTube, Facebook hoặc TikTok nếu có.</small></label>
+    <details className="community-video-field" open={initial?.video ? true : undefined}>
+      <summary>Thêm video từ mạng xã hội</summary>
+      <label className="field">Video từ YouTube, Facebook hoặc TikTok<input name="video" type="text" inputMode="url" maxLength={600} value={video}
+        onChange={(event) => setVideo(event.target.value)} placeholder="Dán liên kết video" />
+        <small>Mở video, chọn Chia sẻ rồi chọn Sao chép liên kết.</small></label>
+    </details>
     {bytesError && <p className="form-message error-message" role="alert">{bytesError}</p>}
     <Feedback state={state} />
     <button className="button" disabled={pending}>{pending ? "Đang gửi…" : "Gửi duyệt"} <span aria-hidden="true">→</span></button>
@@ -169,7 +172,7 @@ export function ModeratePostForm({ post }: { post: CommunityPost }) {
         {post.hidden ? "Hiện lại" : "Ẩn bài"}
       </button>}
       <button className="button outline" name="decision" value="delete" disabled={pending}
-        onClick={(event) => { if (!window.confirm("Xóa mềm bài viết khỏi Cộng đồng?")) event.preventDefault(); }}>Xóa bài</button>
+        onClick={(event) => { if (!window.confirm("Xóa bài viết này khỏi Cộng đồng?")) event.preventDefault(); }}>Xóa bài</button>
     </div>
   </form>;
 }
@@ -183,7 +186,7 @@ export function ModerateCommentForm({ comment }: { comment: CommunityComment }) 
       {comment.status !== "approved" && <button className="button" name="decision" value="approved" disabled={pending}>Duyệt bình luận</button>}
       {comment.status !== "hidden" && <button className="button outline" name="decision" value="hidden" disabled={pending}>Ẩn</button>}
       <button className="button outline" name="decision" value="deleted" disabled={pending}
-        onClick={(event) => { if (!window.confirm("Xóa mềm bình luận này?")) event.preventDefault(); }}>Xóa</button>
+        onClick={(event) => { if (!window.confirm("Xóa bình luận này khỏi bài viết?")) event.preventDefault(); }}>Xóa</button>
     </div>
   </form>;
 }

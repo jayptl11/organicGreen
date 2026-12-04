@@ -171,6 +171,8 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-public-ribbon p { margin-top: 8px; }
 
 .og-catalog-body { padding-top: clamp(23px, 4vw, 49px); }
+.catalog-empty { margin-top: 17px; }
+.catalog-empty h2 { font-size: clamp(1.35rem, 3vw, 1.9rem); }
 .og-public-segments { width: fit-content; max-width: 100%; gap: 4px; padding: 4px; border-radius: 24px; background: #e5ebdcd4; }
 .og-public-segments .chip:not(.active) { background: transparent; border-color: transparent; }
 .og-public-segments .chip:not(.active):hover { background: #fffdf1; }

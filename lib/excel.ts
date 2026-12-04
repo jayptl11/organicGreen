@@ -1,7 +1,12 @@
 import ExcelJS from "exceljs";
 import { excelColumns, sheetName } from "./excel-columns";
-import type { ProductInput } from "./catalog";
+import { animals, categories, dupeKey, type ProductInput } from "./catalog";
 import { codeKey, parseProduct } from "./validation";
+
+const legacyHeaders = new Map([["Mã danh mục", excelColumns.category], ["Mã vật nuôi", excelColumns.animal]]);
+const optionLabel = (value: string) => dupeKey(value).replace(/\s*\/\s*/g, "/");
+const categoryCodes = new Map(Object.entries(categories).map(([code, category]) => [optionLabel(category.name), code]));
+const animalCodes = new Map(Object.entries(animals).map(([code, label]) => [optionLabel(label), code]));
 
 export async function readProducts(buffer: ArrayBuffer) {
   const workbook = new ExcelJS.Workbook();
@@ -15,7 +20,8 @@ export async function readProducts(buffer: ArrayBuffer) {
   const header = sheet.getRow(1);
   const columns = new Map<string, number>();
   header.eachCell((cell, column) => {
-    const label = cell.text.trim();
+    const text = cell.text.trim();
+    const label = legacyHeaders.get(text) ?? text;
     if (fields.some(([, name]) => name === label) && columns.has(label)) errors.push("Dòng 1 · Trùng cột “" + label + "”.");
     columns.set(label, column);
   });
@@ -34,6 +40,8 @@ export async function readProducts(buffer: ArrayBuffer) {
       raw[key] = cell?.text.trim() ?? "";
     }
     if (!Object.values(raw).some(Boolean)) return;
+    raw.category = categoryCodes.get(optionLabel(raw.category)) ?? raw.category;
+    raw.animal = animalCodes.get(optionLabel(raw.animal)) ?? raw.animal;
     const { product, issues } = parseProduct(raw);
     const code = codeKey(raw.code);
     const previous = firstRow.get(code);

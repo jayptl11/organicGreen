@@ -11,6 +11,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="admin-bar">
       <p><strong>Quản trị Organic Green</strong> <span className="dim">{session.email}</span></p>
       <nav className="filters" aria-label="Điều hướng quản trị">
+        <Link className="chip" href="/quan-tri/noi-dung">Nội dung website</Link>
         <Link className="chip" href="/quan-tri/san-pham">Sản phẩm</Link>
         <Link className="chip" href="/quan-tri/yeu-cau">Yêu cầu tư vấn</Link>
         <Link className="chip" href="/quan-tri/doi-tac">Đối tác</Link>

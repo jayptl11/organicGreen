@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { prepareSiteVideoUpload, saveSiteSection } from "@/app/site-content-actions";
 import { contentLimits, contentLink, editableSectionFields, siteSections, type SectionContent, type SectionKey, type SectionValues } from "@/lib/site-content";
 import { hasMp4Header, siteVideoMaxMb, siteVideoMime, validSiteVideoSize } from "@/lib/site-video";
@@ -15,7 +16,8 @@ type Mode = {
 const SiteEditing = createContext<Mode | null>(null);
 
 export function SiteEditor({ admin, children }: { admin: boolean; children: ReactNode }) {
-  const [enabled, setEnabled] = useState(false);
+  const search = useSearchParams();
+  const [enabled, setEnabled] = useState(() => admin && search.get("chinh-sua") === "1");
   const [active, setActive] = useState<SectionKey | null>(null);
   const [notice, setNotice] = useState("");
   if (!admin) return children;
@@ -24,6 +26,7 @@ export function SiteEditor({ admin, children }: { admin: boolean; children: Reac
     close: (message = "") => { setActive(null); setNotice(message); } }}>
     {children}
     <aside className="site-edit-toolbar" aria-label="Công cụ quản trị trang">
+      {enabled && !active && <Link className="button outline site-edit-return" href="/quan-tri/noi-dung">Về quản trị</Link>}
       <span role="status">{notice || (enabled ? "Chọn khối cần sửa" : "")}</span>
       <button type="button" className="button site-edit-toggle" aria-pressed={enabled} disabled={active !== null}
         onClick={() => { setEnabled(!enabled); setNotice(""); }}>{enabled ? "Thoát chỉnh sửa" : "Chỉnh sửa trang"}</button>
@@ -165,6 +168,9 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
               <input value={draft[name] ?? ""} maxLength={contentLimits[field.kind]} required={!field.optional && !previewOnly} disabled={pending}
                 type={field.kind === "phone" ? "tel" : "text"} inputMode={field.kind === "year" ? "numeric" : undefined}
                 onChange={(event) => setDraft({ ...draft, [name]: event.currentTarget.value })} />}
+            {/^alt\d?$/.test(name) && <small>Dùng khi ảnh không hiện hoặc khi khách sử dụng trình đọc màn hình.</small>}
+            {name === "zalo" && <small>Dán liên kết lấy từ nút Chia sẻ trên Zalo. Để trống nếu chưa dùng kênh này.</small>}
+            {name === "messenger" && <small>Dán liên kết nhắn tin của trang Facebook. Để trống nếu chưa dùng kênh này.</small>}
           </label>)}
         </div>
         {error && <p className="form-message error-message" role="alert">{error}</p>}
