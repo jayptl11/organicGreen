@@ -172,8 +172,8 @@ h3 { line-height: 1.23; }
 .product-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
 .product-card { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
 .product-card:hover { border-color: #607854; }
-.product-card-visual { display: grid; place-items: center; background: #e9eddc; border-radius: 5px; height: 215px; }
-.product-card-visual img { width: 69%; height: 190px; object-fit: contain; }
+.product-card-visual { --og-pack-height: 83%; display: grid; place-items: center; background: #e9eddc; border-radius: 5px; height: 215px; }
+.product-card-visual > img { width: 69%; height: 190px; object-fit: contain; }
 .product-card h3 { font: 400 clamp(19px, 2vw, 26px)/1.17 var(--serif); letter-spacing: -.03em; }
 .product-card p { font-size: .88rem; color: var(--muted); }
 .empty { max-width: 720px; padding: 26px; background: var(--paper); border: 1px solid var(--line); border-radius: 7px; }
@@ -181,7 +181,34 @@ h3 { line-height: 1.23; }
 .empty .button { margin-top: 17px; }
 .product-top { display: grid; grid-template-columns: 1.03fr .97fr; gap: clamp(25px, 6vw, 80px); align-items: center; }
 .packshot { display: grid; place-items: center; min-height: 475px; padding: 30px; background: radial-gradient(ellipse at 50% 43%, #f8faeb, #e6ecda 72%); border: 1px solid #dce4cf; border-radius: 8px; }
-.packshot img { width: min(100%, 375px); height: 405px; object-fit: contain; filter: drop-shadow(3px 15px 14px #233c2528); }
+.packshot > img { width: min(100%, 375px); height: 405px; object-fit: contain; filter: drop-shadow(3px 15px 14px #233c2528); }
+.og-pack { display: block; position: relative; width: auto; height: var(--og-pack-height, 100%); max-width: 100%; aspect-ratio: .67; filter: drop-shadow(0 7px 7px #21352638); }
+.og-pack-shape {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #fffefc;
+  clip-path: polygon(6% 1%, 19% .4%, 40% 1.8%, 61% 1.8%, 84% .4%, 94% 1%, 98% 3.5%, 98% 6.5%, 95% 17%, 94.5% 81%, 96% 91%, 98.5% 97%, 98% 99%, 91% 100%, 9% 100%, 2% 99%, 1.5% 97%, 4% 91%, 5.5% 81%, 5% 17%, 2% 6.5%, 2% 3.5%);
+}
+.og-pack-print { position: absolute; inset: 5.5% 5.8%; overflow: hidden; }
+.og-pack-print img { position: absolute; max-width: none; object-fit: fill; }
+.og-pack-shape::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(0deg, #15191935, transparent 6%, transparent 94%, #285a301d),
+    linear-gradient(90deg, #1d33233b, #28382918 11%, transparent 26%, #fff4 54%, transparent 73%, #1c2e2036 96%),
+    repeating-linear-gradient(0deg, #172b190a 0 1px, transparent 1px 3px);
+}
+.og-pack-gallery { display: grid; width: 100%; min-width: 0; gap: 16px; }
+.og-pack-gallery-view { display: grid; place-items: center; height: clamp(240px, 37vw, 410px); }
+.og-pack-gallery-actions { display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.og-pack-sides { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid #aabc9c; border-radius: 100px; background: #f8faeee0; }
+.og-pack-sides button { min-height: 36px; padding: 5px 12px; border: 0; border-radius: 100px; background: transparent; color: var(--deep); font-size: .85rem; font-weight: 650; }
+.og-pack-sides button[aria-pressed="true"] { background: var(--forest); color: white; }
+.og-pack-original { color: var(--deep); font-size: .83rem; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .product-copy h1 { margin: 12px 0 14px; font-size: clamp(38px, 4.3vw, 66px); }
 .product-copy > .dim { max-width: 490px; }
 .product-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); margin: 18px 0 23px; padding-block: 14px; border-block: 1px solid var(--line); gap: 13px; }
@@ -272,10 +299,10 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
   .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .product-card { padding: 8px; }
   .product-card-visual { height: 136px; }
-  .product-card-visual img { height: 122px; width: 79%; }
+  .product-card-visual > img { height: 122px; width: 79%; }
   .product-top, .product-details { grid-template-columns: 1fr; gap: 15px; }
   .packshot { min-height: 260px; padding: 16px; }
-  .packshot img { height: min(61vw, 290px); }
+  .packshot > img { height: min(61vw, 290px); }
   .product-copy h1 { margin-top: 8px; }
   .product-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 11px; }
   .product-details { margin-top: 23px; }

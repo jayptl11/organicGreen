@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { animals, labelFor, type Product } from "@/lib/catalog";
 import { contactDetails } from "@/lib/config";
+import { ProductPicture } from "@/components/product-packaging";
 
 export function Breadcrumb({ items }: { items: [string | null, string][] }) {
   return <nav className="crumb" aria-label="Đường dẫn">
@@ -57,14 +58,9 @@ export function PartnerAccessLayout({ title, description, children }: {
   </div>;
 }
 
-export function ProductPicture({ item, lazy = false }: { item: Product; lazy?: boolean }) {
-  return item.image_url ? <img src={item.image_url} alt={"Bao bì " + item.code} loading={lazy ? "lazy" : "eager"} />
-    : <span className="dim">Chưa có ảnh sản phẩm</span>;
-}
-
 export function ProductCard({ item }: { item: Product }) {
   return <Link className="product-card" href={"/san-pham/" + item.slug}>
-    <div className="product-card-visual"><ProductPicture item={item} lazy /></div>
+    <div className="product-card-visual"><ProductPicture item={{ code: item.code, image_url: item.image_url }} lazy /></div>
     <div className="og-product-card-copy">
       <span className="tag">{item.code}</span><h3>{item.name}</h3>
       <p>{[item.animal && animals[item.animal], item.stage].filter(Boolean).join(" · ") || item.group_name}</p>

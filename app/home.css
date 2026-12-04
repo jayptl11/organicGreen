@@ -253,7 +253,7 @@
 .og-home-finder-product h3 { font-size: clamp(1.42rem, 2.35vw, 2.35rem); margin-block: 8px 13px; }
 .og-home-finder-product-copy:only-child { grid-column: 1 / -1; }
 .og-home-finder-code { color: #375c3b; font: 700 .85rem/1.35 var(--home-ui); }
-.og-home-finder-pack { position: relative; display: grid; place-items: center; padding: 18px 18px 18px 0; }
+.og-home-finder-pack { --og-pack-height: clamp(110px, 18vw, 255px); position: relative; display: grid; place-items: center; padding: 18px 18px 18px 0; }
 .og-home-finder-pack::before {
   content: "";
   position: absolute;
@@ -262,19 +262,20 @@
   background: radial-gradient(ellipse, #243e3329, transparent 70%);
   pointer-events: none;
 }
-.og-home-finder-pack img { position: relative; width: 100%; max-height: 267px; object-fit: contain; mix-blend-mode: multiply; }
+.og-home-finder-pack > img { position: relative; width: 100%; max-height: 267px; object-fit: contain; mix-blend-mode: multiply; }
 
 @media (max-width: 900px) {
   .og-home-finder-studio { grid-template-columns: minmax(0, 1fr); }
   .og-home-finder-options .og-home-animal-photo { aspect-ratio: 1.7; }
   .og-home-finder-product { min-height: 235px; }
-  .og-home-finder-pack img { max-height: 215px; }
+  .og-home-finder-pack > img { max-height: 215px; }
 }
 @media (max-width: 420px) {
   .og-home-finder-options .og-home-animal-photo { aspect-ratio: 1.07; }
   .og-home-finder-options .og-home-animal-photo > span { inset-inline: 5px; font-size: .8rem; }
   .og-home-finder-product { min-height: 192px; }
-  .og-home-finder-pack img { max-height: 157px; }
+  .og-home-finder-pack { --og-pack-height: clamp(100px, 35vw, 145px); }
+  .og-home-finder-pack > img { max-height: 157px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .og-home-finder-product { animation: og-home-rise 360ms ease both; }

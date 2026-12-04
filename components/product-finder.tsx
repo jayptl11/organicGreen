@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { animals, type Animal, type Product } from "@/lib/catalog";
+import { ProductPicture } from "@/components/product-packaging";
 
 type Preview = Pick<Product, "code" | "name" | "slug" | "image_url">;
 export type Facet = { animal: Animal | null; stage: string | null; group: string | null; preview?: Preview };
@@ -72,7 +73,7 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
             <Link className="og-home-text-link" href={"/san-pham/" + spotlight.preview.slug}>Xem chi tiết</Link>
           </div>
           {spotlight.preview.image_url && <div className="og-home-finder-pack">
-            <img src={spotlight.preview.image_url} alt={"Bao bì " + spotlight.preview.code} loading="lazy" />
+            <ProductPicture item={spotlight.preview} lazy />
           </div>}
         </div>
       </section>}

@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { Breadcrumb, ContactLinks, ProductCard, ProductConsultLink, ProductPicture } from "@/components/public";
+import { Breadcrumb, ContactLinks, ProductCard, ProductConsultLink } from "@/components/public";
+import { ProductPackGallery, ProductPicture } from "@/components/product-packaging";
 import { ShareButton } from "@/components/share-button";
 import { animals, categories, labelFor } from "@/lib/catalog";
 import { listProducts, publishedProduct } from "@/lib/data";
+import { packagingArtwork } from "@/lib/packaging";
 
 const getProduct = cache(publishedProduct);
 type Props = { params: Promise<{ slug: string }> };
@@ -25,13 +27,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductPage({ params }: Props) {
   const product = await getProduct((await params).slug);
   if (!product) notFound();
+  const artwork = packagingArtwork(product.image_url);
   const related = (await listProducts().catch(() => [])).filter((item) => item.id !== product.id && item.category === product.category
     && (!product.animal || item.animal === product.animal)).slice(0, 3);
   return <div className="og-public og-product">
     <div className="og-public-wrap og-public-section og-product-overview">
       <Breadcrumb items={[["/san-pham", "Sản phẩm"], [null, product.code]]} />
       <div className="product-top">
-        <figure className="packshot"><ProductPicture item={product} /><figcaption>Mã {product.code}</figcaption></figure>
+        {artwork ? <div className="packshot"><ProductPackGallery item={{ code: product.code, image_url: product.image_url }} /></div> :
+          <figure className="packshot"><ProductPicture item={{ code: product.code, image_url: product.image_url }} /><figcaption>Mã {product.code}</figcaption></figure>}
         <section className="product-copy">
           <span className="tag">{categories[product.category].name}</span>
           <h1>{product.name}</h1>
