@@ -2,8 +2,9 @@
 
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { saveSiteSection } from "@/app/site-content-actions";
+import { prepareSiteVideoUpload, saveSiteSection } from "@/app/site-content-actions";
 import { contentLimits, contentLink, editableSectionFields, siteSections, type SectionContent, type SectionKey, type SectionValues } from "@/lib/site-content";
+import { hasMp4Header, siteVideoMaxMb, siteVideoMime, validSiteVideoSize } from "@/lib/site-video";
 
 type Mode = {
   enabled: boolean;
@@ -62,25 +63,31 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
   const [uploads, setUploads] = useState<Record<string, File>>({});
   const [error, setError] = useState("");
   const [previewOnly, setPreviewOnly] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
   const [pending, startTransition] = useTransition();
-  const photoUrls = useRef<Record<string, string>>({});
+  const previewUrls = useRef<Record<string, string>>({});
+  const uploadedVideo = useRef<{ file: File; filename: string } | null>(null);
   const panel = useRef<HTMLElement>(null);
   const fields = editableSectionFields(section);
   const heading = `site-editor-${section}`;
 
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
-    const urls = photoUrls.current;
+    const urls = previewUrls.current;
     return () => { Object.values(urls).forEach((url) => URL.revokeObjectURL(url)); };
   }, []);
 
-  function chooseImage(name: string, file?: File) {
+  function chooseMedia(name: string, video: boolean, file?: File) {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { setError("Ảnh tối đa 2 MB."); return; }
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setError("Chọn ảnh PNG, JPEG hoặc WebP."); return; }
-    if (photoUrls.current[name]) URL.revokeObjectURL(photoUrls.current[name]);
+    if (video) {
+      if (!validSiteVideoSize(file.size) || !/\.mp4$/i.test(file.name)) { setError(`Chọn video MP4 tối đa ${siteVideoMaxMb} MB.`); return; }
+    } else {
+      if (file.size > 2 * 1024 * 1024) { setError("Ảnh tối đa 2 MB."); return; }
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setError("Chọn ảnh PNG, JPEG hoặc WebP."); return; }
+    }
+    if (previewUrls.current[name]) URL.revokeObjectURL(previewUrls.current[name]);
     const url = URL.createObjectURL(file);
-    photoUrls.current[name] = url;
+    previewUrls.current[name] = url;
     setError("");
     setUploads((current) => ({ ...current, [name]: file }));
     setDraft((current) => ({ ...current, [name]: url }));
@@ -88,33 +95,52 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
 
   function publish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (Object.values(uploads).reduce((sum, file) => sum + file.size, 0) > 3 * 1024 * 1024) {
+    const imageBytes = fields.reduce((sum, [name, field]) => sum + (field.kind === "image" ? uploads[name]?.size ?? 0 : 0), 0);
+    if (imageBytes > 3 * 1024 * 1024) {
       setError("Tổng ảnh mới mỗi lần cập nhật tối đa 3 MB.");
       return;
     }
     const data = new FormData();
     fields.forEach(([name, field]) => {
-      if (field.kind !== "image") data.set(name, draft[name] ?? "");
-      else if (uploads[name]) data.set(name, uploads[name]);
+      if (field.kind === "image") {
+        if (uploads[name]) data.set(name, uploads[name]);
+      } else if (field.kind !== "video") data.set(name, draft[name] ?? "");
     });
     setError("");
     startTransition(async () => {
       try {
+        const video = uploads.video;
+        if (video) {
+          if (uploadedVideo.current?.file !== video) {
+            setUploadingVideo(true);
+            if (!hasMp4Header(new Uint8Array(await video.slice(0, 12).arrayBuffer()))) {
+              setError("File đã chọn chưa phải video MP4 hợp lệ.");
+              return;
+            }
+            const target = await prepareSiteVideoUpload(video.size);
+            if (!target.uploadUrl) { setError(target.error || "Chưa mở được nơi lưu video."); return; }
+            const response = await fetch(target.uploadUrl, { method: "PUT", headers: { "Content-Type": siteVideoMime }, body: video });
+            if (!response.ok) { setError("Chưa tải được video. Vui lòng thử lại."); return; }
+            uploadedVideo.current = { file: video, filename: target.filename };
+            setUploadingVideo(false);
+          }
+          data.set("video", uploadedVideo.current.filename);
+        }
         const result = await saveSiteSection(section, content.revision, data);
         if (result.values && result.revision) {
           onSaved({ values: result.values as SectionValues<K>, revision: result.revision });
           router.refresh();
         } else setError(result.error || "Chưa cập nhật được nội dung.");
       } catch { setError("Kết nối bị gián đoạn. Vui lòng thử lại."); }
+      finally { setUploadingVideo(false); }
     });
   }
 
   const original: Record<string, string> = content.values;
   const preview = { ...original, ...Object.fromEntries(fields.map(([name, field]) => {
     const value = draft[name] ?? "";
-    const invalidLink = (field.kind === "https" || field.kind === "video") && value && !contentLink(value, field.kind === "https");
-    const invalidVideo = field.kind === "video" && !/^(?:https:\/\/|\/[^/]).*\.mp4(?:[?#]|$)/i.test(value);
-    return [name, invalidLink || invalidVideo ? original[name] : value];
+    const invalidLink = field.kind === "https" && value && !contentLink(value);
+    return [name, invalidLink ? original[name] : value];
   })) } as SectionValues<K>;
 
   return <>
@@ -129,14 +155,16 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
           {fields.map(([name, field]) => <label className="field" key={name}>{field.label}
             {field.kind === "image" ? <>
               {draft[name] && <img className="site-edit-thumbnail" src={draft[name]} alt="" />}
-              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={(event) => chooseImage(name, event.currentTarget.files?.[0])} />
+              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={(event) => chooseMedia(name, false, event.currentTarget.files?.[0])} />
               {uploads[name] && <small>{uploads[name].name}</small>}
+            </> : field.kind === "video" ? <>
+              <input type="file" accept="video/mp4,.mp4" disabled={pending} onChange={(event) => chooseMedia(name, true, event.currentTarget.files?.[0])} />
+              <small>{uploads[name] ? `Đã chọn ${uploads[name].name}` : `Chọn file MP4 tối đa ${siteVideoMaxMb} MB.`}</small>
             </> : field.kind === "long" ? <textarea rows={3} value={draft[name] ?? ""} maxLength={contentLimits[field.kind]}
               required={!field.optional && !previewOnly} disabled={pending} onChange={(event) => setDraft({ ...draft, [name]: event.currentTarget.value })} /> :
               <input value={draft[name] ?? ""} maxLength={contentLimits[field.kind]} required={!field.optional && !previewOnly} disabled={pending}
                 type={field.kind === "phone" ? "tel" : "text"} inputMode={field.kind === "year" ? "numeric" : undefined}
                 onChange={(event) => setDraft({ ...draft, [name]: event.currentTarget.value })} />}
-            {field.kind === "video" && <small>Dùng đường dẫn công khai tới tệp .mp4.</small>}
           </label>)}
         </div>
         {error && <p className="form-message error-message" role="alert">{error}</p>}
@@ -145,7 +173,9 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
           <button type="button" className="button outline" disabled={pending} onClick={() => setPreviewOnly(!previewOnly)}>
             {previewOnly ? "Tiếp tục sửa" : "Xem trước"}
           </button>
-          <button type="submit" className="button" disabled={pending}>{pending ? "Đang cập nhật…" : "Cập nhật trang"}</button>
+          <button type="submit" className="button" disabled={pending}>
+            {uploadingVideo ? "Đang tải video…" : pending ? "Đang cập nhật…" : "Cập nhật trang"}
+          </button>
         </div>
       </form>
     </aside>

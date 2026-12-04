@@ -33,7 +33,7 @@ export const siteSections = {
     button: field("Chữ trên nút", "Xem thức ăn chăn nuôi"), link: destination("/san-pham?danhmuc=thuc-an"),
   } },
   "home-hero": { label: "Mở đầu Trang chủ", fields: {
-    video: field("Đường dẫn video MP4", "/assets/home/organic-green-30s.mp4", "video"),
+    video: field("Video mở đầu (MP4)", "/assets/home/organic-green-30s.mp4", "video"),
     poster: field("Ảnh đại diện video", "/assets/home/organic-green-35s-poster.webp", "image"),
     caption: field("Chú thích video", "Video quảng cáo Organic Green", "text", true),
     button1: field("Chữ trên nút Tìm sản phẩm", "Tìm sản phẩm"), link1: destination("#chon-giai-phap"),
@@ -94,8 +94,7 @@ export function editableSectionFields(key: SectionKey) {
   return sectionFields(key).filter((entry): entry is [string, EditableField] => entry[1].kind !== "destination");
 }
 
-export function contentLink(value: string, externalOnly = false) {
-  if (!externalOnly && /^(?:\/(?![\/\\])|#)[^\s\\]*$/.test(value)) return true;
+export function contentLink(value: string) {
   try {
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password;

@@ -1,13 +1,26 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { unlink, writeFile } from "node:fs/promises";
+import { stat, unlink, writeFile } from "node:fs/promises";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { demoSaveSiteContent, demoSiteContent, demoUploadPath } from "@/lib/local-store";
 import { resolveSiteContent } from "@/lib/site-content-data";
 import { contentLimits, contentLink, editableSectionFields, siteSections, type SectionKey } from "@/lib/site-content";
+import { siteVideoBucket, siteVideoFilename, siteVideoMaxMb, siteVideoMime, validSiteVideoSize } from "@/lib/site-video";
 import { imageFile } from "@/lib/validation";
+
+export async function prepareSiteVideoUpload(size: number) {
+  const admin = await requireAdmin();
+  if (!validSiteVideoSize(size)) return { error: `Chọn video MP4 tối đa ${siteVideoMaxMb} MB.` };
+
+  const filename = `${randomUUID()}.mp4`;
+  if (admin.demo) return { filename, uploadUrl: `/anh-san-pham/${filename}` };
+
+  const { data, error } = await admin.db.storage.from(siteVideoBucket).createSignedUploadUrl(filename);
+  if (error) return { error: "Chưa mở được nơi lưu video. Vui lòng thử lại." };
+  return { filename, uploadUrl: data.signedUrl };
+}
 
 export async function saveSiteSection(key: SectionKey, revision: number, form: FormData) {
   const admin = await requireAdmin();
@@ -35,13 +48,29 @@ export async function saveSiteSection(key: SectionKey, revision: number, form: F
         if (raw instanceof File && raw.size > 0) files.push({ name, file: raw });
         continue;
       }
+      if (field.kind === "video") {
+        if (raw === null || raw === previous[name]) continue;
+        if (typeof raw !== "string" || !siteVideoFilename.test(raw)) return { error: "Video chưa được tải lên. Vui lòng chọn lại file MP4." };
+        if (admin.demo) {
+          const file = await stat(demoUploadPath(raw)).catch(() => null);
+          if (!file?.isFile() || !validSiteVideoSize(file.size)) return { error: "Chưa tìm thấy video đã tải lên." };
+          values[name] = `/anh-san-pham/${raw}`;
+        } else {
+          const videos = admin.db.storage.from(siteVideoBucket);
+          const { data, error } = await videos.info(raw);
+          if (error || !validSiteVideoSize(data.size ?? 0) || data.contentType !== siteVideoMime) {
+            return { error: "Chưa xác nhận được video MP4 đã tải lên. Vui lòng thử lại." };
+          }
+          values[name] = videos.getPublicUrl(raw).data.publicUrl;
+        }
+        continue;
+      }
       const value = typeof raw === "string" ? raw.trim() : "";
       if (!value && !field.optional) return { error: `Điền ${field.label.toLowerCase()}.` };
       if (value.length > contentLimits[field.kind]) return { error: `${field.label} vượt quá độ dài cho phép.` };
-      if (value && (field.kind === "https" || field.kind === "video") && !contentLink(value, field.kind === "https")) {
+      if (value && field.kind === "https" && !contentLink(value)) {
         return { error: `${field.label} chưa hợp lệ.` };
       }
-      if (field.kind === "video" && !/^(?:https:\/\/|\/[^/]).*\.mp4(?:[?#]|$)/i.test(value)) return { error: "Dùng đường dẫn video MP4 công khai." };
       if (field.kind === "year" && !/^\d{4}$/.test(value)) return { error: "Nhập năm có 4 chữ số." };
       if (field.kind === "phone" && value && !/^\+?[\d\s().-]+$/.test(value)) return { error: "Hotline chưa hợp lệ." };
       if (field.kind === "phone" && value && !/^\+?\d{8,15}$/.test(value.replace(/[^\d+]/g, ""))) return { error: "Hotline phải có từ 8 đến 15 chữ số." };
