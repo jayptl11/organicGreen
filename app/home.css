@@ -62,7 +62,7 @@
   background: var(--home-mid);
 }
 .og-home-hero-media, .og-home-hero-media video { position: absolute; inset: 0; width: 100%; height: 100%; }
-.og-home-hero-media { z-index: -2; background: #25382a url("/assets/home/organic-green-35s-poster.webp") center 51% / cover no-repeat; }
+.og-home-hero-media { z-index: -2; background: #25382a center 51% / cover no-repeat; }
 .og-home-hero-media video { object-fit: cover; object-position: center 51%; opacity: 0; }
 .og-home-hero-media video[data-ready="true"] { opacity: 1; }
 .og-home-hero-motion { position: absolute; z-index: 1; top: 17px; right: max(4%, calc((100% - 1200px) / 2)); }

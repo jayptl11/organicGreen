@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { contactDetails, localDemo } from "@/lib/config";
+import { localDemo } from "@/lib/config";
+import { readSiteContact } from "@/lib/site-content-data";
 
-export function SiteFooter() {
-  const { address, phone, phoneHref, zalo, messenger } = contactDetails();
+export async function SiteFooter() {
+  const { address, company, phone, phoneHref, zalo, messenger } = await readSiteContact();
 
   return <footer className="footer">
     <div className="wrap footer-main">
@@ -12,7 +13,7 @@ export function SiteFooter() {
           <span className="footer-logo-divider" aria-hidden="true" />
           <img className="footer-logo-og" src="/assets/home/organic-green-outro.webp" alt="" width={1120} height={248} loading="lazy" />
         </Link>
-        <p>Công ty TNHH Thực phẩm sạch Organic Green</p>
+        <p>{company}</p>
         {address && <p>{address}</p>}
       </div>
 

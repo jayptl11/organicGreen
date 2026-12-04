@@ -4,31 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { catalogUrl } from "@/lib/catalog";
 
-const chapters = [
-  {
-    title: "Nhà máy Nam Thành",
-    copy: "Nam Thành bắt đầu sản xuất thức ăn cho gia súc, gia cầm từ năm 2004 và đưa sản phẩm trực tiếp từ nhà máy đến người chăn nuôi.",
-    photo: "/assets/nha-may.webp",
-    alt: "Người lao động kiểm tra nguyên liệu trong nhà máy thức ăn chăn nuôi",
-  },
-  {
-    title: "Trang trại liên kết",
-    copy: "Trong chuỗi Organic Green, trang trại kết nối khâu sản xuất thức ăn với khâu chế biến và phân phối thực phẩm.",
-    photo: "/assets/trang-trai.webp",
-    alt: "Người chăn nuôi kiểm tra máng ăn tại trại heo",
-  },
-  {
-    title: "Thức ăn theo giai đoạn",
-    copy: "Danh mục có thức ăn cho heo, gà và ngan/vịt. Dòng 1101S dùng cho heo tập ăn đến 20 kg.",
-    photo: "/assets/khu-um.webp",
-    alt: "Gà con tại khu úm trong trang trại",
-  },
-] as const;
-
 const feedLinks = [["heo", "Thức ăn cho heo"], ["ga", "Thức ăn cho gà"], ["ngan-vit", "Thức ăn cho ngan/vịt"]];
 const chapterDuration = 7600;
 
-export function HomeJourney() {
+export function HomeJourney({ title, caption, chapters, editing }: {
+  title: string; caption: string; chapters: { title: string; copy: string; photo: string; alt: string }[]; editing: boolean;
+}) {
   const section = useRef<HTMLElement>(null);
   const [active, setActive] = useState(0);
   const [playChoice, setPlayChoice] = useState<boolean | null>(null);
@@ -62,13 +43,13 @@ export function HomeJourney() {
     };
   }, []);
 
-  const autoplay = playChoice ?? !reduced;
+  const autoplay = !editing && (playChoice ?? !reduced);
   const advancing = autoplay && inView && pageVisible && !hovering;
   useEffect(() => {
     if (!advancing) return;
     const timer = window.setTimeout(() => setActive((index) => (index + 1) % chapters.length), chapterDuration);
     return () => window.clearTimeout(timer);
-  }, [active, advancing]);
+  }, [active, advancing, chapters.length]);
 
   return <section ref={section} id="hanh-trinh" className="og-home-journey" aria-labelledby="home-journey-title"
     data-chapter={active} data-animate={!reduced || playChoice === true} onFocusCapture={(event) => {
@@ -77,9 +58,9 @@ export function HomeJourney() {
       }
     }}>
     <figure className="og-home-story-photo" data-home-reveal="photo">
-      {chapters.map((item, index) => <img key={item.photo} src={item.photo} alt={item.alt} width={1536} height={1024}
+      {chapters.map((item, index) => <img key={index} src={item.photo} alt={item.alt} width={1536} height={1024}
         loading="lazy" data-current={active === index} aria-hidden={active !== index} />)}
-      <figcaption>Ảnh minh họa</figcaption>
+      {caption && <figcaption>{caption}</figcaption>}
     </figure>
     {active === 2 && <img className="og-home-story-pack" src="/assets/1101s.png" alt="Bao bì thức ăn chăn nuôi 1101S"
       width={1024} height={1024} loading="lazy" />}
@@ -87,16 +68,16 @@ export function HomeJourney() {
       if (event.pointerType === "mouse") setHovering(true);
     }} onPointerLeave={() => setHovering(false)}>
       <div className="og-home-story-heading">
-        <h2 id="home-journey-title" data-home-reveal="heading">Từ nhà máy đến trang trại</h2>
-        <button className="og-home-glass og-home-glass-on-photo og-home-motion-button og-home-journey-toggle" type="button"
+        <h2 id="home-journey-title" data-home-reveal="heading">{title}</h2>
+        {!editing && <button className="og-home-glass og-home-glass-on-photo og-home-motion-button og-home-journey-toggle" type="button"
           aria-label={autoplay ? "Tạm dừng tự chuyển chặng" : "Bật tự chuyển chặng"}
           title={autoplay ? "Tạm dừng tự chuyển chặng" : "Bật tự chuyển chặng"} data-icon={autoplay ? "pause" : "play"}
           onClick={() => { setPlayChoice(!autoplay); setHovering(false); }}>
           <span aria-hidden="true" />
-        </button>
+        </button>}
       </div>
       <div className="og-home-story-steps" role="group" aria-label="Các chặng trong hành trình">
-        {chapters.map((item, index) => <button type="button" key={item.title} aria-pressed={index === active}
+        {chapters.map((item, index) => <button type="button" key={index} aria-pressed={index === active}
           onClick={() => { setPlayChoice(false); setActive(index); }}>{item.title}</button>)}
       </div>
       <div className="og-home-story-progress" aria-hidden="true">

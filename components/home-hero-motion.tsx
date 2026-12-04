@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export function HomeHeroMotion() {
+export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster: string }) {
   const background = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [playChoice, setPlayChoice] = useState<boolean | null>(null);
@@ -59,8 +59,9 @@ export function HomeHeroMotion() {
   }, [running]);
 
   return <>
-    <div className="og-home-hero-media" ref={background} data-user-playing={playChoice === true} aria-hidden="true">
-      <video ref={video} src="/assets/home/organic-green-30s.mp4" muted loop playsInline preload="none"
+    <div className="og-home-hero-media" ref={background} data-user-playing={playChoice === true} aria-hidden="true"
+      style={{ backgroundImage: `url(${JSON.stringify(poster)})` }}>
+      <video ref={video} src={videoUrl} muted loop playsInline preload="none"
         data-ready={hasFrame && !unavailable} onPlaying={() => setHasFrame(true)}
         onError={() => setUnavailable(true)} />
     </div>

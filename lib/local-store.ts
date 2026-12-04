@@ -55,6 +55,27 @@ function store() {
   return db;
 }
 
+function siteContentStore() {
+  const db = store();
+  db.exec("create table if not exists site_content (section text primary key, content text not null, revision integer not null)");
+  return db;
+}
+
+export function demoSiteContent() {
+  return siteContentStore().prepare("select section, content, revision from site_content").all().map((row) => ({
+    section: String(row.section), content: JSON.parse(String(row.content)), revision: Number(row.revision),
+  }));
+}
+
+export function demoSaveSiteContent(section: string, content: Record<string, string>, revision: number) {
+  const db = siteContentStore();
+  const saved = revision === 0 ? db.prepare("insert or ignore into site_content values (?, ?, 1)")
+    .run(section, JSON.stringify(content)) : db.prepare(
+      "update site_content set content = ?, revision = revision + 1 where section = ? and revision = ?",
+    ).run(JSON.stringify(content), section, revision);
+  return saved.changes === 1;
+}
+
 export function demoListProducts(publishedOnly: boolean) {
   const where = publishedOnly ? "where status = 'published'" : "";
   return store().prepare("select * from products " + where + " order by code").all().map(demoProductRow);
