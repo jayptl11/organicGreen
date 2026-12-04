@@ -83,6 +83,9 @@
 .og-home-hero:has(.og-home-hero-media video[data-ready="true"]) .og-home-company-logo { animation: og-home-logo-in 740ms cubic-bezier(.22,.68,.25,1) both; }
 .og-home-hero:has(.og-home-hero-media video[data-ready="true"]) .og-home-brand-divider { animation: og-home-divider-in 650ms 220ms ease-out both; }
 .og-home-hero:has(.og-home-hero-media video[data-ready="true"]) .og-home-wordmark { animation: og-home-logo-in 920ms 350ms cubic-bezier(.22,.68,.25,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .og-home-hero:has(.og-home-hero-media[data-user-playing="false"] video[data-ready="true"]) :is(.og-home-company-logo, .og-home-brand-divider, .og-home-wordmark) { animation: none; }
+}
 .og-home-hero-actions { position: absolute; bottom: clamp(27px, 3.8vw, 52px); display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; }
 .og-home-hero-note, .og-home-gallery figcaption, .og-home-story-photo figcaption, .og-home-journal-fallback figcaption {
   position: absolute;
