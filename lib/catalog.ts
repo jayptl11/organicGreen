@@ -38,6 +38,7 @@ export type Product = ProductInput & {
   images?: ProductImage[];
   status: ProductStatus;
   updated_at: string;
+  deleted_at?: string | null;
 };
 
 export type LeadInput = {

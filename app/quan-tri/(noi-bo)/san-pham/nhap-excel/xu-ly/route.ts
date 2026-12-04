@@ -39,13 +39,18 @@ export async function POST(request: Request) {
   }
   if (checked.errors.length) return result({ errors: checked.errors }, 422);
   try {
+    const products = await allProducts();
+    const deletedCodes = new Set(products.filter(({ deleted_at }) => deleted_at).map(({ code }) => code));
+    const trashedRows = checked.products.filter(({ product }) => deletedCodes.has(product.code));
+    if (trashedRows.length) return result({ errors: trashedRows.map(({ row, product }) =>
+      `Dòng ${row}: ${product.code} đang trong Thùng rác. Khôi phục sản phẩm trước khi nhập lại.`) }, 409);
     if (phase === "apply") {
       const imported = await importProducts(checked.products.map(({ product }) => product));
       revalidatePath("/quan-tri/san-pham");
       revalidatePath("/san-pham");
       return result({ imported });
     }
-    const existing = new Set((await allProducts()).map(({ code }) => code));
+    const existing = new Set(products.map(({ code }) => code));
     const rows: PreviewRow[] = checked.products.map(({ row, product }) => ({
       row, code: product.code, name: product.name, change: existing.has(product.code) ? "update" : "new",
     }));

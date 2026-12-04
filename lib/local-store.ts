@@ -23,7 +23,7 @@ function store() {
     create table if not exists products (
       id text primary key, code text not null unique, slug text not null unique, name text not null,
       category text not null, animal text, stage text, group_name text, summary text, details text,
-      image_url text, images text not null default '[]', status text not null, updated_at text not null
+      image_url text, images text not null default '[]', status text not null, updated_at text not null, deleted_at text
     );
     create table if not exists leads (
       id text primary key, submission_id text not null unique, name text not null, phone text not null,
@@ -33,9 +33,11 @@ function store() {
   `);
   db.exec("begin immediate");
   try {
-    if (!db.prepare("pragma table_info(products)").all().some((column) => column.name === "images")) {
+    const productColumns = db.prepare("pragma table_info(products)").all().map((column) => column.name);
+    if (!productColumns.includes("images")) {
       db.exec("alter table products add column images text not null default '[]'");
     }
+    if (!productColumns.includes("deleted_at")) db.exec("alter table products add column deleted_at text");
     if (!db.prepare("select done from demo_initialized").get()) {
       const insert = db.prepare(`insert into products
         (id, code, slug, name, category, animal, stage, group_name, summary, details, image_url, status, updated_at)
@@ -77,7 +79,7 @@ export function demoSaveSiteContent(section: string, content: Record<string, str
 }
 
 export function demoListProducts(publishedOnly: boolean) {
-  const where = publishedOnly ? "where status = 'published'" : "";
+  const where = publishedOnly ? "where status = 'published' and deleted_at is null" : "";
   return store().prepare("select * from products " + where + " order by code").all().map(demoProductRow);
 }
 
@@ -86,7 +88,7 @@ function demoProductRow(row: Record<string, unknown>): Product {
 }
 
 export function demoProduct(key: "id" | "slug", value: string, publishedOnly = false) {
-  const where = publishedOnly ? " and status = 'published'" : "";
+  const where = publishedOnly ? " and status = 'published' and deleted_at is null" : "";
   const row = store().prepare("select * from products where " + key + " = ?" + where).get(value);
   return row ? demoProductRow(row) : null;
 }
@@ -99,7 +101,7 @@ export function demoSaveProduct(input: ProductInput & { status: ProductStatus; i
   ];
   if (existing) {
     const result = store().prepare(`update products set name = ?, category = ?, animal = ?, stage = ?, group_name = ?,
-      summary = ?, details = ?, image_url = ?, images = ?, status = ?, updated_at = ? where id = ? and updated_at = ?`)
+      summary = ?, details = ?, image_url = ?, images = ?, status = ?, updated_at = ? where id = ? and updated_at = ? and deleted_at is null`)
       .run(...values, existing.id, existing.updated_at);
     if (!result.changes) throw new Error("Ảnh hoặc thông tin đã thay đổi. Tải lại trang trước khi lưu.");
   } else {
@@ -107,6 +109,14 @@ export function demoSaveProduct(input: ProductInput & { status: ProductStatus; i
       (name, category, animal, stage, group_name, summary, details, image_url, images, status, updated_at, id, code, slug)
       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, randomUUID(), input.code, productSlug(input.code));
   }
+}
+
+export function demoChangeProductTrash(id: string, updatedAt: string, restore: boolean) {
+  const now = new Date().toISOString();
+  const where = restore ? "deleted_at is not null" : "deleted_at is null";
+  const result = store().prepare(`update products set deleted_at = ?, updated_at = ? where id = ? and updated_at = ? and ${where}`)
+    .run(restore ? null : now, now, id, updatedAt);
+  return result.changes === 1;
 }
 
 export function demoImportProducts(rows: ProductInput[]) {

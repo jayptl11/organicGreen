@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, signInAdmin, signOutAdmin } from "@/lib/auth";
 import { leadStatuses, productStatuses, labelFor, type LeadStatus, type ProductImageView, type ProductStatus } from "@/lib/catalog";
-import { addLead, changeLeadStatus, productForAdmin, publishedProduct, saveProduct, uuid } from "@/lib/data";
+import { addLead, changeLeadStatus, changeProductTrash, productForAdmin, publishedProduct, saveProduct, uuid } from "@/lib/data";
 import { field, parseProduct } from "@/lib/validation";
 import { productImageLimit, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
 
@@ -62,6 +62,7 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
   if (id && !uuid.test(id)) return { error: "Không tìm thấy sản phẩm." };
   const existing = id ? await productForAdmin(id) : null;
   if (id && !existing) return { error: "Không tìm thấy sản phẩm." };
+  if (existing?.deleted_at) return { error: "Khôi phục sản phẩm từ Thùng rác trước khi sửa." };
   if (existing && existing.updated_at !== field(form, "updated_at")) {
     return { error: "Ảnh hoặc thông tin đã thay đổi. Tải lại trang trước khi lưu." };
   }
@@ -97,6 +98,38 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
       ? detail.message : "Chưa lưu được sản phẩm. Vui lòng thử lại." };
   }
   redirect("/quan-tri/san-pham?da-luu=1");
+}
+
+export async function changeProductTrashAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
+  await requireAdmin();
+  const id = field(form, "id");
+  const updatedAt = field(form, "updated_at");
+  const intent = field(form, "intent");
+  if (!uuid.test(id) || !Number.isFinite(Date.parse(updatedAt)) || !["trash", "restore"].includes(intent)) {
+    return { error: "Không tìm thấy sản phẩm. Tải lại danh sách và thử lại." };
+  }
+  const restore = intent === "restore";
+  try {
+    if (!await changeProductTrash(id, updatedAt, restore)) {
+      return { error: "Sản phẩm đã thay đổi. Tải lại danh sách và thử lại." };
+    }
+  } catch {
+    return { error: restore ? "Chưa khôi phục được sản phẩm." : "Chưa đưa được sản phẩm vào Thùng rác." };
+  }
+
+  revalidatePath("/quan-tri/san-pham");
+  revalidatePath("/");
+  revalidatePath("/san-pham");
+  revalidatePath("/san-pham/[slug]", "page");
+  revalidatePath("/sitemap.xml");
+  const query = new URLSearchParams();
+  for (const name of ["danhmuc", "trangthai", "q"]) {
+    const value = field(form, name).slice(0, 160);
+    if (value) query.set(name, value);
+  }
+  if (restore) query.set("thung-rac", "1");
+  query.set("thao-tac", restore ? "da-khoi-phuc" : "da-xoa");
+  redirect(`/quan-tri/san-pham?${query}`);
 }
 
 export async function updateLeadAction(_state: ActionResult, form: FormData): Promise<ActionResult> {

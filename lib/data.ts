@@ -5,7 +5,7 @@ import { localDemo } from "./config";
 import { requireAdmin } from "./auth";
 import { serviceDatabase, publicDatabase } from "./supabase";
 import {
-  demoAddLead, demoImportProducts, demoLead, demoLeads, demoListProducts, demoProduct,
+  demoAddLead, demoChangeProductTrash, demoImportProducts, demoLead, demoLeads, demoListProducts, demoProduct,
   demoSaveProduct, demoUpdateLead, demoUploadPath,
 } from "./local-store";
 import { imageFile, productSlug } from "./validation";
@@ -16,7 +16,7 @@ export async function listProducts() {
   if (localDemo()) return demoListProducts(true);
   const db = publicDatabase();
   if (!db) return [];
-  const { data, error } = await db.from("products").select("*").eq("status", "published").order("code");
+  const { data, error } = await db.from("products").select("*").eq("status", "published").is("deleted_at", null).order("code");
   if (error) throw error;
   return data as Product[];
 }
@@ -25,7 +25,7 @@ export async function publishedProduct(slug: string) {
   if (localDemo()) return demoProduct("slug", slug, true);
   const db = publicDatabase();
   if (!db) return null;
-  const { data, error } = await db.from("products").select("*").eq("status", "published").eq("slug", slug).maybeSingle();
+  const { data, error } = await db.from("products").select("*").eq("status", "published").is("deleted_at", null).eq("slug", slug).maybeSingle();
   if (error) throw error;
   return data as Product | null;
 }
@@ -44,6 +44,18 @@ export async function productForAdmin(id: string) {
   const { data, error } = await session.db.from("products").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
   return data as Product | null;
+}
+
+export async function changeProductTrash(id: string, updatedAt: string, restore: boolean) {
+  const session = await requireAdmin();
+  if (session.demo) return demoChangeProductTrash(id, updatedAt, restore);
+  const now = new Date().toISOString();
+  const update = session.db.from("products").update({ deleted_at: restore ? null : now, updated_at: now })
+    .eq("id", id).eq("updated_at", updatedAt);
+  const { data, error } = await (restore ? update.not("deleted_at", "is", null) : update.is("deleted_at", null))
+    .select("id").maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
 }
 
 export async function saveProduct(input: ProductInput, status: ProductStatus, existing: Product | null,
@@ -79,7 +91,7 @@ export async function saveProduct(input: ProductInput, status: ProductStatus, ex
     else if (existing) {
       const { error, data } = await session.db.from("products").update({
         ...changes, updated_at: new Date().toISOString(),
-      }).eq("id", existing.id).eq("updated_at", existing.updated_at).select("id").maybeSingle();
+      }).eq("id", existing.id).eq("updated_at", existing.updated_at).is("deleted_at", null).select("id").maybeSingle();
       if (error) throw error;
       if (!data) throw new Error("Ảnh hoặc thông tin đã thay đổi. Tải lại trang trước khi lưu.");
     } else {
