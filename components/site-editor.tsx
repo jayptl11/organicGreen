@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { saveSiteSection } from "@/app/site-content-actions";
-import { contentLimits, contentLink, sectionFields, siteSections, type SectionContent, type SectionKey, type SectionValues } from "@/lib/site-content";
+import { contentLimits, contentLink, editableSectionFields, siteSections, type SectionContent, type SectionKey, type SectionValues } from "@/lib/site-content";
 
 type Mode = {
   enabled: boolean;
@@ -65,7 +65,7 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
   const [pending, startTransition] = useTransition();
   const photoUrls = useRef<Record<string, string>>({});
   const panel = useRef<HTMLElement>(null);
-  const fields = sectionFields(section);
+  const fields = editableSectionFields(section);
   const heading = `site-editor-${section}`;
 
   useEffect(() => {
@@ -110,12 +110,12 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
   }
 
   const original: Record<string, string> = content.values;
-  const preview = Object.fromEntries(fields.map(([name, field]) => {
+  const preview = { ...original, ...Object.fromEntries(fields.map(([name, field]) => {
     const value = draft[name] ?? "";
-    const invalidLink = ["link", "https", "video"].includes(field.kind) && value && !contentLink(value, field.kind === "https");
+    const invalidLink = (field.kind === "https" || field.kind === "video") && value && !contentLink(value, field.kind === "https");
     const invalidVideo = field.kind === "video" && !/^(?:https:\/\/|\/[^/]).*\.mp4(?:[?#]|$)/i.test(value);
     return [name, invalidLink || invalidVideo ? original[name] : value];
-  })) as SectionValues<K>;
+  })) } as SectionValues<K>;
 
   return <>
     {children(preview, true)}

@@ -1,6 +1,9 @@
-export type ContentKind = "text" | "heading" | "long" | "image" | "link" | "https" | "video" | "phone" | "year";
-type Field = { label: string; value: string; kind: ContentKind; optional: boolean };
-const field = (label: string, value: string, kind: ContentKind = "text", optional = false): Field => ({ label, value, kind, optional });
+export type ContentKind = "text" | "heading" | "long" | "image" | "https" | "video" | "phone" | "year";
+type EditableField = { label: string; value: string; kind: ContentKind; optional: boolean };
+type FixedDestination = { value: string; kind: "destination" };
+type Field = EditableField | FixedDestination;
+const field = (label: string, value: string, kind: ContentKind = "text", optional = false): EditableField => ({ label, value, kind, optional });
+const destination = (value: string): FixedDestination => ({ value, kind: "destination" });
 
 const companyStory = "Nam Thành sản xuất thức ăn cho gia súc, gia cầm và cung cấp trực tiếp cho người chăn nuôi. Organic Green phát triển chuỗi liên kết từ sản xuất thức ăn, chăn nuôi đến chế biến và phân phối thực phẩm.";
 const consultation = "/lien-he#nhan-tu-van";
@@ -11,7 +14,7 @@ export const siteSections = {
     description: field("Đoạn giới thiệu", "Từ sản xuất thức ăn chăn nuôi đến chuỗi liên kết trang trại, chế biến và phân phối thực phẩm.", "long"),
     photo: field("Ảnh mở đầu", "/assets/nha-may.webp", "image"), alt: field("Mô tả ảnh", "Hoạt động kiểm tra nguyên liệu tại nhà máy thức ăn chăn nuôi"),
     caption: field("Chú thích ảnh", "Ảnh minh họa", "text", true), button: field("Chữ trên nút", "Trao đổi hợp tác"),
-    link: field("Đường dẫn nút", consultation, "link"),
+    link: destination(consultation),
   } },
   "about-story": { label: "Câu chuyện và hình ảnh", fields: {
     title: field("Tiêu đề", "Từ nhà máy đến", "heading"), accent: field("Chữ nhấn trong tiêu đề", "trang trại", "heading", true),
@@ -22,25 +25,25 @@ export const siteSections = {
     caption1: field("Chú thích ảnh trang trại", "Ảnh minh họa", "text", true),
     photo2: field("Ảnh khu úm", "/assets/khu-um.webp", "image"), alt2: field("Mô tả ảnh khu úm", "Đàn gà con ở khu úm"),
     caption2: field("Chú thích ảnh khu úm", "Ảnh minh họa", "text", true),
-    source: field("Đường dẫn hồ sơ giới thiệu", "https://namthanhfeed.com/gioi-thieu/", "https", true),
+    source: destination("https://namthanhfeed.com/gioi-thieu/"),
   } },
   "about-cta": { label: "Khối cuối trang Giới thiệu", fields: {
     title: field("Tiêu đề", "Giá trị vàng cho sức khỏe", "heading"),
     description: field("Mô tả", "Tra cứu các dòng thức ăn theo vật nuôi và giai đoạn nuôi.", "long"),
-    button: field("Chữ trên nút", "Xem thức ăn chăn nuôi"), link: field("Đường dẫn nút", "/san-pham?danhmuc=thuc-an", "link"),
+    button: field("Chữ trên nút", "Xem thức ăn chăn nuôi"), link: destination("/san-pham?danhmuc=thuc-an"),
   } },
   "home-hero": { label: "Mở đầu Trang chủ", fields: {
     video: field("Đường dẫn video MP4", "/assets/home/organic-green-30s.mp4", "video"),
     poster: field("Ảnh đại diện video", "/assets/home/organic-green-35s-poster.webp", "image"),
     caption: field("Chú thích video", "Video quảng cáo Organic Green", "text", true),
-    button1: field("Chữ trên nút thứ nhất", "Tìm sản phẩm"), link1: field("Đường dẫn nút thứ nhất", "#chon-giai-phap", "link"),
-    button2: field("Chữ trên nút thứ hai", "Về Organic Green"), link2: field("Đường dẫn nút thứ hai", "#gioi-thieu-trang-chu", "link"),
+    button1: field("Chữ trên nút Tìm sản phẩm", "Tìm sản phẩm"), link1: destination("#chon-giai-phap"),
+    button2: field("Chữ trên nút Về Organic Green", "Về Organic Green"), link2: destination("#gioi-thieu-trang-chu"),
   } },
   "home-intro": { label: "Giới thiệu và ảnh Trang chủ", fields: {
     eyebrow: field("Dòng chữ trên tiêu đề", "Giá trị vàng cho sức khỏe", "text", true),
     title: field("Tiêu đề", "Nam Thành và", "heading"), accent: field("Chữ nhấn trong tiêu đề", "Organic Green", "heading", true),
     description: field("Đoạn giới thiệu", companyStory, "long"),
-    button: field("Chữ trên liên kết", "Giới thiệu doanh nghiệp"), link: field("Đường dẫn", "/gioi-thieu", "link"),
+    button: field("Chữ trên liên kết", "Giới thiệu doanh nghiệp"), link: destination("/gioi-thieu"),
     photo1: field("Ảnh nhà máy", "/assets/nha-may.webp", "image"), alt1: field("Mô tả ảnh nhà máy", "Người lao động trong nhà máy thức ăn chăn nuôi"),
     title1: field("Tên ảnh nhà máy", "Sản xuất thức ăn"), caption1: field("Chú thích ảnh nhà máy", "Ảnh minh họa", "text", true),
     photo2: field("Ảnh trang trại", "/assets/trang-trai.webp", "image"), alt2: field("Mô tả ảnh trang trại", "Người chăn nuôi kiểm tra máng ăn tại trại heo"),
@@ -63,7 +66,7 @@ export const siteSections = {
   "home-cta": { label: "Tư vấn trên Trang chủ", fields: {
     title: field("Tiêu đề", "Tư vấn thức ăn chăn nuôi", "heading"),
     description: field("Mô tả", "Gửi mã sản phẩm hoặc cho biết vật nuôi và giai đoạn nuôi.", "long"),
-    button: field("Chữ trên nút", "Nhận tư vấn"), link: field("Đường dẫn nút", consultation, "link"),
+    button: field("Chữ trên nút", "Nhận tư vấn"), link: destination(consultation),
   } },
   "contact-hero": { label: "Mở đầu Liên hệ", fields: {
     title: field("Tiêu đề", "Liên hệ và", "heading"), accent: field("Chữ nhấn trong tiêu đề", "nhận tư vấn", "heading", true),
@@ -81,10 +84,14 @@ export const siteSections = {
 export type SectionKey = keyof typeof siteSections;
 export type SectionValues<K extends SectionKey = SectionKey> = { [P in keyof (typeof siteSections)[K]["fields"]]: string };
 export type SectionContent<K extends SectionKey = SectionKey> = { values: SectionValues<K>; revision: number };
-export const contentLimits: Record<ContentKind, number> = { text: 260, heading: 100, long: 2000, image: 800, link: 800, https: 800, video: 800, phone: 30, year: 4 };
+export const contentLimits: Record<ContentKind, number> = { text: 260, heading: 100, long: 2000, image: 800, https: 800, video: 800, phone: 30, year: 4 };
 
 export function sectionFields(key: SectionKey) {
   return Object.entries(siteSections[key].fields) as [string, Field][];
+}
+
+export function editableSectionFields(key: SectionKey) {
+  return sectionFields(key).filter((entry): entry is [string, EditableField] => entry[1].kind !== "destination");
 }
 
 export function contentLink(value: string, externalOnly = false) {

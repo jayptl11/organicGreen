@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { demoSaveSiteContent, demoSiteContent, demoUploadPath } from "@/lib/local-store";
 import { resolveSiteContent } from "@/lib/site-content-data";
-import { contentLimits, contentLink, sectionFields, siteSections, type SectionKey } from "@/lib/site-content";
+import { contentLimits, contentLink, editableSectionFields, siteSections, type SectionKey } from "@/lib/site-content";
 import { imageFile } from "@/lib/validation";
 
 export async function saveSiteSection(key: SectionKey, revision: number, form: FormData) {
@@ -27,19 +27,18 @@ export async function saveSiteSection(key: SectionKey, revision: number, form: F
     if ((current?.revision ?? 0) !== revision) return changed;
 
     const previous = resolveSiteContent(key, current).values as Record<string, string>;
-    const values: Record<string, string> = {};
+    const values = { ...previous };
     const files: { name: string; file: File }[] = [];
-    for (const [name, field] of sectionFields(key)) {
+    for (const [name, field] of editableSectionFields(key)) {
       const raw = form.get(name);
       if (field.kind === "image") {
         if (raw instanceof File && raw.size > 0) files.push({ name, file: raw });
-        values[name] = previous[name];
         continue;
       }
       const value = typeof raw === "string" ? raw.trim() : "";
       if (!value && !field.optional) return { error: `Điền ${field.label.toLowerCase()}.` };
       if (value.length > contentLimits[field.kind]) return { error: `${field.label} vượt quá độ dài cho phép.` };
-      if (value && ["link", "https", "video"].includes(field.kind) && !contentLink(value, field.kind === "https")) {
+      if (value && (field.kind === "https" || field.kind === "video") && !contentLink(value, field.kind === "https")) {
         return { error: `${field.label} chưa hợp lệ.` };
       }
       if (field.kind === "video" && !/^(?:https:\/\/|\/[^/]).*\.mp4(?:[?#]|$)/i.test(value)) return { error: "Dùng đường dẫn video MP4 công khai." };
