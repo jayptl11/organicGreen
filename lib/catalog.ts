@@ -17,6 +17,8 @@ export type Category = keyof typeof categories;
 export type Animal = keyof typeof animals;
 export type ProductStatus = keyof typeof productStatuses;
 export type LeadStatus = keyof typeof leadStatuses;
+export type ProductImageView = "photo" | "front" | "back";
+export type ProductImage = { url: string; view: ProductImageView; crop?: "front" | "back" };
 
 export type ProductInput = {
   code: string;
@@ -33,6 +35,7 @@ export type Product = ProductInput & {
   id: string;
   slug: string;
   image_url: string | null;
+  images?: ProductImage[];
   status: ProductStatus;
   updated_at: string;
 };

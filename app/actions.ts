@@ -3,9 +3,10 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, signInAdmin, signOutAdmin } from "@/lib/auth";
-import { leadStatuses, productStatuses, labelFor, type LeadStatus, type ProductStatus } from "@/lib/catalog";
+import { leadStatuses, productStatuses, labelFor, type LeadStatus, type ProductImageView, type ProductStatus } from "@/lib/catalog";
 import { addLead, changeLeadStatus, productForAdmin, publishedProduct, saveProduct, uuid } from "@/lib/data";
 import { field, parseProduct } from "@/lib/validation";
+import { productImageLimit, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
 
 export type ActionResult = { error?: string; success?: boolean };
 
@@ -61,15 +62,32 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
   if (id && !uuid.test(id)) return { error: "Không tìm thấy sản phẩm." };
   const existing = id ? await productForAdmin(id) : null;
   if (id && !existing) return { error: "Không tìm thấy sản phẩm." };
+  if (existing && existing.updated_at !== field(form, "updated_at")) {
+    return { error: "Ảnh hoặc thông tin đã thay đổi. Tải lại trang trước khi lưu." };
+  }
   const { product, issues } = parseProduct({
     code: existing?.code ?? field(form, "code"), name: field(form, "name"), category: field(form, "category"),
     animal: field(form, "animal"), stage: field(form, "stage"), group_name: field(form, "group_name"),
     summary: field(form, "summary"), details: field(form, "details"),
   });
   if (issues.length) return { error: issues.join(" ") };
-  const image = form.get("image");
   try {
-    await saveProduct(product, status as ProductStatus, existing, image instanceof File && image.size ? image : null, form.has("clear_image"));
+    const previous = productImages(existing);
+    const slots: unknown = JSON.parse(field(form, "image_slots") || "null");
+    if (!Array.isArray(slots) || slots.length > productImageLimit) return { error: "Chọn tối đa 6 ảnh sản phẩm." };
+    const pictures = slots.map((slot, index) => {
+      if (!slot || typeof slot !== "object" || typeof slot.view !== "string" || !Object.hasOwn(productImageViews, slot.view) ||
+        (slot.previous !== null && (!Number.isInteger(slot.previous) || !previous[slot.previous]))) {
+        throw new Error("Ảnh sản phẩm không hợp lệ. Tải lại trang rồi thử lại.");
+      }
+      const upload = form.get(`product_image_${index}`);
+      return { previous: slot.previous === null ? null : previous[slot.previous], view: slot.view as ProductImageView,
+        file: upload instanceof File && upload.size > 0 ? upload : null };
+    });
+    if (pictures.reduce((bytes, picture) => bytes + (picture.file?.size ?? 0), 0) > productImagesMaxUpload) {
+      return { error: "Tổng dung lượng ảnh mới mỗi lần lưu tối đa 3 MB." };
+    }
+    await saveProduct(product, status as ProductStatus, existing, pictures);
   } catch (error) {
     const detail = error as { code?: string; message?: string };
     if (detail.code === "23505" || detail.message?.includes("UNIQUE constraint failed")) {

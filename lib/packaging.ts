@@ -1,3 +1,5 @@
+import type { Product, ProductImage } from "./catalog";
+
 type Artwork = {
   width: number;
   height: number;
@@ -26,4 +28,17 @@ const artwork: Readonly<Record<string, Artwork>> = {
 export function packagingArtwork(imageUrl: string | null) {
   const match = imageUrl?.match(/^\/assets\/packaging\/([a-z0-9-]+)\.webp$/);
   return match && Object.hasOwn(artwork, match[1]) ? artwork[match[1]] : null;
+}
+
+export const productImageLimit = 6;
+export const productImageMaxBytes = 2 * 1024 * 1024;
+export const productImagesMaxUpload = 3 * 1024 * 1024;
+export const productImageViews = { photo: "Ảnh thường", front: "Mặt trước bao", back: "Mặt sau bao" } as const;
+
+export function productImages(item?: Pick<Product, "image_url" | "images"> | null): ProductImage[] {
+  if (item?.images?.length) return item.images;
+  if (!item?.image_url) return [];
+  const url = item.image_url;
+  if (packagingArtwork(url)) return [{ url, view: "front", crop: "front" }, { url, view: "back", crop: "back" }];
+  return [{ url, view: "photo" }];
 }

@@ -51,8 +51,8 @@ export default async function Home() {
     communityFeed({ limit: 3 }).catch(() => []),
   ]);
   const feedFacets = products.filter(({ category }) => category === "thuc-an")
-    .map(({ animal, stage, group_name, code, name, slug, image_url }) =>
-      ({ animal, stage, group: group_name, preview: { code, name, slug, image_url } }));
+    .map(({ animal, stage, group_name, code, name, slug, image_url, images }) =>
+      ({ animal, stage, group: group_name, preview: { code, name, slug, image_url, images } }));
   return <div className="og-home">
     <section className="og-home-hero" aria-labelledby="home-hero-title">
       <HomeHeroMotion />

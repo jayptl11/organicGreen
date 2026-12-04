@@ -7,7 +7,7 @@ import { ProductPackGallery, ProductPicture } from "@/components/product-packagi
 import { ShareButton } from "@/components/share-button";
 import { animals, categories, labelFor } from "@/lib/catalog";
 import { listProducts, publishedProduct } from "@/lib/data";
-import { packagingArtwork } from "@/lib/packaging";
+import { productImages } from "@/lib/packaging";
 
 const getProduct = cache(publishedProduct);
 type Props = { params: Promise<{ slug: string }> };
@@ -27,15 +27,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductPage({ params }: Props) {
   const product = await getProduct((await params).slug);
   if (!product) notFound();
-  const artwork = packagingArtwork(product.image_url);
+  const images = productImages(product);
+  const hasGallery = images.length > 1 || images.some((image) => image.view !== "photo" || image.crop);
   const related = (await listProducts().catch(() => [])).filter((item) => item.id !== product.id && item.category === product.category
     && (!product.animal || item.animal === product.animal)).slice(0, 3);
   return <div className="og-public og-product">
     <div className="og-public-wrap og-public-section og-product-overview">
       <Breadcrumb items={[["/san-pham", "Sản phẩm"], [null, product.code]]} />
       <div className="product-top">
-        {artwork ? <div className="packshot"><ProductPackGallery item={{ code: product.code, image_url: product.image_url }} /></div> :
-          <figure className="packshot"><ProductPicture item={{ code: product.code, image_url: product.image_url }} /><figcaption>Mã {product.code}</figcaption></figure>}
+        {hasGallery ? <div className="packshot"><ProductPackGallery key={product.id} images={images} code={product.code} /></div> :
+          <figure className="packshot"><ProductPicture item={{ code: product.code, image_url: product.image_url, images }} /><figcaption>Mã {product.code}</figcaption></figure>}
         <section className="product-copy">
           <span className="tag">{categories[product.category].name}</span>
           <h1>{product.name}</h1>

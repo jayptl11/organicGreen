@@ -5,7 +5,7 @@ import Link from "next/link";
 import { animals, type Animal, type Product } from "@/lib/catalog";
 import { ProductPicture } from "@/components/product-packaging";
 
-type Preview = Pick<Product, "code" | "name" | "slug" | "image_url">;
+type Preview = Pick<Product, "code" | "name" | "slug" | "image_url" | "images">;
 export type Facet = { animal: Animal | null; stage: string | null; group: string | null; preview?: Preview };
 
 const homeAnimalCards = [

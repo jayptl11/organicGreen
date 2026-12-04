@@ -19,7 +19,7 @@ Chế độ nghiệm thu dùng SQLite và ảnh lưu dưới `.local/`. Chế đ
 
 ## Thao tác quản trị
 
-- Mở **Quản trị → Sản phẩm → Thêm sản phẩm**. Điền mã, tên, danh mục và nội dung. Có thể tải ảnh PNG, JPEG hoặc WebP tối đa 2 MB. Chọn **Công khai** khi đã kiểm tra nội dung. Chọn **Ẩn** để gỡ khỏi danh mục công khai.
+- Mở **Quản trị → Sản phẩm → Thêm sản phẩm**. Điền mã, tên, danh mục và nội dung. Tải tối đa 6 ảnh PNG, JPEG hoặc WebP, mỗi ảnh tối đa 2 MB và tổng ảnh mới mỗi lần lưu tối đa 3 MB. Với nhãn bao, tải từng mặt vào một ô và chọn **Mặt trước bao** hoặc **Mặt sau bao** để xem trước. Chọn **Công khai** khi đã kiểm tra nội dung. Chọn **Ẩn** để gỡ khỏi danh mục công khai.
 - Mở **Nhập Excel** và tải mẫu. Dùng trang tính **Sản phẩm** và giữ nguyên tên cột. Xóa hoặc thay dòng ví dụ trước khi nhập dữ liệu thật. Chọn file, bấm **Xem trước**, sửa các dòng được báo lỗi rồi mới **Xác nhận nhập**. Nhập mới ở trạng thái Nháp. Nhập lại đối chiếu theo mã và giữ ảnh, trạng thái cùng các trường tùy chọn đang có nếu ô tương ứng để trống. Nếu đổi vật nuôi, giai đoạn cũ được bỏ trừ khi file đã điền giai đoạn mới.
 - Mở **Yêu cầu tư vấn** để lọc theo trạng thái. Bấm họ tên để xem sản phẩm quan tâm, lời nhắn và cập nhật cách xử lý.
 

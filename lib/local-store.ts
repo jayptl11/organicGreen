@@ -2,7 +2,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { demoProducts } from "./seed";
-import type { Lead, LeadInput, LeadStatus, Product, ProductInput, ProductStatus } from "./catalog";
+import type { Lead, LeadInput, LeadStatus, Product, ProductImage, ProductInput, ProductStatus } from "./catalog";
 import { productSlug } from "./validation";
 import { randomUUID } from "node:crypto";
 
@@ -23,7 +23,7 @@ function store() {
     create table if not exists products (
       id text primary key, code text not null unique, slug text not null unique, name text not null,
       category text not null, animal text, stage text, group_name text, summary text, details text,
-      image_url text, status text not null, updated_at text not null
+      image_url text, images text not null default '[]', status text not null, updated_at text not null
     );
     create table if not exists leads (
       id text primary key, submission_id text not null unique, name text not null, phone text not null,
@@ -33,6 +33,9 @@ function store() {
   `);
   db.exec("begin immediate");
   try {
+    if (!db.prepare("pragma table_info(products)").all().some((column) => column.name === "images")) {
+      db.exec("alter table products add column images text not null default '[]'");
+    }
     if (!db.prepare("select done from demo_initialized").get()) {
       const insert = db.prepare(`insert into products
         (id, code, slug, name, category, animal, stage, group_name, summary, details, image_url, status, updated_at)
@@ -54,28 +57,34 @@ function store() {
 
 export function demoListProducts(publishedOnly: boolean) {
   const where = publishedOnly ? "where status = 'published'" : "";
-  return store().prepare("select * from products " + where + " order by code").all() as unknown as Product[];
+  return store().prepare("select * from products " + where + " order by code").all().map(demoProductRow);
+}
+
+function demoProductRow(row: Record<string, unknown>): Product {
+  return { ...row, images: JSON.parse(String(row.images)) } as Product;
 }
 
 export function demoProduct(key: "id" | "slug", value: string, publishedOnly = false) {
   const where = publishedOnly ? " and status = 'published'" : "";
   const row = store().prepare("select * from products where " + key + " = ?" + where).get(value);
-  return row ? { ...row } as unknown as Product : null;
+  return row ? demoProductRow(row) : null;
 }
 
-export function demoSaveProduct(input: ProductInput & { status: ProductStatus; image_url: string | null }, id?: string) {
+export function demoSaveProduct(input: ProductInput & { status: ProductStatus; image_url: string | null; images?: ProductImage[] },
+  existing?: Pick<Product, "id" | "updated_at">) {
   const values: SQLInputValue[] = [
     input.name, input.category, input.animal, input.stage, input.group_name,
-    input.summary, input.details, input.image_url, input.status, new Date().toISOString(),
+    input.summary, input.details, input.image_url, JSON.stringify(input.images ?? []), input.status, new Date().toISOString(),
   ];
-  if (id) {
+  if (existing) {
     const result = store().prepare(`update products set name = ?, category = ?, animal = ?, stage = ?, group_name = ?,
-      summary = ?, details = ?, image_url = ?, status = ?, updated_at = ? where id = ?`).run(...values, id);
-    if (!result.changes) throw new Error("Product not found.");
+      summary = ?, details = ?, image_url = ?, images = ?, status = ?, updated_at = ? where id = ? and updated_at = ?`)
+      .run(...values, existing.id, existing.updated_at);
+    if (!result.changes) throw new Error("Ảnh hoặc thông tin đã thay đổi. Tải lại trang trước khi lưu.");
   } else {
     store().prepare(`insert into products
-      (name, category, animal, stage, group_name, summary, details, image_url, status, updated_at, id, code, slug)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, randomUUID(), input.code, productSlug(input.code));
+      (name, category, animal, stage, group_name, summary, details, image_url, images, status, updated_at, id, code, slug)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, randomUUID(), input.code, productSlug(input.code));
   }
 }
 
@@ -85,7 +94,8 @@ export function demoImportProducts(rows: ProductInput[]) {
   try {
     const byCode = db.prepare("select * from products where code = ?");
     for (const row of rows) {
-      const existing = byCode.get(row.code) as unknown as Product | undefined;
+      const previous = byCode.get(row.code);
+      const existing = previous ? demoProductRow(previous) : undefined;
       demoSaveProduct({
         ...row,
         animal: row.animal ?? existing?.animal ?? null,
@@ -94,8 +104,9 @@ export function demoImportProducts(rows: ProductInput[]) {
         summary: row.summary ?? existing?.summary ?? null,
         details: row.details ?? existing?.details ?? null,
         image_url: existing?.image_url ?? null,
+        images: existing?.images,
         status: existing?.status ?? "draft",
-      }, existing?.id);
+      }, existing);
     }
     db.exec("commit");
     return rows.length;

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
-import type { Lead, LeadInput, LeadStatus, Product, ProductInput, ProductStatus } from "./catalog";
+import type { Lead, LeadInput, LeadStatus, Product, ProductImage, ProductImageView, ProductInput, ProductStatus } from "./catalog";
 import { localDemo } from "./config";
 import { requireAdmin } from "./auth";
 import { serviceDatabase, publicDatabase } from "./supabase";
@@ -46,41 +46,50 @@ export async function productForAdmin(id: string) {
   return data as Product | null;
 }
 
-export async function saveProduct(input: ProductInput, status: ProductStatus, existing: Product | null, file: File | null, clearImage: boolean) {
+export async function saveProduct(input: ProductInput, status: ProductStatus, existing: Product | null,
+  pictures: { previous: ProductImage | null; view: ProductImageView; file: File | null }[]) {
   const session = await requireAdmin();
-  let imageUrl = clearImage ? null : existing?.image_url ?? null;
-  let uploaded: string | undefined;
-  if (file) {
-    const image = await imageFile(file);
-    const filename = randomUUID() + "." + image.ext;
-    if (session.demo) {
-      demoListProducts(false);
-      await writeFile(demoUploadPath(filename), image.data, { flag: "wx" });
-      imageUrl = "/anh-san-pham/" + filename;
-    } else {
-      const storage = session.db.storage.from(bucket);
-      const { error } = await storage.upload(filename, image.data, { contentType: image.mime });
-      if (error) throw error;
-      imageUrl = storage.getPublicUrl(filename).data.publicUrl;
-    }
-    uploaded = filename;
-  }
-  const changes = { ...input, status, image_url: imageUrl };
+  const prepared = await Promise.all(pictures.map(async ({ file, ...picture }) => ({
+    ...picture, upload: file ? await imageFile(file) : null,
+  })));
+  const uploaded: string[] = [];
+  const images: ProductImage[] = [];
+  const storage = session.demo ? null : session.db.storage.from(bucket);
   try {
-    if (session.demo) demoSaveProduct(changes, existing?.id);
+    for (const { upload, previous, view } of prepared) {
+      if (!upload) {
+        if (previous) images.push({ ...previous, view });
+        continue;
+      }
+      const filename = randomUUID() + "." + upload.ext;
+      if (storage) {
+        const { error } = await storage.upload(filename, upload.data, { contentType: upload.mime });
+        if (error) throw error;
+        images.push({ url: storage.getPublicUrl(filename).data.publicUrl, view });
+      } else {
+        demoListProducts(false);
+        await writeFile(demoUploadPath(filename), upload.data, { flag: "wx" });
+        images.push({ url: "/anh-san-pham/" + filename, view });
+      }
+      uploaded.push(filename);
+    }
+
+    const changes = { ...input, status, image_url: images[0]?.url ?? null, images };
+    if (session.demo) demoSaveProduct(changes, existing ?? undefined);
     else if (existing) {
       const { error, data } = await session.db.from("products").update({
         ...changes, updated_at: new Date().toISOString(),
-      }).eq("id", existing.id).select("id").single();
-      if (error || !data) throw error || new Error("Product not found.");
+      }).eq("id", existing.id).eq("updated_at", existing.updated_at).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("Ảnh hoặc thông tin đã thay đổi. Tải lại trang trước khi lưu.");
     } else {
       const { error } = await session.db.from("products").insert({ ...changes, slug: productSlug(input.code) });
       if (error) throw error;
     }
   } catch (error) {
-    if (uploaded) {
-      if (session.demo) await unlink(demoUploadPath(uploaded)).catch(() => {});
-      else await session.db.storage.from(bucket).remove([uploaded]).catch(() => {});
+    if (uploaded.length) {
+      if (storage) await storage.remove(uploaded).catch(() => {});
+      else await Promise.allSettled(uploaded.map((filename) => unlink(demoUploadPath(filename))));
     }
     throw error;
   }
