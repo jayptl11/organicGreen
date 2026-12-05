@@ -5,6 +5,7 @@ import type { SectionContent, SectionValues } from "@/lib/site-content";
 import { packagingArtwork } from "@/lib/packaging";
 import { HomeHeroMotion } from "./home-hero-motion";
 import { HomeJourney } from "./home-journey";
+import type { HomeProductPreview } from "./home-product-carousel";
 import { ProductImageDisplay } from "./product-packaging";
 import { EditableSection } from "./site-editor";
 
@@ -55,9 +56,9 @@ export function HomeIntroContent({ content, milestones }: { content: SectionCont
   </EditableSection>;
 }
 
-export function HomeJourneyContent({ content }: { content: SectionContent<"home-journey"> }) {
+export function HomeJourneyContent({ content, products }: { content: SectionContent<"home-journey">; products: HomeProductPreview[] }) {
   return <EditableSection section="home-journey" content={content}>{(value, editing) =>
-    <HomeJourney title={value.title} editing={editing} chapters={([1, 2, 3] as const).map((number) => ({
+    <HomeJourney title={value.title} editing={editing} products={products} chapters={([1, 2, 3] as const).map((number) => ({
       title: value[`title${number}`], copy: value[`description${number}`], photo: value[`photo${number}`], alt: value[`alt${number}`],
     }))} />}
   </EditableSection>;

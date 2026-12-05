@@ -128,6 +128,8 @@
   bottom: 36%;
   filter: drop-shadow(0 12px 14px #17251caa);
 }
+.og-home-story-pack > img { width: auto; height: 100%; max-width: min(30vw, 230px); object-fit: contain; }
+.og-home-story-pack:focus-visible { outline-color: var(--home-gold); }
 .og-home-story-content { position: relative; padding: 110px 0 clamp(38px, 5vw, 71px); }
 .og-home-story-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 20px; }
 .og-home-journey h2 { text-shadow: 0 2px 18px #17271996; }
@@ -167,16 +169,22 @@
 .og-home-journey[data-animate="true"] :is(.og-home-story-copy, .og-home-story-pack) { animation: og-home-rise 430ms ease both; }
 .og-home-story-progress span { animation: og-home-chapter-progress linear both; }
 .og-home-story-detail { margin-top: 11px; min-height: 5.2em; max-width: 650px; }
+.og-home-story-product-link { display: block; width: fit-content; margin-top: 8px; color: var(--home-gold); text-decoration: underline; text-underline-offset: 3px; }
 .og-home-category-links { margin: 9px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .88rem; }
 .og-home-category-links a { color: var(--home-gold); text-decoration: underline; text-underline-offset: 3px; }
 
 .og-home-spotlight { background: var(--leaf); }
 .og-home-spotlight-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: clamp(20px, 7vw, 100px); }
 .og-home-spotlight-copy { max-width: 540px; }
+.og-home-spotlight-copy:only-child { grid-column: 1 / -1; }
 .og-home-spotlight-copy h2 { text-wrap: pretty; }
 .og-home-spotlight-copy .button { margin-top: 21px; }
 .og-home-spotlight-pack { padding: clamp(16px, 2.8vw, 35px); min-width: 0; border: 1px solid #fcfff6; border-radius: 38px; background: radial-gradient(ellipse at 50% 42%, #fffffb 9%, #edf5e2 67%, #dbe9d3 100%); }
 .og-home-spotlight .og-pack-gallery-view { height: clamp(230px, 32vw, 375px); }
+.og-home-spotlight .og-pack-gallery-actions { min-height: 52px; }
+@media (prefers-reduced-motion: no-preference) {
+  .og-home-spotlight-grid { animation: og-home-rise 350ms ease both; }
+}
 
 .og-home-visually-hidden, .og-home-animal input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .og-home-animals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }

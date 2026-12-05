@@ -64,7 +64,7 @@ export const siteSections = {
     photo1: field("Ảnh chặng 1", companyPhoto, "image"), alt1: field("Mô tả ảnh chặng 1", companyPhotoAlt),
     title2: field("Tên chặng 2", "Trang trại liên kết"), description2: field("Nội dung chặng 2", "Trong chuỗi Organic Green, trang trại kết nối khâu sản xuất thức ăn với khâu chế biến và phân phối thực phẩm.", "long"),
     photo2: field("Ảnh chặng 2", "/assets/trang-trai.webp", "image"), alt2: field("Mô tả ảnh chặng 2", "Người chăn nuôi kiểm tra máng ăn tại trại heo"),
-    title3: field("Tên chặng 3", "Thức ăn theo giai đoạn"), description3: field("Nội dung chặng 3", "Danh mục có thức ăn cho heo, gà và ngan/vịt. Dòng 1101S dùng cho heo tập ăn đến 20 kg.", "long"),
+    title3: field("Tên chặng 3", "Thức ăn theo giai đoạn"), description3: field("Nội dung chặng 3", "Chọn thức ăn cho heo, gà và ngan/vịt theo từng giai đoạn nuôi.", "long"),
     photo3: field("Ảnh chặng 3", "/assets/khu-um.webp", "image"), alt3: field("Mô tả ảnh chặng 3", "Gà con tại khu úm trong trang trại"),
   } },
   "home-cta": { label: "Tư vấn trên Trang chủ", fields: {

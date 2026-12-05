@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { catalogUrl } from "@/lib/catalog";
+import { productImages } from "@/lib/packaging";
+import { useProductCycle, type HomeProductPreview } from "./home-product-carousel";
 import { ProductImageDisplay } from "./product-packaging";
 
 const feedLinks = [["heo", "Thức ăn cho heo"], ["ga", "Thức ăn cho gà"], ["ngan-vit", "Thức ăn cho ngan/vịt"]];
 const chapterDuration = 7600;
 
-export function HomeJourney({ title, chapters, editing }: {
-  title: string; chapters: { title: string; copy: string; photo: string; alt: string }[]; editing: boolean;
+export function HomeJourney({ title, chapters, editing, products }: {
+  title: string; chapters: { title: string; copy: string; photo: string; alt: string }[];
+  editing: boolean; products: HomeProductPreview[];
 }) {
   const section = useRef<HTMLElement>(null);
   const [active, setActive] = useState(0);
@@ -47,6 +50,9 @@ export function HomeJourney({ title, chapters, editing }: {
 
   const autoplay = !editing && !paused;
   const advancing = autoplay && inView && pageVisible && !hovering && !keyboardFocus;
+  const productIndex = useProductCycle(products.length, advancing && active === 2, 3500);
+  const product = active === 2 ? products[productIndex] : undefined;
+  const [image] = productImages(product);
   useEffect(() => {
     if (!advancing) return;
     const timer = window.setTimeout(() => setActive((index) => (index + 1) % chapters.length), chapterDuration);
@@ -61,9 +67,11 @@ export function HomeJourney({ title, chapters, editing }: {
       {chapters.map((item, index) => <img key={index} src={item.photo} alt={item.alt} width={1536} height={1024}
         loading="lazy" data-current={active === index} aria-hidden={active !== index} />)}
     </figure>
-    {active === 2 && <div className="og-home-story-pack">
-      <ProductImageDisplay image={{ url: "/assets/packaging/1101s.webp", view: "front", crop: "front" }} code="1101S" lazy />
-    </div>}
+    {product && image && <Link key={product.slug} className="og-home-story-pack" href={`/san-pham/${product.slug}`}
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovering(true); }}
+      onPointerLeave={() => setHovering(false)}>
+      <ProductImageDisplay image={image} code={product.code} lazy />
+    </Link>}
     <div className="og-home-wrap og-home-story-content" onPointerEnter={(event) => {
       if (event.pointerType === "mouse") setHovering(true);
     }} onPointerLeave={() => setHovering(false)}>
@@ -84,6 +92,9 @@ export function HomeJourney({ title, chapters, editing }: {
       </div>
       <div className="og-home-story-detail" aria-live={autoplay ? "off" : "polite"}>
         <p key={active} className="og-home-story-copy">{chapter.copy}</p>
+        {product && <Link className="og-home-story-product-link" href={`/san-pham/${product.slug}`}>
+          <strong>{product.code}</strong> · {product.name}
+        </Link>}
         {active === 2 && <ul className="og-home-category-links">
           {feedLinks.map(([animal, label]) =>
             <li key={animal}><Link href={catalogUrl({ danhmuc: "thuc-an", vatnuoi: animal })}>{label}</Link></li>)}

@@ -3,11 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Search, SlidersHorizontal } from "lucide-react";
-import { animals, type Animal, type Product } from "@/lib/catalog";
-import { ProductPicture } from "@/components/product-packaging";
+import { animals, type Animal } from "@/lib/catalog";
+import { HomeProductCarousel, type HomeProductPreview } from "./home-product-carousel";
 
-type Preview = Pick<Product, "code" | "name" | "slug" | "image_url" | "images">;
-export type Facet = { animal: Animal | null; stage: string | null; group: string | null; preview?: Preview };
+export type Facet = { animal: Animal | null; stage: string | null; group: string | null; preview?: HomeProductPreview };
 
 const homeAnimalCards = [
   { key: "heo", label: "Heo", image: "/assets/trang-trai.webp" },
@@ -29,7 +28,7 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
   const animalItems = items.filter((item) => !animal || item.animal === animal);
   const stages = [...new Set(animalItems.flatMap((item) => item.stage ? [item.stage] : []))].sort();
   const matches = full ? [] : animalItems.filter((item) => !stage || item.stage === stage);
-  const spotlight = matches.find((item) => item.preview?.image_url) ?? matches.find((item) => item.preview);
+  const previews = matches.flatMap(({ preview }) => preview ? [preview] : []);
   function chooseAnimal(value: string) {
     setAnimal(value);
     setStage("");
@@ -68,18 +67,7 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
         </div>
         <p className="og-home-finder-count" role="status">{matches.length} sản phẩm khớp bộ lọc</p>
       </form>
-      {spotlight?.preview && <section className="og-home-finder-preview" aria-label="Xem nhanh sản phẩm" data-home-reveal="card">
-        <div className="og-home-finder-product" key={spotlight.preview.slug}>
-          <div className="og-home-finder-product-copy">
-            <p className="og-home-finder-code">{spotlight.preview.code}</p>
-            <h3>{spotlight.preview.name}</h3>
-            <Link className="og-home-text-link" href={"/san-pham/" + spotlight.preview.slug}>Xem chi tiết</Link>
-          </div>
-          {spotlight.preview.image_url && <div className="og-home-finder-pack">
-            <ProductPicture item={spotlight.preview} lazy />
-          </div>}
-        </div>
-      </section>}
+      <HomeProductCarousel key={`${animal}:${stage}`} products={previews} finder />
     </div> : <Link className="button og-home-glass" href="/san-pham">Xem danh mục sản phẩm</Link>}
   </section>;
 

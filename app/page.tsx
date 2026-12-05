@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { HomeContactContent, HomeHeroContent, HomeIntroContent, HomeJourneyContent } from "@/components/home-content";
 import { PostPhotos } from "@/components/community-view";
-import { ProductPackGallery } from "@/components/product-packaging";
-import { MotionLink } from "@/components/motion-link";
+import { HomeProductCarousel } from "@/components/home-product-carousel";
 import { ProductFinder } from "@/components/product-finder";
 import { SiteEditor } from "@/components/site-editor";
 import { adminSession } from "@/lib/auth";
@@ -10,7 +9,6 @@ import { postExcerpt, postLabel, postPath, topics, type PublicPost } from "@/lib
 import { communityFeed } from "@/lib/community-data";
 import { localDemo } from "@/lib/config";
 import { listProducts } from "@/lib/data";
-import { productImages } from "@/lib/packaging";
 import { readSection } from "@/lib/site-content-data";
 import "./home.css";
 
@@ -58,26 +56,14 @@ export default async function Home() {
   ]);
   const feedFacets = products.filter(({ category }) => category === "thuc-an")
     .map(({ animal, stage, group_name, code, name, slug, image_url, images }) =>
-      ({ animal, stage, group: group_name, preview: { code, name, slug, image_url, images } }));
-  const featuredProduct = products.find(({ code }) => code.toUpperCase() === "1101S");
-  const featuredImages = productImages(featuredProduct);
+      ({ animal, stage, group: group_name, preview: { code, name, slug, image_url, images, group_name } }));
+  const feedProducts = feedFacets.map(({ preview }) => preview);
   return <div className="og-home">
     <SiteEditor admin={Boolean(admin)}>
       <HomeHeroContent content={hero} />
       <HomeIntroContent content={intro} milestones={milestones} />
-      <HomeJourneyContent content={journey} />
-      {featuredProduct && <section className="og-home-spotlight og-home-section" aria-labelledby="home-spotlight-title">
-        <div className="og-home-wrap og-home-spotlight-grid">
-          <div className="og-home-spotlight-copy">
-            <p className="og-home-eyebrow">{featuredProduct.group_name || "Sản phẩm"} · {featuredProduct.code}</p>
-            <h2 id="home-spotlight-title" data-home-reveal="heading">{featuredProduct.name}</h2>
-            <MotionLink className="button" href={`/san-pham/${featuredProduct.slug}`}>Xem chi tiết <span aria-hidden="true">↗</span></MotionLink>
-          </div>
-          {featuredImages.length > 0 && <div className="og-home-spotlight-pack">
-            <ProductPackGallery images={featuredImages} code={featuredProduct.code} reveal />
-          </div>}
-        </div>
-      </section>}
+      <HomeJourneyContent content={journey} products={feedProducts} />
+      <HomeProductCarousel products={feedProducts} />
       <ProductFinder items={feedFacets} />
       {featured && <HomeJournal featured={featured} more={more} />}
       <HomeContactContent content={contact} />
