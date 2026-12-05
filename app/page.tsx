@@ -6,7 +6,7 @@ import { MotionLink } from "@/components/motion-link";
 import { ProductFinder } from "@/components/product-finder";
 import { SiteEditor } from "@/components/site-editor";
 import { adminSession } from "@/lib/auth";
-import { postExcerpt, postPath, topics, type PublicPost } from "@/lib/community";
+import { postExcerpt, postLabel, postPath, topics, type PublicPost } from "@/lib/community";
 import { communityFeed } from "@/lib/community-data";
 import { localDemo } from "@/lib/config";
 import { listProducts } from "@/lib/data";
@@ -33,15 +33,15 @@ function HomeJournal({ featured, more }: { featured: PublicPost; more: PublicPos
           </div>
           <div>
             <p className="og-home-post-topic">{isDemoStory ? "Bài minh họa" : featured.pinned ? "Bài được ghim" : topics[featured.content.topic]}</p>
-            <h3 data-home-reveal="heading"><Link href={postPath(featured.slug)}>{featured.content.title}</Link></h3>
-            <p>{postExcerpt(featured.content.body)}</p>
+            <h3 data-home-reveal="heading"><Link href={postPath(featured.slug)}>{postLabel(featured.content)}</Link></h3>
+            {featured.content.body && <p>{postExcerpt(featured.content.body)}</p>}
           </div>
         </article>
         {more.length > 0 && <ul className="og-home-journal-more">
           {more.map((post) => <li key={post.id} data-home-reveal="card">
             <Link href={postPath(post.slug)}>
               {post.content.images.length > 0 && <PostPhotos id={post.id} content={post.content} cover />}
-              <div><p className="og-home-post-topic">{topics[post.content.topic]}</p><h3>{post.content.title}</h3></div>
+              <div><p className="og-home-post-topic">{topics[post.content.topic]}</p><h3>{postLabel(post.content)}</h3></div>
             </Link>
           </li>)}
         </ul>}

@@ -4,7 +4,7 @@ import { partnerLogoutAction } from "@/app/community-actions";
 import { PublicMasthead } from "@/components/public";
 import { requirePartner } from "@/lib/community-auth";
 import { partnerPosts } from "@/lib/community-data";
-import { postPath, reviewLabels, topics } from "@/lib/community";
+import { postLabel, postPath, reviewLabels, topics } from "@/lib/community";
 import { param, type Query } from "@/lib/catalog";
 
 export const metadata: Metadata = { title: "Bài viết của tôi", robots: { index: false, follow: false } };
@@ -16,6 +16,7 @@ export default async function MyPosts({ searchParams }: { searchParams: Promise<
     <PublicMasthead title="Bài viết của tôi" crumbs={[["/cong-dong", "Cộng đồng"], [null, "Bài viết của tôi"]]}
       description={partner.display_name}>
         <Link className="button" href="/cong-dong/viet-bai">Viết bài</Link>
+        <Link className="button outline" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
         <form action={partnerLogoutAction}><button className="button outline">Đăng xuất</button></form>
     </PublicMasthead>
     <div className="og-public-wrap og-public-section">
@@ -28,7 +29,7 @@ export default async function MyPosts({ searchParams }: { searchParams: Promise<
             <span className={"tag" + (post.hidden ? " status-muted" : " status-" + post.review_state)}>
               {post.hidden ? "Đã ẩn" : reviewLabels[post.review_state]}
             </span></div>
-          <h2>{content.title}</h2>
+          <h2>{postLabel(content)}</h2>
           {post.review_reason && <p className="review-reason">Lý do cần sửa: {post.review_reason}</p>}
           {post.approved && !post.hidden && post.review_state !== "approved" && <p>Bản đã duyệt vẫn đang hiển thị.</p>}
           <div className="product-actions">

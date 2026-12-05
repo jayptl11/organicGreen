@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { randomUUID } from "node:crypto";
+import { PenLine } from "lucide-react";
+import { PostEditor } from "@/components/community-forms";
 import { PublicMasthead } from "@/components/public";
 import { PublicPostCard } from "@/components/community-view";
 import { communityPageSize, topics, type Topic } from "@/lib/community";
@@ -31,18 +34,24 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
     <PublicMasthead title={<>Nhật ký <em>trang trại</em></>} crumbs={[[null, "Cộng đồng"]]}
       description="Câu chuyện, hỏi đáp và kinh nghiệm từ đối tác Organic Green."
       photo={{ name: "home/ngan-vit", alt: "Ngan và vịt trong khu chăn nuôi" }}>
-      <Link className="button" href={partner ? "/cong-dong/viet-bai" : "/cong-dong/dang-nhap"}>
-        {partner ? "Viết bài" : "Đăng nhập đối tác"}
-      </Link>
+      {!partner && <Link className="button" href="/cong-dong/dang-nhap">Đăng nhập đối tác</Link>}
     </PublicMasthead>
     <div className="og-public-wrap community-content">
       <section className="community-feed" aria-label="Bảng tin cộng đồng">
+        {partner && <details className="detail-panel community-composer">
+          <summary><PenLine size={19} aria-hidden="true" /> Bạn muốn chia sẻ gì?</summary>
+          <PostEditor id={randomUUID()} revision={0} initial={null} />
+        </details>}
+        {partner && <nav className="community-member-nav" aria-label="Góc đối tác">
+          <Link className="chip" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
+          <Link className="chip" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link>
+        </nav>}
         <nav className="filters og-public-segments" aria-label="Chủ đề cộng đồng">
           {[["", "Tất cả"], ...Object.entries(topics)].map(([key, label]) =>
             <Link className={"chip" + ((topic || "") === key ? " active" : "")} href={url(key)} key={key}
               aria-current={(topic || "") === key ? "true" : undefined}>{label}</Link>)}
         </nav>
-        {rows.length ? rows.slice(0, communityPageSize).map((post) => <PublicPostCard key={post.id} post={post} featured={post.pinned && page === 1} />)
+        {rows.length ? rows.slice(0, communityPageSize).map((post) => <PublicPostCard key={post.id} post={post} featured={post.pinned && page === 1} linkProfile={Boolean(partner)} />)
           : <div className="empty"><h2>Chưa có bài viết</h2><p>{topic || page > 1 ? "Xem các bài ở chủ đề khác." : "Bài của đối tác sẽ xuất hiện sau khi được duyệt."}</p>
             {(topic || page > 1) && <Link className="inline-link" href="/cong-dong">Xem bảng tin</Link>}</div>}
         {(page > 1 || rows.length > communityPageSize) && <nav className="filters pager" aria-label="Trang bảng tin">
@@ -51,8 +60,9 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
         </nav>}
       </section>
       <aside className="community-side">
-        {partner && <section className="sidebar-panel"><h2>Góc đối tác</h2><p>{partner.display_name}</p>
-          <Link className="inline-link" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link></section>}
+        {partner && <section className="sidebar-panel community-member-sidebar"><h2>Góc đối tác</h2><p>{partner.display_name}</p>
+          <div className="profile-links"><Link className="inline-link" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
+            <Link className="inline-link" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link></div></section>}
         {!partner && <section className="sidebar-panel"><h2>Tham gia cộng đồng</h2>
           <p>Bạn có thể đọc, thích và gửi bình luận. Đối tác được Organic Green cấp tài khoản có thể gửi bài để duyệt.</p></section>}
         <section className="sidebar-panel"><h2>Thức ăn chăn nuôi</h2><p>Tra cứu theo vật nuôi và giai đoạn nuôi.</p>

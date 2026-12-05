@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { ImagePlus, X } from "lucide-react";
 import {
   acceptInviteAction, commentAction, commentDecisionAction, invitePartnerAction, likeAction, partnerAccessAction,
   partnerLoginAction, postDecisionAction, submitPostAction, type CommunityState,
 } from "@/app/community-actions";
 import { postImagePath, topics, type CommunityComment, type CommunityPost, type Partner, type PostContent } from "@/lib/community";
+import { CommunityVideoUpload, useObjectUrl } from "./community-video-upload";
 
 function Feedback({ state }: { state: CommunityState }) {
   return <>
@@ -50,54 +52,73 @@ export function AcceptInviteForm() {
   </form>;
 }
 
+function ComposerPhoto({ file, src, index, remove }: { file?: File; src?: string; index: number; remove: () => void }) {
+  const preview = useObjectUrl(file ?? null);
+  return <div className="composer-photo">
+    {(src || preview) && <img src={src || preview} alt={`Ảnh đính kèm ${index + 1}`} />}
+    <button type="button" onClick={remove} aria-label={`Gỡ ảnh ${index + 1}`}><X size={16} aria-hidden="true" /></button>
+  </div>;
+}
+
 export function PostEditor({ id, revision, initial }: { id: string; revision: number; initial: PostContent | null }) {
   const [state, action, pending] = useActionState(submitPostAction, {});
-  const [title, setTitle] = useState(initial?.title || "");
   const [body, setBody] = useState(initial?.body || "");
-  const [topic, setTopic] = useState(initial?.topic || "");
-  const [video, setVideo] = useState(initial?.video || "");
-  const [bytesError, setBytesError] = useState("");
-  return <form action={action} className="form community-form" onSubmit={(event) => {
-    const form = new FormData(event.currentTarget);
-    const files = form.getAll("images").filter((file): file is File => file instanceof File && file.size > 0);
-    const retained = form.getAll("keep_image");
-    const total = files.reduce((sum, file) => sum + file.size, 0)
-      + retained.reduce((sum, file) => sum + (initial?.image_sizes?.[String(file)] || 0), 0);
-    const invalid = files.length + retained.length > 3 || total > 3 * 1024 * 1024 ||
-      files.some((file) => file.size > 2 * 1024 * 1024);
-    if (invalid) {
-      event.preventDefault();
-      setBytesError("Chọn tối đa 3 ảnh, mỗi ảnh tối đa 2 MB và tổng dung lượng tối đa 3 MB.");
-    } else setBytesError("");
+  const [retained, setRetained] = useState(initial?.images ?? []);
+  const [images, setImages] = useState<File[]>([]);
+  const [imageError, setImageError] = useState("");
+  const [video, setVideo] = useState({ file: initial?.video_file || "", busy: false, keepLink: Boolean(initial?.video) });
+  const hasContent = Boolean(body.trim() || retained.length || images.length || video.file || video.keepLink);
+
+  return <form className="form community-form composer-form" onSubmit={(event) => {
+    event.preventDefault();
+    if (pending || video.busy || !hasContent) return;
+    const data = new FormData(event.currentTarget);
+    for (const file of retained) data.append("keep_image", file);
+    for (const image of images) data.append("images", image);
+    data.set("video_file", video.file);
+    if (video.keepLink) data.set("keep_video", "1");
+    startTransition(() => action(data));
   }}>
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="revision" value={revision} />
-    <label className="field">Chủ đề<select name="topic" value={topic} onChange={(event) => setTopic(event.target.value as keyof typeof topics)} required>
-      <option value="">Chọn chủ đề</option>
-      {Object.entries(topics).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
-    </select></label>
-    <label className="field">Tiêu đề<input name="title" required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)}
-      placeholder="Ví dụ Một buổi sáng ở khu úm gà" /></label>
-    <label className="field">Nội dung<textarea name="body" required rows={8} maxLength={6000} value={body}
-      onChange={(event) => setBody(event.target.value)} placeholder="Chia sẻ việc bạn đã làm hoặc câu hỏi muốn trao đổi." /></label>
-    {initial?.images.length ? <fieldset className="retained-images">
-      <legend>Ảnh đã đính kèm</legend>
-      {initial.images.map((file, index) => <label key={file}>
-        <img src={postImagePath(id, file)} alt={"Ảnh " + (index + 1)} />
-        <span><input type="checkbox" name="keep_image" value={file} defaultChecked /> Giữ ảnh {index + 1}</span>
-      </label>)}
-    </fieldset> : null}
-    <label className="field">Ảnh đính kèm<input type="file" name="images" multiple accept="image/png,image/jpeg,image/webp"
-      onChange={() => setBytesError("")} /><small>Tối đa 3 ảnh và tổng 3 MB. PNG, JPEG hoặc WebP. Mỗi ảnh tối đa 2 MB.</small></label>
-    <details className="community-video-field" open={initial?.video ? true : undefined}>
-      <summary>Thêm video từ mạng xã hội</summary>
-      <label className="field">Video từ YouTube, Facebook hoặc TikTok<input name="video" type="text" inputMode="url" maxLength={600} value={video}
-        onChange={(event) => setVideo(event.target.value)} placeholder="Dán liên kết video" />
-        <small>Mở video, chọn Chia sẻ rồi chọn Sao chép liên kết.</small></label>
-    </details>
-    {bytesError && <p className="form-message error-message" role="alert">{bytesError}</p>}
+    <label className="field composer-body"><span className="skip-visual">Nội dung</span>
+      <textarea name="body" rows={4} maxLength={6000} value={body} onChange={(event) => setBody(event.target.value)}
+        placeholder="Bạn muốn chia sẻ gì?" />
+    </label>
+    {(retained.length > 0 || images.length > 0) && <div className="composer-photos">
+      {retained.map((file, index) => <ComposerPhoto key={file} src={postImagePath(id, file)} index={index}
+        remove={() => setRetained(retained.filter((entry) => entry !== file))} />)}
+      {images.map((file, index) => <ComposerPhoto key={index + retained.length} file={file} index={index + retained.length}
+        remove={() => setImages(images.filter((_, position) => position !== index))} />)}
+    </div>}
+    <div className="composer-media">
+      <label className="button outline community-file"><ImagePlus size={17} aria-hidden="true" /> Thêm ảnh
+        <input type="file" multiple accept="image/png,image/jpeg,image/webp" aria-label="Thêm ảnh" onChange={(event) => {
+          const picked = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          if (!picked.length) return;
+          const files = [...images, ...picked];
+          const size = files.reduce((sum, file) => sum + file.size, 0) +
+            retained.reduce((sum, file) => sum + (initial?.image_sizes?.[file] || 0), 0);
+          if (files.length + retained.length > 3 || size > 3 * 1024 * 1024 || files.some((file) => file.size > 2 * 1024 * 1024)) {
+            setImageError("Chọn tối đa 3 ảnh, mỗi ảnh tối đa 2 MB và tổng tối đa 3 MB.");
+            return;
+          }
+          setImageError("");
+          setImages(files);
+        }} />
+      </label>
+      <CommunityVideoUpload id={id} revision={revision} initialFile={initial?.video_file} initialLink={initial?.video}
+        onChange={(file, busy, keepLink) => setVideo({ file, busy, keepLink })} />
+    </div>
+    {imageError && <p role="alert" className="form-message error-message">{imageError}</p>}
     <Feedback state={state} />
-    <button className="button" disabled={pending}>{pending ? "Đang gửi…" : "Gửi duyệt"} <span aria-hidden="true">→</span></button>
+    <div className="composer-actions">
+      <label className="field">Chủ đề<select name="topic" defaultValue={initial?.topic || "nhat-ky"}>
+        {Object.entries(topics).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
+      </select></label>
+      <button className="button" disabled={pending || video.busy || !hasContent}>{pending ? "Đang gửi…" : "Gửi duyệt"}</button>
+    </div>
   </form>;
 }
 

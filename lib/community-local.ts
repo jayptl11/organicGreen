@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
-  CommentDecision, CommunityComment, CommunityPost, Partner, PostContent, PostDecision, PublicComment, PublicPost, Topic,
+  CommentDecision, CommunityComment, CommunityPost, Partner, PartnerProfile, PostContent, PostDecision, ProfileFields, PublicComment, PublicPost, Topic,
 } from "./community";
 
 const directory = join(process.cwd(), ".local", "community");
@@ -49,6 +49,11 @@ function db() {
       post_id text not null, guest_key text not null, primary key (post_id, guest_key)
     );
   `);
+  const partnerColumns = new Set(database.prepare("pragma table_info(partners)").all().map(({ name }) => name));
+  for (const [column, definition] of Object.entries({ farm_name: "text not null default ''", bio: "text not null default ''",
+    avatar_file: "text", profile_hidden: "integer not null default 0" })) {
+    if (!partnerColumns.has(column)) database.exec(`alter table partners add column ${column} ${definition}`);
+  }
   database.prepare(`insert into partners (user_id, email, display_name, status)
     values (?, ?, 'Đối tác minh họa', 'active') on conflict (user_id) do nothing`).run(demoPartner, demoPartnerEmail);
   const example: PostContent = {
@@ -93,6 +98,26 @@ export function localPartners() {
 
 export function localPartner(id: string) {
   return (db().prepare("select user_id, email, display_name, status from partners where user_id = ?").get(id) as Partner | undefined) || null;
+}
+
+export function localPartnerProfile(id: string) {
+  const row = db().prepare("select user_id, email, display_name, status, farm_name, bio, avatar_file, profile_hidden from partners where user_id = ?").get(id);
+  return row ? { ...row, profile_hidden: Boolean(row.profile_hidden) } as PartnerProfile : null;
+}
+
+export function localSaveProfile(id: string, profile: ProfileFields, previous: string | null, admin: boolean, hidden?: boolean) {
+  const change = db().prepare(`update partners set display_name = ?, farm_name = ?, bio = ?, avatar_file = ?,
+    profile_hidden = coalesce(?, profile_hidden) where user_id = ? and avatar_file is ? and (? = 1 or status = 'active')`)
+    .run(profile.display_name, profile.farm_name, profile.bio, profile.avatar_file, hidden === undefined ? null : Number(hidden), id, previous, Number(admin));
+  return Boolean(change.changes);
+}
+
+export function localCommunityProfileImage(id: string, file: string) {
+  return join(directory, "avatars", id, file);
+}
+
+export function localCommunityVideo(author: string, id: string, file: string) {
+  return join(directory, "videos", author, id, file);
 }
 
 export function localInvite(email: string, name: string) {
@@ -150,13 +175,15 @@ export function localPost(id: string) {
 
 const visible = "approved is not null and hidden = 0 and review_state <> 'deleted'";
 
-export function localFeed({ slug, topic, offset, limit }: { slug?: string; topic?: Topic; offset: number; limit: number }) {
+export function localFeed({ slug, topic, author, offset, limit }: { slug?: string; topic?: Topic; author?: string; offset: number; limit: number }) {
   const filters = [visible];
   const args: (string | number)[] = [];
   if (slug) { filters.push("p.slug = ?"); args.push(slug); }
   if (topic) { filters.push("json_extract(p.approved, '$.topic') = ?"); args.push(topic); }
+  if (author) { filters.push("p.author_id = ?"); args.push(author); }
   const rows = db().prepare(`select p.id, p.slug, p.approved as content, p.published_at, p.pinned,
-    a.display_name as author_name, (select count(*) from likes l where l.post_id = p.id) as likes
+    a.display_name as author_name, case when a.status = 'active' and not a.profile_hidden then a.user_id end as author_id,
+    (select count(*) from likes l where l.post_id = p.id) as likes
     from posts p join partners a on a.user_id = p.author_id where ${filters.join(" and ")}
     order by p.pinned desc, p.published_at desc, p.id limit ? offset ?`).all(...args, limit, offset);
   return rows.map((row) => ({ ...row, content: JSON.parse(String(row.content)), pinned: Boolean(row.pinned) }) as PublicPost);

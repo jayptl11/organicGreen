@@ -7,7 +7,9 @@ import { acceptPartnerInvite, invitePartner, requirePartner, setPartnerAccess, s
 import {
   addCommunityComment, communityFilename, moderateCommunityComment, moderatePost, partnerPost, savePost, setCommunityLike,
 } from "@/lib/community-data";
-import { postPath, topics, type CommentDecision, type PostDecision, type Topic } from "@/lib/community";
+import { communityVideoFilename, partnerProfilePath, postPath, topics, type CommentDecision, type PostDecision, type Topic } from "@/lib/community";
+import { savePartnerProfile } from "@/lib/community-profile";
+import { checkCommunityVideo } from "@/lib/community-video";
 import { uuid } from "@/lib/data";
 import { dupeKey } from "@/lib/catalog";
 import { field, imageFile } from "@/lib/validation";
@@ -103,45 +105,63 @@ export async function partnerAccessAction(_state: CommunityState, form: FormData
   }
 }
 
-const videoHosts = ["youtube.com", "youtu.be", "facebook.com", "fb.watch", "tiktok.com"];
-function videoUrl(value: string) {
-  if (!value || value.length > 600) return null;
-  try {
-    const url = new URL(value);
-    const allowed = videoHosts.some((host) => url.hostname === host || url.hostname.endsWith("." + host));
-    return allowed && url.protocol === "https:" && !url.port && !url.username && !url.password ? url.href : null;
-  } catch {
-    return null;
+export async function saveProfileAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  const admin = form.get("admin_edit") === "1";
+  if (admin) await requireAdmin();
+  const id = admin ? field(form, "id") : (await requirePartner()).user_id;
+  const display = field(form, "display_name");
+  const farm = field(form, "farm_name");
+  const bio = field(form, "bio");
+  if (!uuid.test(id) || !display || display.length > 80 || farm.length > 100 || bio.length > 500) {
+    return { error: "Nhập tên hiển thị tối đa 80 ký tự, tên trại tối đa 100 ký tự và giới thiệu tối đa 500 ký tự." };
   }
+  const file = form.get("avatar");
+  try {
+    await savePartnerProfile(id, { display_name: display, farm_name: farm, bio }, file instanceof File && file.size ? file : null,
+      form.get("remove_avatar") === "1", admin ? form.get("profile_hidden") === "1" : undefined);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Chưa lưu được hồ sơ." };
+  }
+  refreshCommunity();
+  revalidatePath(partnerProfilePath(id));
+  revalidatePath("/cong-dong/ho-so");
+  revalidatePath("/quan-tri/doi-tac");
+  revalidatePath(`/quan-tri/doi-tac/${id}`);
+  return { message: "Đã lưu hồ sơ." };
 }
 
 export async function submitPostAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
   const partner = await requirePartner();
   const id = field(form, "id");
-  const title = field(form, "title");
   const body = field(form, "body");
-  const topic = field(form, "topic");
-  const video = field(form, "video");
+  const topic = field(form, "topic") || "nhat-ky";
+  const videoFile = field(form, "video_file");
   const rawRevision = field(form, "revision");
   const revision = Number(rawRevision);
   if (!uuid.test(id) || !/^\d{1,9}$/.test(rawRevision)) return { error: "Bài viết không hợp lệ." };
-  if (!title || title.length > 120 || !body || body.length > 6000 || !Object.hasOwn(topics, topic)) {
-    return { error: "Chọn chủ đề, nhập tiêu đề tối đa 120 ký tự và nội dung tối đa 6.000 ký tự." };
+  if (body.length > 6000 || !Object.hasOwn(topics, topic)) {
+    return { error: "Chọn chủ đề hợp lệ và nhập nội dung tối đa 6.000 ký tự." };
   }
-  const link = videoUrl(video);
-  if (video && !link) return { error: "Mở video trên YouTube, Facebook hoặc TikTok, bấm Chia sẻ, rồi sao chép liên kết và dán lại." };
   const existing = revision ? await partnerPost(partner.user_id, id) : null;
   if (revision && (!existing || existing.revision !== revision || existing.review_state === "pending")) {
     return { error: "Bài đã thay đổi hoặc đang chờ duyệt. Mở lại bài trước khi gửi." };
   }
   const previous = existing?.pending ?? existing?.approved;
+  const link = !videoFile && field(form, "keep_video") === "1" ? previous?.video || null : null;
   const keeps = new Set(form.getAll("keep_image").filter((file): file is string => typeof file === "string"));
   const images = previous?.images.filter((file) => keeps.has(file)) ?? [];
   const imageSizes = Object.fromEntries(images.map((file) => [file, previous?.image_sizes?.[file] ?? 0]));
   const files = form.getAll("images").filter((file): file is File => file instanceof File && file.size > 0);
+  if (!body && !images.length && !files.length && !videoFile && !link) {
+    return { error: "Viết nội dung hoặc thêm ảnh, video trước khi gửi." };
+  }
   const totalBytes = Object.values(imageSizes).reduce((sum, size) => sum + size, 0) + files.reduce((sum, file) => sum + file.size, 0);
   if (images.length + files.length > 3 || totalBytes > 3 * 1024 * 1024) {
     return { error: "Mỗi bài tối đa 3 ảnh, tổng dung lượng tối đa 3 MB." };
+  }
+  if (videoFile && (!communityVideoFilename.test(videoFile) || (videoFile !== previous?.video_file &&
+    !await checkCommunityVideo(partner.user_id, id, videoFile).catch(() => false)))) {
+    return { error: "Video MP4 chưa tải xong hoặc không hợp lệ. Vui lòng tải lại." };
   }
   let uploads;
   try {
@@ -149,10 +169,11 @@ export async function submitPostAction(_state: CommunityState, form: FormData): 
   } catch (error) {
     return { error: typeof reason(error) === "string" && reason(error) ? String(reason(error)) : "Ảnh đính kèm không hợp lệ." };
   }
-  const base = dupeKey(title).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 64) || "nhat-ky";
+  const base = dupeKey(body.slice(0, 120)).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 64) || "bai-viet";
   const slug = existing?.slug || base + "-" + id.replaceAll("-", "").slice(0, 12);
   try {
-    await savePost(partner, id, slug, revision, { title, body, topic: topic as Topic, video: link, images, image_sizes: imageSizes }, uploads);
+    await savePost(partner, id, slug, revision, { title: previous?.title, body, topic: topic as Topic, video: link,
+      video_file: videoFile || null, images, image_sizes: imageSizes }, uploads);
   } catch (error) {
     if (reason(error) === "PARTNER_INACTIVE") return { error: "Tài khoản đã bị tắt quyền đăng bài." };
     return { error: "Chưa gửi được bài. Kiểm tra Bài viết của tôi trước khi thử lại." };

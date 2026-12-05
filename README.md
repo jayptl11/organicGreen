@@ -13,7 +13,8 @@ Chế độ nghiệm thu dùng SQLite và ảnh lưu dưới `.local/`. Chế đ
 ## Nghiệm thu Nhật ký trang trại
 
 - Mở **Quản trị → Đối tác** bằng tài khoản thử. Điền một địa chỉ email giả kết thúc bằng `.test` và tên hiển thị. Mở **Mở lời mời thử** để đặt mật khẩu. Bản cục bộ hiển thị link trong quản trị và dùng dữ liệu giả, không gửi thư.
-- Đối tác vào **Cộng đồng → Viết bài**, thêm ảnh nếu cần và gửi duyệt. **Bài viết của tôi** hiển thị trạng thái. Dùng một hồ sơ trình duyệt khác để kiểm tra quyền xem công khai.
+- Đối tác mở **Bạn muốn chia sẻ gì?** trong **Cộng đồng**. Có thể gửi chữ, tối đa 3 ảnh với tổng 3 MB hoặc một video MP4 tối đa 50 MB. **Bài viết của tôi** hiển thị trạng thái. Dùng một cửa sổ ẩn danh để kiểm tra video trước và sau khi bài được duyệt.
+- Vào **Hồ sơ của tôi** để thay ảnh, tên hiển thị, tên trại và giới thiệu. Kiểm tra bằng tài khoản đối tác thứ hai. Tại **Quản trị → Đối tác**, tìm tên hoặc email, mở **Quản lý hồ sơ** và thử ẩn hồ sơ.
 - Quản trị mở **Kiểm duyệt → Bài chờ duyệt**. Mở bài để duyệt hoặc trả lại kèm lý do. Sau khi duyệt có thể ghim một bài, ẩn, hiện lại hoặc xóa mềm. Tắt quyền đăng trong **Đối tác** sẽ chặn lần gửi tiếp theo của tài khoản đó. Bài đã công khai do quản trị quyết định ẩn riêng.
 - Thử sửa một bài đã đăng. Bản cũ vẫn hiển thị đến khi duyệt bản sửa. Ảnh chỉ truy cập được qua đúng bài và trạng thái duyệt. Trình duyệt có thể thích một lần, bỏ thích, chia sẻ link và gửi bình luận chờ duyệt. Bình luận của cùng trình duyệt cách nhau tối thiểu 30 giây.
 
@@ -25,7 +26,7 @@ Chế độ nghiệm thu dùng SQLite và ảnh lưu dưới `.local/`. Chế đ
 
 ## Kết nối Supabase và Vercel Preview
 
-1. Dùng một dự án Supabase riêng cho nghiệm thu. Chạy các migration theo thứ tự trong `supabase/migrations/`. Nếu dự án đã có phần danh mục và tư vấn thì chỉ áp dụng migration Cộng đồng mới. Chạy `supabase/seed.sql` trên dự án nghiệm thu nếu cần năm sản phẩm mẫu. Bài Nhật ký minh họa chỉ có ở bản cục bộ.
+1. Dùng một dự án Supabase riêng cho nghiệm thu. Chạy các migration chưa áp dụng theo thứ tự trong `supabase/migrations/`, gồm migration bổ sung hồ sơ đối tác và video. Kiểm tra giới hạn tệp cấp dự án đủ cho MP4 50 MB. Chạy `supabase/seed.sql` trên dự án nghiệm thu nếu cần năm sản phẩm mẫu. Bài Nhật ký minh họa chỉ có ở bản cục bộ.
 2. Tạo người quản trị trong **Authentication → Users**. Tắt đăng ký công khai trong thiết lập Auth. Đối tác nhận tài khoản qua thư mời từ quản trị. Dùng UUID người quản trị để cấp quyền trong SQL Editor.
 
    ```sql

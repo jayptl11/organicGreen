@@ -7,7 +7,8 @@ import { CommentForm, LikeArticle } from "@/components/community-forms";
 import { PostAuthor, PostPhotos, PostVideo } from "@/components/community-view";
 import { ShareButton } from "@/components/share-button";
 import { communityPost, likedByVisitor, publishedComments } from "@/lib/community-data";
-import { postExcerpt, postImagePath, postPath, topics } from "@/lib/community";
+import { partnerSession } from "@/lib/community-auth";
+import { postExcerpt, postImagePath, postLabel, postPath, topics } from "@/lib/community";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
 
 const getPost = cache(communityPost);
@@ -16,12 +17,13 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Query> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const post = await getPost((await params).slug);
   if (!post) return { title: "Bài viết không có sẵn", robots: { index: false } };
-  const description = postExcerpt(post.content.body, 150);
+  const title = postLabel(post.content);
+  const description = postExcerpt(post.content.body, 150) || title;
   return {
-    title: post.content.title,
+    title,
     description,
     alternates: { canonical: postPath(post.slug) },
-    openGraph: { title: post.content.title, description, type: "article", publishedTime: post.published_at,
+    openGraph: { title, description, type: "article", publishedTime: post.published_at,
       images: post.content.images.length ? [postImagePath(post.id, post.content.images[0])] : ["/assets/trang-trai.webp"] },
   };
 }
@@ -31,25 +33,26 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
   if (!post) notFound();
   const query = await searchParams;
   const page = Math.max(1, Math.min(10000, Number.parseInt(param(query, "binh-luan"), 10) || 1));
-  const [liked, comments] = await Promise.all([likedByVisitor(post.id), publishedComments(post.id, (page - 1) * 20, 21)]);
+  const [liked, comments, partner] = await Promise.all([likedByVisitor(post.id), publishedComments(post.id, (page - 1) * 20, 21), partnerSession()]);
   const content = post.content;
+  const title = postLabel(content);
   return <article className="og-public og-article">
     <header className="og-article-heading">
       <div className="og-public-wrap">
         <Breadcrumb items={[["/cong-dong", "Cộng đồng"], [null, topics[content.topic]]]} />
         <span className="tag">{topics[content.topic]}</span>
-        <h1>{content.title}</h1>
-        <PostAuthor author={post.author_name} published={post.published_at} />
+        <h1 className={!content.title && content.body ? "skip-visual" : undefined}>{title}</h1>
+        <PostAuthor author={post.author_name} published={post.published_at} profile={partner ? post.author_id : null} />
       </div>
     </header>
     {content.images.length > 0 && <div className="og-public-wrap og-article-media"><PostPhotos id={post.id} content={content} /></div>}
     <div className="og-public-wrap community-article og-article-body">
-      <p className="post-body">{content.body}</p>
-      <PostVideo url={content.video} />
+      {content.body && <p className="post-body">{content.body}</p>}
+      <PostVideo id={post.id} content={content} preview />
       <div className="product-actions article-actions">
         <LikeArticle id={post.id} slug={post.slug} liked={liked} count={post.likes} />
         <a className="button outline" href="#binh-luan">Bình luận</a>
-        <ShareButton title={content.title} />
+        <ShareButton title={title} />
       </div>
       <section className="detail-panel comments-panel" id="binh-luan">
         <h2>Bình luận</h2>

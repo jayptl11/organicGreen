@@ -5,7 +5,10 @@ const config: NextConfig = {
   devIndicators: false,
   agentRules: false,
   serverExternalPackages: ["exceljs"],
-  experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  experimental: {
+    serverActions: { bodySizeLimit: "4mb" },
+    ...(process.env.OG_LOCAL_DEMO === "1" ? { proxyClientMaxBodySize: "51mb" } : {}),
+  },
 };
 
 export default config;

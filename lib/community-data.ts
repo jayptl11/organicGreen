@@ -22,15 +22,15 @@ const visitorToken = /^[a-f0-9-]{36}$/;
 export const communityFilename = /^[a-f0-9-]{36}\.(png|jpg|webp)$/;
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
-export async function communityFeed({ slug, topic, offset = 0, limit = communityPageSize }: {
-  slug?: string; topic?: Topic; offset?: number; limit?: number;
+export async function communityFeed({ slug, topic, author, offset = 0, limit = communityPageSize }: {
+  slug?: string; topic?: Topic; author?: string; offset?: number; limit?: number;
 } = {}) {
-  if (localDemo()) return localFeed({ slug, topic, offset, limit });
+  if (localDemo()) return localFeed({ slug, topic, author, offset, limit });
   const db = publicDatabase();
   if (!db) return [];
-  const { data, error } = await db.rpc("og_community_feed", {
-    p_slug: slug || null, p_topic: topic || null, p_offset: offset, p_limit: limit,
-  });
+  const args = { p_slug: slug || null, p_topic: topic || null, p_offset: offset, p_limit: limit };
+  let { data, error } = await db.rpc("og_community_feed_v2", { ...args, p_author: author || null });
+  if (error?.code === "PGRST202" && !author) ({ data, error } = await db.rpc("og_community_feed", args));
   if (error) throw error;
   return data as PublicPost[];
 }
@@ -144,7 +144,7 @@ export async function moderatePost(id: string, revision: number, decision: PostD
   if (error) throw error;
 }
 
-export async function readCommunityImage(id: string, file: string) {
+async function communityPostForMedia(id: string) {
   let post: CommunityPost | null;
   if (localDemo()) post = localPost(id);
   else {
@@ -154,14 +154,25 @@ export async function readCommunityImage(id: string, file: string) {
     if (error) throw error;
     post = data as CommunityPost | null;
   }
-  if (!post || post.review_state === "deleted") return null;
-  const isApproved = post.approved?.images.includes(file);
-  const isPending = post.pending?.images.includes(file);
+  return post?.review_state !== "deleted" ? post : null;
+}
+
+export async function communityMediaAuthor(id: string, file: string, kind: "image" | "video") {
+  const post = await communityPostForMedia(id);
+  if (!post) return null;
+  const includes = (content: CommunityPost["pending"]) => kind === "image" ? content?.images.includes(file) : content?.video_file === file;
+  const isApproved = includes(post.approved);
+  const isPending = includes(post.pending);
   if (!isApproved || post.hidden) {
     if (!isApproved && !isPending) return null;
     const partner = await partnerSession();
     if (partner?.user_id !== post.author_id && !await adminSession()) return null;
   }
+  return post.author_id;
+}
+
+export async function readCommunityImage(id: string, file: string) {
+  if (!await communityMediaAuthor(id, file, "image")) return null;
   if (localDemo()) return new Blob([await readFile(localCommunityImage(id, file))], {
     type: file.endsWith(".jpg") ? "image/jpeg" : file.endsWith(".png") ? "image/png" : "image/webp",
   });

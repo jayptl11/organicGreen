@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ModerateCommentForm } from "@/components/community-forms";
 import { commentsForAdmin, communityPostsForAdmin } from "@/lib/community-data";
+import { partnersForAdmin } from "@/lib/community-auth";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
-import { commentLabels, reviewLabels, topics, type CommentStatus } from "@/lib/community";
+import { commentLabels, postExcerpt, postLabel, reviewLabels, topics, type CommentStatus } from "@/lib/community";
 
 export const metadata: Metadata = { title: "Kiểm duyệt cộng đồng" };
 const tabs = [["", "Bài chờ duyệt"], ["tat-ca", "Tất cả bài"], ["binh-luan", "Bình luận"]];
@@ -18,6 +19,7 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
   const offset = (page - 1) * pageSize;
   const posts = tab === "binh-luan" ? [] : await communityPostsForAdmin(tab === "tat-ca" ? "all" : "pending", offset, pageSize + 1);
   const comments = tab === "binh-luan" ? await commentsForAdmin(status, offset, pageSize + 1) : [];
+  const authors = new Map((posts.length ? await partnersForAdmin() : []).map((partner) => [partner.user_id, partner.display_name]));
   const hasNext = posts.length > pageSize || comments.length > pageSize;
   function queueUrl(number: number) {
     const params = new URLSearchParams();
@@ -44,11 +46,17 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
         {comment.status !== "deleted" && <ModerateCommentForm comment={comment} />}
       </article>) : <p className="dim">Chưa có bình luận ở trạng thái này.</p>}</div>
     </section> : posts.length ? <div className="table-wrap"><table>
-      <thead><tr><th scope="col">Bài viết</th><th scope="col">Chủ đề</th><th scope="col">Trạng thái</th><th scope="col">Cập nhật</th></tr></thead>
+      <thead><tr><th scope="col">Bài viết</th><th scope="col">Tác giả</th><th scope="col">Chủ đề</th><th scope="col">Trạng thái</th><th scope="col">Cập nhật</th></tr></thead>
       <tbody>{posts.slice(0, pageSize).map((post) => {
         const content = post.pending ?? post.approved;
         return <tr key={post.id}>
-          <td><Link className="inline-link" href={"/quan-tri/kiem-duyet/" + post.id}>{content?.title || post.slug}</Link></td>
+          <td><Link className="inline-link" href={"/quan-tri/kiem-duyet/" + post.id}>{content ? postLabel(content) : post.slug}</Link>
+            {content?.title && content.body && <p className="dim moderation-excerpt">{postExcerpt(content.body, 100)}</p>}
+            {content && <div className="filters moderation-media">
+              {content.images.length > 0 && <span className="tag">{content.images.length} ảnh</span>}
+              {(content.video_file || content.video) && <span className="tag">Video</span>}
+            </div>}</td>
+          <td><Link className="inline-link" href={`/quan-tri/doi-tac/${post.author_id}`}>{authors.get(post.author_id) || "Đối tác"}</Link></td>
           <td>{content ? topics[content.topic] : "—"}</td>
           <td><span className="tag">{reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}{post.pinned ? " · Đã ghim" : ""}</span></td>
           <td>{dateInVietnam(post.updated_at)}</td>

@@ -4,15 +4,15 @@ import { ModeratePostForm } from "@/components/community-forms";
 import { PostPhotos, PostVideo } from "@/components/community-view";
 import { partnersForAdmin } from "@/lib/community-auth";
 import { communityPostForAdmin } from "@/lib/community-data";
-import { postPath, reviewLabels, topics, type PostContent } from "@/lib/community";
+import { postLabel, postPath, reviewLabels, topics, type PostContent } from "@/lib/community";
 import { uuid } from "@/lib/data";
 
 function ReviewCopy({ id, content, label }: { id: string; content: PostContent; label: string }) {
   return <section className="detail-panel review-copy">
-    <p className="kicker">{label}</p><h2>{content.title}</h2>
+    <p className="kicker">{label}</p><h2>{postLabel(content)}</h2>
     <span className="tag">{topics[content.topic]}</span>
-    <p className="post-body">{content.body}</p>
-    <PostPhotos id={id} content={content} /><PostVideo url={content.video} />
+    {content.body && <p className="post-body">{content.body}</p>}
+    <PostPhotos id={id} content={content} /><PostVideo id={id} content={content} preview />
   </section>;
 }
 
