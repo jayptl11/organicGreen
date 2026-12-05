@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { FloatingContact } from "@/components/floating-contact";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { canIndex } from "@/lib/config";
+import { readSiteContact } from "@/lib/site-content-data";
 import "./globals.css";
 import "./brand.css";
 
@@ -27,6 +29,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <SiteNav />
       <main id="noi-dung">{children}</main>
       <SiteFooter />
+      <SiteContactWidget />
     </body>
   </html>;
+}
+
+async function SiteContactWidget() {
+  const contact = await readSiteContact();
+  return <FloatingContact phoneHref={contact.phoneHref || contact.backupPhoneHref} zalo={contact.zalo} />;
 }

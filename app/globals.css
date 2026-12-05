@@ -163,6 +163,96 @@ h3 { line-height: 1.23; }
 .footer-note { flex-basis: 100%; }
 .footer a:focus-visible { outline-color: #f7dc98; }
 
+.floating-contact {
+  --floating-size: 50px;
+  position: fixed;
+  right: calc(17px + env(safe-area-inset-right, 0px));
+  bottom: calc(19px + env(safe-area-inset-bottom, 0px));
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+}
+.floating-contact-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--floating-size);
+  height: var(--floating-size);
+  padding: 0;
+  border: 1px solid #ffffff7a;
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: 0 5px 16px #15362635;
+}
+.floating-contact-button:hover { filter: brightness(1.1); }
+.floating-zalo { background: #0866ef; }
+.floating-zalo-mark { font-size: .91rem; font-weight: 700; letter-spacing: -.055em; }
+.floating-phone { background: #396646; }
+.floating-chat { background: #234d39; }
+.floating-contact-badge {
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  min-width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  padding-inline: 3px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #c32d4a;
+  color: #fff;
+  font-size: .66rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.floating-contact-reminder, .floating-chat-panel {
+  position: absolute;
+  bottom: 0;
+  right: calc(100% + 11px);
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 8px 25px #15362626;
+}
+.floating-contact-reminder {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: min(265px, calc(100vw - 100px));
+  min-height: 47px;
+  padding: 4px 5px 4px 12px;
+  border-radius: 15px;
+}
+.floating-reminder-message { padding: 6px 0; border: 0; background: transparent; color: var(--deep); font-size: .82rem; font-weight: 700; text-align: left; }
+.floating-contact-close { flex: 0 0 auto; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; }
+.floating-contact-close:hover { background: #b7c6b53d; }
+.floating-chat-panel { width: min(315px, calc(100vw - 34px)); max-height: calc(100dvh - 44px); overflow: auto; border-radius: 19px; }
+.floating-chat-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px 10px 16px; background: #234d39; color: #fff; font-size: .94rem; }
+.floating-chat-body { padding: 14px 16px 16px; }
+.floating-chat-body p { width: fit-content; padding: 8px 11px; border-radius: 4px 14px 14px; background: var(--leaf); color: var(--deep); font-size: .9rem; }
+.floating-chat-links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.floating-chat-links .button { min-height: 40px; padding: 6px 11px; font-size: .79rem; }
+
+@media (max-width: 500px) {
+  .floating-contact { --floating-size: 47px; right: calc(13px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .floating-chat-panel { right: 0; bottom: calc(100% + 10px); max-height: calc(100dvh - 196px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .floating-zalo-mark { animation: floating-contact-wiggle .65s ease 1.7s; }
+  .floating-phone svg { animation: floating-contact-wiggle .65s ease 3.6s; }
+  .floating-chat[data-unread="true"] svg { animation: floating-contact-wiggle .65s ease; }
+}
+
+@keyframes floating-contact-wiggle {
+  0%, 100% { transform: rotate(0); }
+  22%, 66% { transform: rotate(-13deg); }
+  44%, 82% { transform: rotate(12deg); }
+}
+
 .site-edit-toolbar {
   position: fixed;
   z-index: 9;
