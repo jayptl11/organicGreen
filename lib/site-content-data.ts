@@ -30,6 +30,6 @@ export async function readSection<K extends SectionKey>(key: K): Promise<Section
 }
 
 export async function readSiteContact() {
-  const { values, revision } = await readSection("contact-details");
-  return contactDisplay(values, revision === 0 && contactDetails().fromLegacy);
+  const { values } = await readSection("contact-details");
+  return contactDisplay(values);
 }

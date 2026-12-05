@@ -1,3 +1,5 @@
+import about from "@/content/nam-thanh-about.json";
+
 export type ContentKind = "text" | "heading" | "long" | "image" | "https" | "video" | "phone" | "year";
 type EditableField = { label: string; value: string; kind: ContentKind; optional: boolean };
 type FixedDestination = { value: string; kind: "destination" };
@@ -6,7 +8,6 @@ const field = (label: string, value: string, kind: ContentKind = "text", optiona
 const destination = (value: string): FixedDestination => ({ value, kind: "destination" });
 
 const companyStory = "Nam Thành bắt đầu sản xuất thức ăn cho gia súc, gia cầm năm 2004 và cung cấp trực tiếp từ nhà máy đến người chăn nuôi. Năm 2017, Organic Green phát triển mô hình chuỗi liên kết từ sản xuất thức ăn và chăn nuôi đến chế biến, kinh doanh thực phẩm và men vi sinh.";
-const companyProfile = `${companyStory}\n\nNăm đơn vị được giới thiệu trong chuỗi gồm nhà máy thức ăn chăn nuôi Nam Thành, Công ty CP Chăn nuôi Organic Green, công ty chế biến thực phẩm Winfood, công ty kinh doanh thực phẩm Organic Green và công ty men vi sinh Green Life Bio.\n\nOrganic Green hướng tới một chuỗi chăn nuôi và cung ứng thực phẩm có thể kết nối người sản xuất với người tiêu dùng, theo định hướng phát triển được công bố trong hồ sơ doanh nghiệp.`;
 const companyPhoto = "/assets/nam-thanh/gioi-thieu-nam-thanh.webp";
 const companyPhotoAlt = "Tòa nhà Công ty TNHH Sản xuất và Thương mại Nam Thành";
 export const legacyContacts = { phone: "0913 194 666", backupPhone: "0983 106 345", email: "organicgreenvn@gmail.com",
@@ -15,22 +16,27 @@ const consultation = "/lien-he#nhan-tu-van";
 
 export const siteSections = {
   "about-hero": { label: "Mở đầu Giới thiệu", fields: {
-    title: field("Tiêu đề", "Nam Thành và", "heading"), accent: field("Chữ nhấn trong tiêu đề", "Organic Green", "heading", true),
-    description: field("Đoạn giới thiệu", "Từ sản xuất thức ăn chăn nuôi đến chuỗi liên kết trang trại, chế biến và phân phối thực phẩm.", "long"),
+    title: field("Tiêu đề", "Giới thiệu", "heading"), accent: field("Chữ nhấn trong tiêu đề", "", "heading", true),
+    description: field("Đoạn giới thiệu", "", "long", true),
     photo: field("Ảnh mở đầu", companyPhoto, "image"), alt: field("Mô tả ảnh", companyPhotoAlt),
     caption: field("Chú thích ảnh", "Ảnh từ hồ sơ Nam Thành", "text", true), button: field("Chữ trên nút", "Trao đổi hợp tác"),
     link: destination(consultation),
   } },
   "about-story": { label: "Câu chuyện và hình ảnh", fields: {
-    title: field("Tiêu đề", "Từ nhà máy đến", "heading"), accent: field("Chữ nhấn trong tiêu đề", "trang trại", "heading", true),
-    description: field("Câu chuyện doanh nghiệp", companyProfile, "long"),
+    description: field("Đoạn giới thiệu Nam Thành", about.opening, "long"),
+    formation: field("Đoạn giới thiệu chuỗi", about.formation, "long"),
+    members: field("Công ty thành viên, mỗi công ty một dòng", about.members.join("\n"), "long"),
+    chain: field("Đoạn mô tả chuỗi liên kết", about.chain, "long"),
+    missionHeading: field("Tiêu đề sứ mệnh và tầm nhìn", about.heading, "heading"),
+    mission: field("Sứ mệnh", about.mission, "long"),
+    vision: field("Tầm nhìn", about.vision, "long"),
+    slogan: field("Đoạn về slogan", about.slogan, "long"),
     year1: field("Năm của mốc đầu tiên", "2004", "year"), milestone1: field("Nội dung mốc đầu tiên", "Nam Thành bắt đầu sản xuất thức ăn chăn nuôi."),
     year2: field("Năm của mốc thứ hai", "2017", "year"), milestone2: field("Nội dung mốc thứ hai", "Thành lập chuỗi Organic Green theo mô hình liên kết khép kín."),
     photo1: field("Ảnh hoặc sơ đồ chuỗi", "/assets/nam-thanh/chuoi-organic-green.webp", "image"), alt1: field("Mô tả ảnh", "Sơ đồ liên kết năm đơn vị thành viên Organic Green"),
     caption1: field("Chú thích ảnh", "Sơ đồ trong hồ sơ Organic Green", "text", true),
-    photo2: field("Ảnh khu úm", "/assets/khu-um.webp", "image"), alt2: field("Mô tả ảnh khu úm", "Đàn gà con ở khu úm"),
-    caption2: field("Chú thích ảnh khu úm", "Ảnh minh họa", "text", true),
-    source: destination("https://namthanhfeed.com/gioi-thieu/"),
+    photo2: field("Ảnh công ty Nam Thành", companyPhoto, "image"), alt2: field("Mô tả ảnh công ty", companyPhotoAlt),
+    caption2: field("Chú thích ảnh công ty", "Công ty Nam Thành", "text", true),
   } },
   "about-cta": { label: "Khối cuối trang Giới thiệu", fields: {
     title: field("Tiêu đề", "Giá trị vàng cho sức khỏe", "heading"),
@@ -109,11 +115,11 @@ export function contentLink(value: string) {
   } catch { return false; }
 }
 
-export function contactDisplay(values: SectionValues<"contact-details">, fromLegacy = false) {
+export function contactDisplay(values: SectionValues<"contact-details">) {
   function tel(phone: string) {
     const digits = phone.replace(/[^\d+]/g, "");
     return /^\+?\d{8,15}$/.test(digits) ? `tel:${digits}` : null;
   }
   const emailHref = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(values.email) ? `mailto:${values.email}` : null;
-  return { ...values, fromLegacy, phoneHref: tel(values.phone), backupPhoneHref: tel(values.backupPhone), emailHref };
+  return { ...values, phoneHref: tel(values.phone), backupPhoneHref: tel(values.backupPhone), emailHref };
 }

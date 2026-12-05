@@ -11,7 +11,6 @@ export default function ArchivedPrivacy() {
       <h1>Chính sách bảo mật lưu trữ</h1>
       <p className="legacy-note">Bản lưu nguyên nội dung từ website cũ Nam Thành Feed.</p>
       <div className="legacy-body" dangerouslySetInnerHTML={{ __html: privacy.body }} />
-      <p className="legacy-source">Nguồn <a href={privacy.source} rel="noopener noreferrer" target="_blank">Nam Thành Feed ↗</a></p>
     </div>
   </article>;
 }

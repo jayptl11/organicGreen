@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { ContactContent } from "@/components/editorial-pages";
 import { ConsultForm } from "@/components/consult-form";
 import { labelFor, param, type Query } from "@/lib/catalog";
-import { contactDetails, localDemo } from "@/lib/config";
+import { localDemo } from "@/lib/config";
 import { publishedProduct } from "@/lib/data";
 import { adminSession } from "@/lib/auth";
 import { readSection } from "@/lib/site-content-data";
@@ -18,7 +18,7 @@ export default async function Contact({ searchParams }: { searchParams: Promise<
   const [product, admin, hero, details] = await Promise.all([
     slug ? publishedProduct(slug) : null, adminSession(), readSection("contact-hero"), readSection("contact-details"),
   ]);
-  return <ContactContent admin={Boolean(admin)} hero={hero} details={details} fromLegacy={details.revision === 0 && contactDetails().fromLegacy}>
+  return <ContactContent admin={Boolean(admin)} hero={hero} details={details}>
     <section className="detail-panel" id="nhan-tu-van">
       <h2>Gửi yêu cầu tư vấn</h2>
       <ConsultForm key={product?.id || "general"} product={product ? labelFor(product) : ""} slug={product?.slug || ""}

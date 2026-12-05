@@ -32,13 +32,11 @@ export function contactDetails() {
     zalo: httpsUrl(process.env.OG_ZALO_URL),
     messenger: httpsUrl(process.env.OG_MESSENGER_URL),
   };
-  const fromLegacy = !Object.values(configured).some(Boolean);
   const contacts = { ...legacyContacts, phone: configured.phone || legacyContacts.phone,
     address: configured.address || legacyContacts.address, zalo: configured.zalo || legacyContacts.zalo,
     messenger: configured.messenger };
   return {
     ...contacts,
     phoneHref: contacts.phone ? "tel:" + contacts.phone.replace(/[^\d+]/g, "") : null,
-    fromLegacy,
   };
 }

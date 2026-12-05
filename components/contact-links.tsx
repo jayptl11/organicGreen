@@ -11,6 +11,5 @@ export function ContactLinkList({ contact }: { contact: ReturnType<typeof contac
       {contact.zalo && <a className="button outline" href={contact.zalo} target="_blank" rel="noopener">Zalo</a>}
       {contact.messenger && <a className="button outline" href={contact.messenger} target="_blank" rel="noopener">Messenger</a>}
     </div>
-    {contact.fromLegacy && <p className="og-public-source contact-source">Theo <a href="https://namthanhfeed.com/" target="_blank" rel="noopener">website Nam Thành Feed</a></p>}
   </div>;
 }

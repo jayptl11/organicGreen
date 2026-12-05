@@ -32,7 +32,7 @@ export default async function KnowledgeArticle({ params }: Props) {
       {article.image && !article.body.includes(`src="${article.image}"`) &&
         <img className="legacy-cover" src={article.image} alt="" width={1000} height={660} />}
       <div className="legacy-body" dangerouslySetInnerHTML={{ __html: article.body }} />
-      <p className="legacy-source">Nguồn <a href={article.source} rel="noopener noreferrer" target="_blank">Nam Thành Feed ↗</a></p>
+      <p className="legacy-source">Nguồn Nam Thành Feed</p>
     </div>
   </article>;
 }

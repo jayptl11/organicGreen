@@ -22,21 +22,20 @@ export function AboutContent({ admin, hero, story, callToAction }: {
         </PublicMasthead>}
       </EditableSection>
       <EditableSection section="about-story" content={story}>{(value) =>
-        <section className="og-public-wrap og-public-section og-about-story" aria-labelledby="og-about-story">
-          <div className="og-about-story-copy">
-            <h2 id="og-about-story">{value.title} <em>{value.accent}</em></h2>
-            <p className="about-profile-copy">{value.description}</p>
-            <dl className="og-about-milestones">
-              <div><dt>{value.year1}</dt><dd>{value.milestone1}</dd></div>
-              <div><dt>{value.year2}</dt><dd>{value.milestone2}</dd></div>
-            </dl>
-            {value.source && <p className="og-public-source"><a href={value.source} rel="noopener" target="_blank">Hồ sơ giới thiệu của Nam Thành Feed</a></p>}
-          </div>
-          <div className="og-about-photos">
-            <FarmPhoto src={value.photo1} alt={value.alt1} caption={value.caption1} />
-            <FarmPhoto src={value.photo2} alt={value.alt2} caption={value.caption2} />
-          </div>
-        </section>}
+        <div className="og-public-wrap og-public-section og-about-story">
+          <p>{value.description}</p>
+          <p>{value.formation}</p>
+          <ul>{value.members.split("\n").map((name) => name.trim()).filter(Boolean).map((name, index) => <li key={index}>{name}</li>)}</ul>
+          <FarmPhoto className="og-about-illustration og-about-diagram" src={value.photo1} alt={value.alt1} caption={value.caption1} />
+          <p>{value.chain}</p>
+          <section aria-labelledby="og-about-mission">
+            <h2 id="og-about-mission">{value.missionHeading}</h2>
+            <p>{value.mission}</p>
+            <p>{value.vision}</p>
+            <p>{value.slogan}</p>
+          </section>
+          <FarmPhoto className="og-about-illustration" src={value.photo2} alt={value.alt2} caption={value.caption2} />
+        </div>}
       </EditableSection>
       <EditableSection section="about-cta" content={callToAction}>{(value) =>
         <section className="og-public-ribbon">
@@ -50,11 +49,10 @@ export function AboutContent({ admin, hero, story, callToAction }: {
   </div>;
 }
 
-export function ContactContent({ admin, hero, details, fromLegacy, children }: {
+export function ContactContent({ admin, hero, details, children }: {
   admin: boolean;
   hero: SectionContent<"contact-hero">;
   details: SectionContent<"contact-details">;
-  fromLegacy: boolean;
   children: ReactNode;
 }) {
   return <div className="og-public og-contact">
@@ -70,7 +68,7 @@ export function ContactContent({ admin, hero, details, fromLegacy, children }: {
             <p>{value.company}</p>
             {value.taxCode && <p className="dim">Mã số thuế {value.taxCode}</p>}
             <p className="dim">{value.description}</p>
-            <ContactLinkList contact={contactDisplay(value, fromLegacy)} />
+            <ContactLinkList contact={contactDisplay(value)} />
           </section>}
         </EditableSection>
         {children}
