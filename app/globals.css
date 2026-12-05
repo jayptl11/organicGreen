@@ -189,8 +189,7 @@ h3 { line-height: 1.23; }
 .floating-contact-button:hover { filter: brightness(1.1); }
 .floating-zalo { background: #0866ef; }
 .floating-zalo-mark { font-size: .91rem; font-weight: 700; letter-spacing: -.055em; }
-.floating-messenger { background: linear-gradient(145deg, #0866ff, #6844da); }
-.floating-messenger-bolt { position: absolute; margin-top: -1px; }
+.floating-messenger { background: #fff; border-color: #e3eaf5; }
 .floating-phone { background: #396646; }
 .floating-chat { background: #234d39; }
 .floating-contact-badge {

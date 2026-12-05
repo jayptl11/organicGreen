@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessageCircle, Phone, X, Zap } from "lucide-react";
+import { MessageCircle, Phone, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const welcome = "Tôi có thể giúp gì cho bạn?";
@@ -76,8 +76,7 @@ export function FloatingContact({ phoneHref, zalo, messenger }: { phoneHref: str
       aria-label="Nhắn Zalo" title="Nhắn Zalo"><span className="floating-zalo-mark" aria-hidden="true">Zalo</span></a>}
     {messenger && <a className="floating-contact-button floating-messenger" href={messenger} target="_blank" rel="noopener noreferrer"
       aria-label="Nhắn Messenger" title="Nhắn Messenger">
-      <MessageCircle size={25} aria-hidden="true" />
-      <Zap size={11} fill="currentColor" className="floating-messenger-bolt" aria-hidden="true" />
+      <img src="/assets/messenger.svg" alt="" width={32} height={32} />
     </a>}
     {phoneHref && <a className="floating-contact-button floating-phone" href={phoneHref} aria-label="Gọi tư vấn" title="Gọi tư vấn">
       <Phone size={22} aria-hidden="true" />
