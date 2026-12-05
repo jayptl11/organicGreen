@@ -77,7 +77,14 @@ h3 { line-height: 1.23; }
 .inline-link:hover, .footer a:not(.button):hover, .link-button:hover { text-decoration: underline; text-underline-offset: 4px; }
 .dim { color: var(--muted); }
 
-.masthead { position: sticky; top: 0; z-index: 5; background: var(--cream); border-bottom: 1px solid #e4e0d3; }
+.masthead {
+  --masthead-gradient: linear-gradient(105deg, #a6c493f5, #c4d8b2f7 39%, #e9efddf8 72%, #fffdf8fa);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--masthead-gradient);
+  border-bottom: 1px solid #b7c9a975;
+}
 .header-inner { display: flex; height: 74px; align-items: center; justify-content: space-between; gap: 24px; }
 .brand { display: inline-block; flex-shrink: 0; }
 .brand img { width: 161px; height: auto; border-radius: 3px; }
@@ -136,10 +143,10 @@ h3 { line-height: 1.23; }
 .footer {
   padding-block: clamp(24px, 4.4vw, 52px) 18px;
   color: #f5f2e6;
-  background: radial-gradient(ellipse at 8% 0%, #304b38, transparent 63%), #14291f;
+  background: linear-gradient(108deg, #152a22, #254333 45%, #476851);
 }
 .footer-main { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .75fr) minmax(0, 1fr); align-items: start; gap: clamp(22px, 6vw, 92px); }
-.footer h2 { margin-bottom: 9px; color: #f5db9b; font: 700 .96rem/1.3 var(--sans); letter-spacing: 0; }
+.footer h2 { margin-bottom: 9px; color: #fae6b5; font: 700 .96rem/1.3 var(--sans); letter-spacing: 0; }
 .footer-main p { max-width: 31ch; color: #dce5d8; font-size: .89rem; }
 .footer-brand p + p { margin-top: 5px; }
 .footer-logos { display: inline-flex; align-items: center; gap: clamp(10px, 1.5vw, 20px); max-width: 100%; margin-bottom: 14px; }
@@ -153,7 +160,7 @@ h3 { line-height: 1.23; }
 .footer-cta { margin-top: 12px; min-height: 42px; padding: 8px 15px; border-radius: 100px; color: #233023; background: linear-gradient(160deg, #fff3d6, #e5c570); font-size: .86rem; }
 .footer-cta:hover { background: #f6d891; }
 .footer-social { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: .83rem; }
-.footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: clamp(20px, 3vw, 32px); padding-top: 13px; border-top: 1px solid #e4efd137; color: #ced9cb; font-size: .8rem; }
+.footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: clamp(20px, 3vw, 32px); padding-top: 13px; border-top: 1px solid #e4efd137; color: #e3ebde; font-size: .8rem; }
 .footer-note { flex-basis: 100%; }
 .footer a:focus-visible { outline-color: #f7dc98; }
 
@@ -342,7 +349,7 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
   .header-contact { margin-left: auto; padding: 7px 9px; min-height: 38px; font-size: .79rem; gap: .3rem; }
   .menu-toggle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 40px; height: 42px; background: transparent; border: 0; order: 4; }
   .menu-toggle span { width: 18px; height: 2px; background: var(--forest); }
-  .header-inner nav { display: none; position: absolute; top: 62px; inset-inline: -16px; padding: 7px 16px 10px; background: var(--cream); border-bottom: 1px solid var(--line); box-shadow: 0 10px 22px #122b2112; }
+  .header-inner nav { display: none; position: absolute; top: 62px; inset-inline: -16px; padding: 7px 16px 10px; background: var(--masthead-gradient) var(--cream); border-bottom: 1px solid var(--line); box-shadow: 0 10px 22px #122b2112; }
   .header-inner nav.open { display: grid; gap: 1px; }
   .header-inner nav a[aria-current]::after { width: 44px; }
   .hero-inner { min-height: auto; padding-block: 34px 205px; }
@@ -370,6 +377,7 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
   .journal-band .feature-photo { grid-row: 1; }
   .contact-inner { flex-wrap: wrap; }
   .footer-main { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 21px 16px; }
+  .footer { background-image: linear-gradient(150deg, #152a22, #254333 47%, #476851); }
   .footer-brand { grid-column: 1 / -1; }
   .page { padding-block: 20px 43px; }
   .crumb { margin-bottom: 14px; }

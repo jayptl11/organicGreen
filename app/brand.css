@@ -67,9 +67,9 @@
 }
 
 html:has(.masthead-public) { scroll-padding-top: 115px; }
-body:has(.masthead-public) .masthead { background: #fffefaf2; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.masthead-public { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 body:has(.masthead-public) .header-inner { height: 68px; }
-.og-masthead-top { color: #31543a; background: var(--leaf); }
+.og-masthead-top { color: var(--forest); background: #31543a0d; }
 .og-masthead-top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; font-size: .83rem; }
 .og-masthead-top a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
