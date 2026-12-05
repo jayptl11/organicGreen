@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { animate } from "motion";
 
 export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster: string }) {
   const background = useRef<HTMLDivElement>(null);
@@ -8,6 +9,7 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
   const [playChoice, setPlayChoice] = useState<boolean | null>(null);
   const [onScreen, setOnScreen] = useState(true);
   const [pageVisible, setPageVisible] = useState(true);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const [hasFrame, setHasFrame] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -21,32 +23,42 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
   useEffect(() => {
     const hero = background.current;
     const home = hero?.closest(".og-home");
-    if (!hero || !home || !("IntersectionObserver" in window)) return;
+    if (!hero || !home) return;
+
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updatePreference = () => setReduceMotion(preference.matches);
+    updatePreference();
+    preference.addEventListener("change", updatePreference);
+    if (!("IntersectionObserver" in window)) return () => preference.removeEventListener("change", updatePreference);
 
     const visible = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), { threshold: 0.05 });
     visible.observe(hero);
 
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const reveal = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (entry.intersectionRatio < 0.16) continue;
         reveal.unobserve(entry.target);
-        if (preference.matches && hero.dataset.userPlaying !== "true") continue;
-        entry.target.setAttribute("data-home-revealed", "true");
+        if (preference.matches) continue;
+        const kind = entry.target.getAttribute("data-home-reveal");
+        const start = kind === "pack" ? "perspective(1000px) rotateY(-8deg) translateY(10px)" :
+          kind === "photo" ? "translateY(18px)" : "translateY(12px)";
+        const end = kind === "pack" ? "perspective(1000px) rotateY(0deg) translateY(0px)" : "translateY(0px)";
+        animate(entry.target, { opacity: [0.82, 1], transform: [start, end] },
+          { duration: kind === "pack" ? 0.75 : 0.55, ease: [0.22, 0.68, 0.25, 1] });
       }
     }, { threshold: 0.16 });
     home.querySelectorAll("[data-home-reveal]").forEach((element) => reveal.observe(element));
 
-    return () => { visible.disconnect(); reveal.disconnect(); };
+    return () => { visible.disconnect(); reveal.disconnect(); preference.removeEventListener("change", updatePreference); };
   }, []);
 
-  const playing = playChoice !== false;
+  const playing = playChoice ?? !reduceMotion;
   const running = playing && onScreen && pageVisible && !unavailable;
 
   useEffect(() => {
     const element = video.current;
     if (!element) return;
-    if (!running) {
+    if (!running || (playChoice === null && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       element.pause();
       return;
     }
@@ -56,10 +68,10 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
       if (!cancelled) setPlayChoice(false);
     });
     return () => { cancelled = true; };
-  }, [running]);
+  }, [playChoice, running]);
 
   return <>
-    <div className="og-home-hero-media" ref={background} data-user-playing={playChoice === true} aria-hidden="true"
+    <div className="og-home-hero-media" ref={background} aria-hidden="true"
       style={{ backgroundImage: `url(${JSON.stringify(poster)})` }}>
       <video ref={video} src={videoUrl} muted loop playsInline preload="none"
         data-ready={hasFrame && !unavailable} onPlaying={() => setHasFrame(true)}

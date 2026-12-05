@@ -1,8 +1,8 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { animals, labelFor, type Product } from "@/lib/catalog";
 import { readSiteContact } from "@/lib/site-content-data";
 import { ProductPicture } from "@/components/product-packaging";
+import { MotionLink } from "./motion-link";
 import { ContactLinkList } from "./contact-links";
 import { Breadcrumb, FarmPhoto } from "./public-layout";
 
@@ -25,13 +25,13 @@ export function PartnerAccessLayout({ title, description, children }: {
 }
 
 export function ProductCard({ item }: { item: Product }) {
-  return <Link className="product-card" href={"/san-pham/" + item.slug}>
+  return <MotionLink className="product-card" href={"/san-pham/" + item.slug} lift>
     <div className="product-card-visual"><ProductPicture item={{ code: item.code, image_url: item.image_url, images: item.images }} lazy /></div>
     <div className="og-product-card-copy">
       <span className="tag">{item.code}</span><h3>{item.name}</h3>
       <p>{[item.animal && animals[item.animal], item.stage].filter(Boolean).join(" · ") || item.group_name}</p>
     </div>
-  </Link>;
+  </MotionLink>;
 }
 
 export async function ContactLinks() {
@@ -40,7 +40,7 @@ export async function ContactLinks() {
 
 export function ProductConsultLink({ product }: { product: Product }) {
   const query = new URLSearchParams({ "san-pham": product.slug });
-  return <Link className="button" aria-label={"Nhận tư vấn " + labelFor(product)} href={"/lien-he?" + query + "#nhan-tu-van"}>
+  return <MotionLink className="button" label={"Nhận tư vấn " + labelFor(product)} href={"/lien-he?" + query + "#nhan-tu-van"}>
     Nhận tư vấn
-  </Link>;
+  </MotionLink>;
 }

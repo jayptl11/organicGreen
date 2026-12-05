@@ -31,7 +31,7 @@ export function SiteNav() {
         {links.filter(([href]) => publicSite || href !== "/").map(([href, label]) => <Link key={href} href={href} onClick={() => setOpen(false)}
           aria-current={path === href || path.startsWith(href + "/") ? "page" : undefined}>{label}</Link>)}
       </nav>
-      <Link className={"button header-contact" + (publicSite ? " og-home-glass og-home-glass-gold" : "")}
+      <Link className="button header-contact"
         href="/lien-he#nhan-tu-van" onClick={() => setOpen(false)}>
         Nhận tư vấn <span aria-hidden="true">↗</span>
       </Link>

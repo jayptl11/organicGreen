@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { animals, type Animal, type Product } from "@/lib/catalog";
 import { ProductPicture } from "@/components/product-packaging";
 
@@ -24,6 +25,7 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
   const [animal, setAnimal] = useState(selected.animal ?? cards[0]?.key ?? "");
   const [stage, setStage] = useState(selected.stage ?? "");
   const [group, setGroup] = useState(selected.group ?? "");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const animalItems = items.filter((item) => !animal || item.animal === animal);
   const stages = [...new Set(animalItems.flatMap((item) => item.stage ? [item.stage] : []))].sort();
   const matches = full ? [] : animalItems.filter((item) => !stage || item.stage === stage);
@@ -63,7 +65,7 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
               {stages.map((label) => <option value={label} key={label}>{label}</option>)}
             </select>
           </label>
-          <button className="button og-home-glass og-home-glass-gold" type="submit">Xem sản phẩm</button>
+          <button className="button" type="submit">Xem sản phẩm</button>
         </div>
         <p className="og-home-finder-count" role="status">{matches.length} sản phẩm khớp bộ lọc</p>
       </form>
@@ -84,8 +86,20 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
 
   const availableAnimals = new Set(items.map((item) => item.animal));
   const groups = [...new Set(animalItems.flatMap((item) => item.group && (!stage || item.stage === stage) ? [item.group] : []))].sort();
-  return <form action="/san-pham" className="catalog-filter catalog-filter-full">
+  const filterCount = [animal, stage, group].filter(Boolean).length;
+  return <form action="/san-pham" className="catalog-filter catalog-filter-full" data-expanded={filtersOpen}>
     <input type="hidden" name="danhmuc" value={category} />
+    <div className="catalog-search">
+      <label className="field">Tên hoặc mã sản phẩm
+        <input name="q" type="search" defaultValue={selected.search} placeholder="Tên hoặc mã" maxLength={160} />
+      </label>
+      <button className="catalog-search-submit" type="submit" aria-label="Tìm sản phẩm"><Search size={19} aria-hidden="true" /></button>
+    </div>
+    <button className="catalog-filter-toggle" type="button" aria-controls="catalog-filter-options" aria-expanded={filtersOpen}
+      onClick={() => setFiltersOpen(!filtersOpen)}>
+      <SlidersHorizontal size={17} aria-hidden="true" /> Bộ lọc{filterCount > 0 ? ` (${filterCount})` : ""}
+    </button>
+    <div id="catalog-filter-options" className="catalog-filter-options">
     <label className="field">Vật nuôi
       <select name="vatnuoi" value={animal} onChange={(event) => chooseAnimal(event.target.value)}>
         <option value="">Tất cả vật nuôi</option>
@@ -107,9 +121,7 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
       <option value="">Tất cả nhóm</option>
       {groups.map((label) => <option value={label} key={label}>{label}</option>)}
     </select></label>
-    <label className="field search-field">Tên hoặc mã sản phẩm
-      <input name="q" type="search" defaultValue={selected.search} placeholder="Ví dụ 1101S" maxLength={160} />
-    </label>
-    <button className="button" type="submit">Lọc sản phẩm <span aria-hidden="true">→</span></button>
+    </div>
+    <button className="button catalog-filter-submit" type="submit"><Search size={17} aria-hidden="true" /> Lọc sản phẩm</button>
   </form>;
 }

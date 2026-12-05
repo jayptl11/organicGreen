@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import type { Product, ProductImage } from "@/lib/catalog";
 import { packagingArtwork, productImages } from "@/lib/packaging";
 
@@ -37,13 +38,18 @@ export function ProductPicture({ item, lazy = false }: { item: Pack; lazy?: bool
     <span className="dim">Chưa có ảnh sản phẩm</span>;
 }
 
-export function ProductPackGallery({ images, code }: { images: ProductImage[]; code: string }) {
+export function ProductPackGallery({ images, code, reveal = false }: { images: ProductImage[]; code: string; reveal?: boolean }) {
   const [active, setActive] = useState(0);
   const image = images[active] ?? images[0];
   if (!image) return null;
 
+  const front = images.findIndex((entry) => entry.view === "front");
+  const back = images.findIndex((entry) => entry.view === "back");
+  const flip = code.toUpperCase() === "1101S" && front !== -1 && back !== -1 && (active === front || active === back);
+
   return <div className="og-pack-gallery">
-    <div className="og-pack-gallery-view"><ProductImageDisplay image={image} code={code} /></div>
+    {flip ? <ProductPackFlip front={images[front]} back={images[back]} code={code} showBack={active === back} reveal={reveal} /> :
+      <div className="og-pack-gallery-view" data-home-reveal={reveal ? "pack" : undefined}><ProductImageDisplay image={image} code={code} /></div>}
     <div className="og-pack-gallery-actions">
       {images.length > 1 && <div className="og-pack-sides" role="group" aria-label="Ảnh sản phẩm">
         {images.map(({ view }, index) => {
@@ -57,5 +63,16 @@ export function ProductPackGallery({ images, code }: { images: ProductImage[]; c
         {image.crop ? "Xem nhãn gốc" : "Xem ảnh gốc"} <span aria-hidden="true">↗</span>
       </a>
     </div>
+  </div>;
+}
+
+function ProductPackFlip({ front, back, code, showBack, reveal }: { front: ProductImage; back: ProductImage; code: string; showBack: boolean; reveal: boolean }) {
+  const reduceMotion = useReducedMotion();
+  return <div className="og-pack-gallery-view og-pack-perspective" data-home-reveal={reveal ? "pack" : undefined}>
+    <motion.div className="og-pack-rotor" initial={false} animate={{ rotateY: showBack ? 180 : 0 }}
+      transition={{ duration: reduceMotion ? 0 : 0.48, ease: [0.22, 0.68, 0.25, 1] }}>
+      <div className="og-pack-face" aria-hidden={showBack}><ProductImageDisplay image={front} code={code} lazy /></div>
+      <div className="og-pack-face og-pack-face-back" aria-hidden={!showBack}><ProductImageDisplay image={back} code={code} lazy /></div>
+    </motion.div>
   </div>;
 }

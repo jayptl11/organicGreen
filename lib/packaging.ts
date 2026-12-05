@@ -38,7 +38,7 @@ export const productImageViews = { photo: "Ảnh thường", front: "Mặt trư�
 export function productImages(item?: Pick<Product, "image_url" | "images"> | null): ProductImage[] {
   if (item?.images?.length) return item.images;
   if (!item?.image_url) return [];
-  const url = item.image_url;
+  const url = item.image_url === "/assets/1101s.png" ? "/assets/packaging/1101s.webp" : item.image_url;
   if (packagingArtwork(url)) return [{ url, view: "front", crop: "front" }, { url, view: "back", crop: "back" }];
   return [{ url, view: "photo" }];
 }
