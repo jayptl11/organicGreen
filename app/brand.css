@@ -174,6 +174,13 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-about-illustration img { height: auto; aspect-ratio: auto; object-fit: contain; }
 .og-about-illustration .photo-label { position: static; display: block; padding: 7px 12px; color: var(--muted); background: transparent; text-align: center; }
 .og-about-diagram { max-width: 590px; margin-inline: auto; }
+.og-about-diagram:has(> img[src="/assets/nam-thanh/chuoi-organic-green.webp"]) {
+  isolation: isolate;
+  padding: clamp(10px, 2vw, 22px);
+  border: 1px solid #dce5d6;
+  background: linear-gradient(135deg, #eef3e6, #dce9d6);
+}
+.og-about-diagram > img[src="/assets/nam-thanh/chuoi-organic-green.webp"] { mix-blend-mode: multiply; }
 .og-public-ribbon { padding-block: 35px; background: var(--og-fog); }
 .og-public-ribbon > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 30px; }
 .og-public-ribbon p { margin-top: 8px; }
