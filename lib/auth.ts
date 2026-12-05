@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { localDemo } from "./config";
 import { authenticatedDatabase } from "./supabase";
 
@@ -17,7 +18,7 @@ function same(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export async function adminSession() {
+export const adminSession = cache(async function adminSession() {
   if (localDemo()) {
     const [expires, signature] = ((await cookies()).get(demoCookie)?.value || "").split(".");
     return Number(expires) > Date.now() && signature && same(signature, sign(expires))
@@ -29,7 +30,7 @@ export async function adminSession() {
   if (!data.user) return null;
   const role = await db.rpc("is_og_admin");
   return !role.error && role.data === true ? { demo: false as const, db, email: data.user.email || "", userId: data.user.id } : null;
-}
+});
 
 export async function requireAdmin() {
   const session = await adminSession();

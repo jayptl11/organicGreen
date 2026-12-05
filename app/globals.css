@@ -429,6 +429,14 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
 .share-area .dim { font-size: .83rem; margin-top: 4px; }
 .admin-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-bottom: 13px; border-bottom: 1px solid var(--line); margin-bottom: 17px; }
 .admin-bar .dim { font-size: .82rem; margin-left: 7px; }
+.admin-nav-link[aria-current="page"] { border-color: var(--forest); background: var(--forest); color: white; }
+.admin-link-label { position: relative; }
+.admin-link-label[data-pending="true"] { opacity: .7; }
+.admin-nav-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #6b8a711f; border-top-color: currentColor; border-radius: 50%; }
+.admin-link-label .admin-nav-spinner { position: absolute; inset: -5px -9px auto auto; width: 10px; height: 10px; background: var(--paper); }
+.admin-loading { display: flex; align-items: center; gap: 10px; min-height: 85px; padding: 17px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--forest); font-size: .94rem; font-weight: 650; }
+@media (prefers-reduced-motion: no-preference) { .admin-nav-spinner { animation: admin-nav-spin .7s linear infinite; } }
+@keyframes admin-nav-spin { to { transform: rotate(360deg); } }
 .demo-note { padding: 7px 10px; background: #f3ead3; font-size: .85rem; border-radius: 4px; margin-bottom: 12px; }
 .admin h1, .login-panel h1 { font-size: clamp(31px, 5vw, 55px); }
 .login-panel { max-width: 480px; margin-inline: auto; }
@@ -463,7 +471,6 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
 .table-wrap :is(th, td) { padding: 9px 12px; border-bottom: 1px solid var(--line); }
 .table-wrap th { background: #e8ecdf; color: var(--forest); white-space: nowrap; }
 .table-wrap tr:last-child td { border-bottom: 0; }
-.admin-product-views { margin: 8px 0 12px; }
 .admin-products-table .admin-product-actions-cell { width: 1%; }
 .admin-product-actions { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .admin-product-icon {

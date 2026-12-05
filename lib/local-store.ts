@@ -111,12 +111,18 @@ export function demoSaveProduct(input: ProductInput & { status: ProductStatus; i
   }
 }
 
-export function demoChangeProductTrash(id: string, updatedAt: string, restore: boolean) {
-  const now = new Date().toISOString();
-  const where = restore ? "deleted_at is not null" : "deleted_at is null";
-  const result = store().prepare(`update products set deleted_at = ?, updated_at = ? where id = ? and updated_at = ? and ${where}`)
-    .run(restore ? null : now, now, id, updatedAt);
-  return result.changes === 1;
+export function demoDeleteProduct(id: string, updatedAt: string) {
+  const db = store();
+  db.exec("begin immediate");
+  try {
+    const result = db.prepare("delete from products where id = ? and updated_at = ? and deleted_at is null").run(id, updatedAt);
+    if (result.changes) db.prepare("update leads set product_id = null where product_id = ?").run(id);
+    db.exec("commit");
+    return result.changes === 1;
+  } catch (error) {
+    db.exec("rollback");
+    throw error;
+  }
 }
 
 export function demoImportProducts(rows: ProductInput[]) {

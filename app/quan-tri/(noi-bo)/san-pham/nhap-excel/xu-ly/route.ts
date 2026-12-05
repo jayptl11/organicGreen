@@ -41,9 +41,9 @@ export async function POST(request: Request) {
   try {
     const products = await allProducts();
     const deletedCodes = new Set(products.filter(({ deleted_at }) => deleted_at).map(({ code }) => code));
-    const trashedRows = checked.products.filter(({ product }) => deletedCodes.has(product.code));
-    if (trashedRows.length) return result({ errors: trashedRows.map(({ row, product }) =>
-      `Dòng ${row}: ${product.code} đang trong Thùng rác. Khôi phục sản phẩm trước khi nhập lại.`) }, 409);
+    const archivedRows = checked.products.filter(({ product }) => deletedCodes.has(product.code));
+    if (archivedRows.length) return result({ errors: archivedRows.map(({ row, product }) =>
+      `Dòng ${row}. Mã ${product.code} đã được gỡ khỏi danh mục trước đây. Dùng mã khác để nhập sản phẩm mới.`) }, 409);
     if (phase === "apply") {
       const imported = await importProducts(checked.products.map(({ product }) => product));
       revalidatePath("/quan-tri/san-pham");

@@ -5,7 +5,7 @@ import { localDemo } from "./config";
 import { requireAdmin } from "./auth";
 import { serviceDatabase, publicDatabase } from "./supabase";
 import {
-  demoAddLead, demoChangeProductTrash, demoImportProducts, demoLead, demoLeads, demoListProducts, demoProduct,
+  demoAddLead, demoDeleteProduct, demoImportProducts, demoLead, demoLeads, demoListProducts, demoProduct,
   demoSaveProduct, demoUpdateLead, demoUploadPath,
 } from "./local-store";
 import { imageFile, productSlug } from "./validation";
@@ -30,12 +30,14 @@ export async function publishedProduct(slug: string) {
   return data as Product | null;
 }
 
-export async function allProducts() {
+type AdminProductRow = Pick<Product, "id" | "code" | "name" | "category" | "status" | "updated_at" | "deleted_at">;
+
+export async function allProducts(): Promise<AdminProductRow[]> {
   const session = await requireAdmin();
   if (session.demo) return demoListProducts(false);
-  const { data, error } = await session.db.from("products").select("*").order("code");
+  const { data, error } = await session.db.from("products").select("id,code,name,category,status,updated_at,deleted_at").order("code");
   if (error) throw error;
-  return data as Product[];
+  return data as AdminProductRow[];
 }
 
 export async function productForAdmin(id: string) {
@@ -46,14 +48,11 @@ export async function productForAdmin(id: string) {
   return data as Product | null;
 }
 
-export async function changeProductTrash(id: string, updatedAt: string, restore: boolean) {
+export async function deleteProduct(id: string, updatedAt: string) {
   const session = await requireAdmin();
-  if (session.demo) return demoChangeProductTrash(id, updatedAt, restore);
-  const now = new Date().toISOString();
-  const update = session.db.from("products").update({ deleted_at: restore ? null : now, updated_at: now })
-    .eq("id", id).eq("updated_at", updatedAt);
-  const { data, error } = await (restore ? update.not("deleted_at", "is", null) : update.is("deleted_at", null))
-    .select("id").maybeSingle();
+  if (session.demo) return demoDeleteProduct(id, updatedAt);
+  const { data, error } = await session.db.from("products").delete().eq("id", id).eq("updated_at", updatedAt)
+    .is("deleted_at", null).select("id").maybeSingle();
   if (error) throw error;
   return Boolean(data);
 }
