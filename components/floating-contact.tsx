@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessageCircle, Phone, X } from "lucide-react";
+import { MessageCircle, Phone, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const welcome = "Tôi có thể giúp gì cho bạn?";
 const delay = 2 * 60 * 1000;
 const reminderKey = "organic-green-support-reminder";
 
-export function FloatingContact({ phoneHref, zalo }: { phoneHref: string | null; zalo: string }) {
+export function FloatingContact({ phoneHref, zalo, messenger }: { phoneHref: string | null; zalo: string; messenger: string }) {
   const pathname = usePathname();
   const publicPage = !pathname.startsWith("/quan-tri");
   const [open, setOpen] = useState(false);
@@ -65,18 +65,23 @@ export function FloatingContact({ phoneHref, zalo }: { phoneHref: string | null;
       closeChat();
     }
   }}>
-    {zalo && <a className="floating-contact-button floating-zalo" href={zalo} target="_blank" rel="noopener noreferrer"
-      aria-label="Nhắn Zalo" title="Nhắn Zalo"><span className="floating-zalo-mark" aria-hidden="true">Zalo</span></a>}
-    {phoneHref && <a className="floating-contact-button floating-phone" href={phoneHref} aria-label="Gọi tư vấn" title="Gọi tư vấn">
-      <Phone size={22} aria-hidden="true" />
-    </a>}
     <button ref={launcher} className="floating-contact-button floating-chat" type="button"
       aria-label={open ? "Đóng chat hỗ trợ" : unread ? "Mở chat hỗ trợ, 1 thông báo mới" : "Mở chat hỗ trợ"}
       title={open ? "Đóng chat hỗ trợ" : "Chat hỗ trợ"} aria-expanded={open} aria-controls="floating-support-chat"
-      data-unread={unread} onClick={() => open ? closeChat() : showChat()}>
+      onClick={() => open ? closeChat() : showChat()}>
       {open ? <X size={24} aria-hidden="true" /> : <MessageCircle size={24} aria-hidden="true" />}
       {unread && <span className="floating-contact-badge" aria-hidden="true">1</span>}
     </button>
+    {zalo && <a className="floating-contact-button floating-zalo" href={zalo} target="_blank" rel="noopener noreferrer"
+      aria-label="Nhắn Zalo" title="Nhắn Zalo"><span className="floating-zalo-mark" aria-hidden="true">Zalo</span></a>}
+    {messenger && <a className="floating-contact-button floating-messenger" href={messenger} target="_blank" rel="noopener noreferrer"
+      aria-label="Nhắn Messenger" title="Nhắn Messenger">
+      <MessageCircle size={25} aria-hidden="true" />
+      <Zap size={11} fill="currentColor" className="floating-messenger-bolt" aria-hidden="true" />
+    </a>}
+    {phoneHref && <a className="floating-contact-button floating-phone" href={phoneHref} aria-label="Gọi tư vấn" title="Gọi tư vấn">
+      <Phone size={22} aria-hidden="true" />
+    </a>}
 
     {reminder && !open && <div className="floating-contact-reminder">
       <span role="status" className="skip-visual">Tin nhắn mới. {welcome}</span>

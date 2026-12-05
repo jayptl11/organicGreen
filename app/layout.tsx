@@ -36,5 +36,5 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
 async function SiteContactWidget() {
   const contact = await readSiteContact();
-  return <FloatingContact phoneHref={contact.phoneHref || contact.backupPhoneHref} zalo={contact.zalo} />;
+  return <FloatingContact phoneHref={contact.phoneHref || contact.backupPhoneHref} zalo={contact.zalo} messenger={contact.messenger} />;
 }

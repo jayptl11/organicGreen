@@ -34,7 +34,7 @@ export function contactDetails() {
   };
   const contacts = { ...legacyContacts, phone: configured.phone || legacyContacts.phone,
     address: configured.address || legacyContacts.address, zalo: configured.zalo || legacyContacts.zalo,
-    messenger: configured.messenger };
+    messenger: configured.messenger || legacyContacts.messenger };
   return {
     ...contacts,
     phoneHref: contacts.phone ? "tel:" + contacts.phone.replace(/[^\d+]/g, "") : null,

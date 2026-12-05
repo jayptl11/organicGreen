@@ -189,6 +189,8 @@ h3 { line-height: 1.23; }
 .floating-contact-button:hover { filter: brightness(1.1); }
 .floating-zalo { background: #0866ef; }
 .floating-zalo-mark { font-size: .91rem; font-weight: 700; letter-spacing: -.055em; }
+.floating-messenger { background: linear-gradient(145deg, #0866ff, #6844da); }
+.floating-messenger-bolt { position: absolute; margin-top: -1px; }
 .floating-phone { background: #396646; }
 .floating-chat { background: #234d39; }
 .floating-contact-badge {
@@ -210,7 +212,7 @@ h3 { line-height: 1.23; }
 }
 .floating-contact-reminder, .floating-chat-panel {
   position: absolute;
-  bottom: 0;
+  top: 0;
   right: calc(100% + 11px);
   border: 1px solid var(--line);
   background: #fff;
@@ -238,19 +240,21 @@ h3 { line-height: 1.23; }
 
 @media (max-width: 500px) {
   .floating-contact { --floating-size: 47px; right: calc(13px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
-  .floating-chat-panel { right: 0; bottom: calc(100% + 10px); max-height: calc(100dvh - 196px); }
+  .floating-chat-panel { right: 0; top: auto; bottom: calc(100% + 10px); max-height: calc(100dvh - 252px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .floating-zalo-mark { animation: floating-contact-wiggle .65s ease 1.7s; }
-  .floating-phone svg { animation: floating-contact-wiggle .65s ease 3.6s; }
-  .floating-chat[data-unread="true"] svg { animation: floating-contact-wiggle .65s ease; }
+  .floating-contact-button { animation: floating-contact-wiggle 2.8s ease-in-out infinite; }
+  .floating-zalo { animation-delay: .7s; }
+  .floating-messenger { animation-delay: 1.4s; }
+  .floating-phone { animation-delay: 2.1s; }
+  .floating-contact-button:is(:hover, :focus-visible) { animation-play-state: paused; }
 }
 
 @keyframes floating-contact-wiggle {
-  0%, 100% { transform: rotate(0); }
-  22%, 66% { transform: rotate(-13deg); }
-  44%, 82% { transform: rotate(12deg); }
+  0%, 25%, 100% { transform: rotate(0); }
+  5%, 15% { transform: translateX(-2px) rotate(-9deg); }
+  10%, 20% { transform: translateX(2px) rotate(9deg); }
 }
 
 .site-edit-toolbar {

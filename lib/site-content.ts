@@ -11,7 +11,8 @@ const companyStory = "Nam Thành bắt đầu sản xuất thức ăn cho gia s�
 const companyPhoto = "/assets/nam-thanh/gioi-thieu-nam-thanh.webp";
 const companyPhotoAlt = "Tòa nhà Công ty TNHH Sản xuất và Thương mại Nam Thành";
 export const legacyContacts = { phone: "0913 194 666", backupPhone: "0983 106 345", email: "organicgreenvn@gmail.com",
-  address: "Cụm công nghiệp Quất Động, Thường Tín, Hà Nội", zalo: "https://zalo.me/1424710300967924670" };
+  address: "Cụm công nghiệp Quất Động, Thường Tín, Hà Nội", zalo: "https://zalo.me/1424710300967924670",
+  messenger: "https://m.me/organicgreenHN" };
 const consultation = "/lien-he#nhan-tu-van";
 
 export const siteSections = {
@@ -81,7 +82,7 @@ export const siteSections = {
     phone: field("Hotline", legacyContacts.phone, "phone", true), backupPhone: field("Hotline thứ hai", legacyContacts.backupPhone, "phone", true),
     email: field("Email", legacyContacts.email, "text", true), address: field("Địa chỉ", legacyContacts.address, "text", true),
     taxCode: field("Mã số thuế", "0107875879", "text", true),
-    zalo: field("Liên kết Zalo", legacyContacts.zalo, "https", true), messenger: field("Liên kết Messenger", "", "https", true),
+    zalo: field("Liên kết Zalo", legacyContacts.zalo, "https", true), messenger: field("Liên kết Messenger", legacyContacts.messenger, "https", true),
   } },
 } satisfies Record<string, { label: string; fields: Record<string, Field> }>;
 
