@@ -532,23 +532,10 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
 .community-title .button { flex-shrink: 0; }
 .community-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 290px); align-items: start; gap: 24px; padding-block: 25px 58px; }
 .community-feed, .community-side, .partner-posts { display: grid; gap: 13px; min-width: 0; }
-.sidebar-panel, .post-panel { padding: 17px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
+.sidebar-panel { padding: 17px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
 .sidebar-panel h2 { font-size: 23px; margin-bottom: 8px; }
 .sidebar-panel p { color: var(--muted); font-size: .92rem; }
 .sidebar-panel .inline-link { margin-top: 10px; }
-.pinned-post { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); min-height: 256px; overflow: hidden; border-radius: 8px; background: var(--forest); color: var(--paper); }
-.pinned-post .feed-copy { padding: clamp(16px, 3vw, 29px); align-content: center; }
-.pinned-post .feed-copy:only-child { grid-column: 1 / -1; }
-.pinned-post .kicker, .pinned-post .inline-link { color: var(--gold); }
-.pinned-post .dim, .pinned-post .community-author { color: #ecf0e3; }
-.pinned-post .post-photos { min-height: 183px; height: 100%; }
-.pinned-post .post-photos figure { min-height: 100%; border-radius: 0; }
-.pinned-post .post-photos img { position: absolute; inset: 0; height: 100%; width: 100%; }
-.feed-copy { display: grid; gap: 7px; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
-.feed-copy h2 { font-size: clamp(25px, 3vw, 40px); line-height: 1.14; }
-.feed-copy h2 a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.post-panel { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 17px; }
-.post-panel .feed-copy:only-child { grid-column: 1 / -1; }
 .community-author { display: flex; gap: 9px; align-items: center; margin-block: 2px; font-size: .86rem; }
 .community-author .dim { display: block; font-size: .79rem; }
 .author-avatar { width: 35px; height: 35px; display: grid; place-items: center; flex-shrink: 0; border-radius: 50%; background: #dce7cd; color: #284b37; font-size: .76rem; font-weight: 750; }
@@ -587,10 +574,8 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
   .community-top { padding-block: 20px 18px; }
   .community-title { align-items: start; flex-direction: column; gap: 12px; }
   .community-title h1 { font-size: clamp(38px, 10.4vw, 65px); }
-  .community-content, .review-layout.compare, .pinned-post, .post-panel { grid-template-columns: minmax(0, 1fr); }
+  .community-content, .review-layout.compare { grid-template-columns: minmax(0, 1fr); }
   .community-content { padding-block: 13px 37px; gap: 15px; }
   .community-feed > .filters { gap: 5px; }
   .community-feed > .filters .chip { padding-inline: 9px; }
-  .pinned-post .post-photos, .post-panel .post-photos { grid-row: 1; }
-  .pinned-post .post-photos { height: min(46vw, 250px); min-height: 145px; }
 }

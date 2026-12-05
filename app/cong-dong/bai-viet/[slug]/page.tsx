@@ -63,7 +63,7 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
           {page > 1 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page - 1) + "#binh-luan"}>← Trang trước</Link>}
           {comments.length > 20 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page + 1) + "#binh-luan"}>Trang sau →</Link>}
         </nav>}
-        <CommentForm id={post.id} />
+        <CommentForm id={post.id} displayName={partner?.display_name} />
       </section>
     </div>
   </article>;

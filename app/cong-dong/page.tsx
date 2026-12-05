@@ -6,7 +6,7 @@ import { PostEditor } from "@/components/community-forms";
 import { PublicMasthead } from "@/components/public";
 import { PublicPostCard } from "@/components/community-view";
 import { communityPageSize, topics, type Topic } from "@/lib/community";
-import { communityFeed } from "@/lib/community-data";
+import { communityFeed, likesByVisitor } from "@/lib/community-data";
 import { partnerSession } from "@/lib/community-auth";
 import { param, type Query } from "@/lib/catalog";
 
@@ -24,6 +24,8 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
   const [partner, rows] = await Promise.all([
     partnerSession(), communityFeed({ topic, offset: (page - 1) * communityPageSize, limit: communityPageSize + 1 }),
   ]);
+  const posts = rows.slice(0, communityPageSize);
+  const likes = await likesByVisitor(posts.map(({ id }) => id));
   const url = (key = "", pageNumber = 1) => {
     const search = new URLSearchParams();
     if (key) search.set("chu-de", key);
@@ -31,9 +33,8 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
     return "/cong-dong" + (search.size ? "?" + search : "");
   };
   return <div className="og-public og-community">
-    <PublicMasthead title={<>Nhật ký <em>trang trại</em></>} crumbs={[[null, "Cộng đồng"]]}
-      description="Câu chuyện, hỏi đáp và kinh nghiệm từ đối tác Organic Green."
-      photo={{ name: "home/ngan-vit", alt: "Ngan và vịt trong khu chăn nuôi" }}>
+    <PublicMasthead title="Cộng đồng" crumbs={[[null, "Cộng đồng"]]}
+      description="Nhật ký trang trại, hỏi đáp và kinh nghiệm từ đối tác Organic Green.">
       {!partner && <Link className="button" href="/cong-dong/dang-nhap">Đăng nhập đối tác</Link>}
     </PublicMasthead>
     <div className="og-public-wrap community-content">
@@ -51,7 +52,8 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
             <Link className={"chip" + ((topic || "") === key ? " active" : "")} href={url(key)} key={key}
               aria-current={(topic || "") === key ? "true" : undefined}>{label}</Link>)}
         </nav>
-        {rows.length ? rows.slice(0, communityPageSize).map((post) => <PublicPostCard key={post.id} post={post} featured={post.pinned && page === 1} linkProfile={Boolean(partner)} />)
+        {posts.length ? posts.map((post) => <PublicPostCard key={post.id} post={post} featured={post.pinned && page === 1}
+          liked={likes.has(post.id)} displayName={partner?.display_name} />)
           : <div className="empty"><h2>Chưa có bài viết</h2><p>{topic || page > 1 ? "Xem các bài ở chủ đề khác." : "Bài của đối tác sẽ xuất hiện sau khi được duyệt."}</p>
             {(topic || page > 1) && <Link className="inline-link" href="/cong-dong">Xem bảng tin</Link>}</div>}
         {(page > 1 || rows.length > communityPageSize) && <nav className="filters pager" aria-label="Trang bảng tin">

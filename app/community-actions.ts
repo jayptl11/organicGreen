@@ -3,11 +3,11 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { acceptPartnerInvite, invitePartner, requirePartner, setPartnerAccess, signInPartner, signOutPartner } from "@/lib/community-auth";
+import { acceptPartnerInvite, invitePartner, partnerSession, requirePartner, setPartnerAccess, signInPartner, signOutPartner } from "@/lib/community-auth";
 import {
-  addCommunityComment, communityFilename, moderateCommunityComment, moderatePost, partnerPost, savePost, setCommunityLike,
+  addCommunityComment, communityFilename, moderateCommunityComment, moderatePost, partnerPost, publishedComments, savePost, setCommunityLike,
 } from "@/lib/community-data";
-import { communityVideoFilename, partnerProfilePath, postPath, topics, type CommentDecision, type PostDecision, type Topic } from "@/lib/community";
+import { communityVideoFilename, feedCommentPageSize, partnerProfilePath, postPath, topics, type CommentDecision, type PostDecision, type Topic } from "@/lib/community";
 import { savePartnerProfile } from "@/lib/community-profile";
 import { checkCommunityVideo } from "@/lib/community-video";
 import { uuid } from "@/lib/data";
@@ -203,14 +203,28 @@ export async function postDecisionAction(_state: CommunityState, form: FormData)
   return { message: "Đã lưu quyết định kiểm duyệt." };
 }
 
+export async function loadFeedComments(id: string, offset: number) {
+  if (typeof id !== "string" || !uuid.test(id) || !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) {
+    return { error: "Không tải được bình luận cho bài này." };
+  }
+  try {
+    const comments = await publishedComments(id, offset, feedCommentPageSize + 1);
+    return { comments: comments.slice(0, feedCommentPageSize), hasMore: comments.length > feedCommentPageSize };
+  } catch {
+    return { error: "Chưa tải được bình luận. Vui lòng thử lại." };
+  }
+}
+
 export async function commentAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
   const id = field(form, "id");
-  const name = field(form, "name");
   const body = field(form, "body");
-  if (!uuid.test(id) || field(form, "company_site") || !name || name.length > 60 || !body || body.length > 800) {
+  if (!uuid.test(id) || field(form, "company_site") || !body || body.length > 800) {
     return { error: "Nhập tên hiển thị tối đa 60 ký tự và bình luận tối đa 800 ký tự." };
   }
   try {
+    const partner = await partnerSession();
+    const name = partner ? partner.display_name.trim().slice(0, 60) : field(form, "name");
+    if (!name || name.length > 60) return { error: "Nhập tên hiển thị tối đa 60 ký tự." };
     await addCommunityComment(id, name, body);
     revalidatePath("/quan-tri/kiem-duyet");
     return { message: "Đã gửi bình luận. Bình luận sẽ xuất hiện sau khi được duyệt." };
@@ -245,6 +259,7 @@ export async function likeAction(_state: CommunityState, form: FormData): Promis
     await setCommunityLike(id, liked === "on");
     revalidatePath(postPath(slug));
     revalidatePath("/cong-dong");
+    revalidatePath("/cong-dong/doi-tac/[id]", "page");
     return {};
   } catch {
     return { error: "Chưa lưu được lượt thích." };

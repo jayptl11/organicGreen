@@ -27,7 +27,7 @@ export default async function WritePost({ searchParams }: { searchParams: Promis
           <Link className="inline-link error-return" href="/cong-dong/bai-cua-toi">← Bài viết của tôi</Link></>
           : <>
             {post?.review_reason && <p className="review-reason">{post.review_reason}</p>}
-            <PostEditor id={post?.id || randomUUID()} revision={post?.revision || 0} initial={post?.pending ?? post?.approved ?? null} />
+            <PostEditor key={post?.id ?? "new"} id={post?.id || randomUUID()} revision={post?.revision || 0} initial={post?.pending ?? post?.approved ?? null} />
           </>}
       </section>
     </div>

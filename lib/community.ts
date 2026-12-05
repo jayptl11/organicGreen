@@ -31,6 +31,7 @@ export const partnerLabels: Record<PartnerStatus, string> = { invited: "Đã m�
 export const reviewLabels: Record<ReviewState, string> = { pending: "Chờ duyệt", changes: "Cần sửa", approved: "Đã đăng", deleted: "Đã xóa" };
 export const commentLabels: Record<CommentStatus, string> = { pending: "Chờ duyệt", approved: "Công khai", hidden: "Đã ẩn", deleted: "Đã xóa" };
 export const communityPageSize = 8;
+export const feedCommentPageSize = 5;
 export const communityVideoLimit = 50 * 1024 * 1024;
 export const communityVideoBucket = "community-videos";
 export const communityVideoFilename = /^[a-f0-9-]{36}\.mp4$/;

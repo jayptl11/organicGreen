@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { Heart, ImagePlus, Send, X } from "lucide-react";
 import {
   acceptInviteAction, commentAction, commentDecisionAction, invitePartnerAction, likeAction, partnerAccessAction,
   partnerLoginAction, postDecisionAction, submitPostAction, type CommunityState,
@@ -60,8 +60,10 @@ function ComposerPhoto({ file, src, index, remove }: { file?: File; src?: string
   </div>;
 }
 
-export function PostEditor({ id, revision, initial }: { id: string; revision: number; initial: PostContent | null }) {
+export function PostEditor({ id: initialId, revision, initial }: { id: string; revision: number; initial: PostContent | null }) {
   const [state, action, pending] = useActionState(submitPostAction, {});
+  const [draftId] = useState(initialId);
+  const id = revision ? initialId : draftId;
   const [body, setBody] = useState(initial?.body || "");
   const [retained, setRetained] = useState(initial?.images ?? []);
   const [images, setImages] = useState<File[]>([]);
@@ -122,28 +124,41 @@ export function PostEditor({ id, revision, initial }: { id: string; revision: nu
   </form>;
 }
 
-export function LikeArticle({ id, slug, liked, count }: { id: string; slug: string; liked: boolean; count: number }) {
+export function LikeArticle({ id, slug, liked, count, compact = false }: { id: string; slug: string; liked: boolean; count: number; compact?: boolean }) {
   const [state, action, pending] = useActionState(likeAction, {});
-  return <form action={action}>
+  return <form action={action} className={compact ? "feed-like" : undefined}>
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="slug" value={slug} />
     <input type="hidden" name="liked" value={liked ? "off" : "on"} />
-    <button className={"button outline" + (liked ? " article-liked" : "")} aria-pressed={liked} disabled={pending}>
-      <span aria-hidden="true">{liked ? "♥" : "♡"}</span> {liked ? "Đã thích" : "Thích"}{count ? " · " + count : ""}
+    <button className={(compact ? "feed-action" : "button outline") + (liked ? " article-liked" : "")} aria-pressed={liked} disabled={pending}>
+      <Heart size={19} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
+      {compact ? liked ? "Đã thả tim" : "Thả tim" : liked ? "Đã thích" : "Thích"}
+      {count > 0 && <span className="reaction-count">{count}</span>}
     </button>
     <Feedback state={state} />
   </form>;
 }
 
-export function CommentForm({ id }: { id: string }) {
+export function CommentForm({ id, displayName, compact = false }: { id: string; displayName?: string; compact?: boolean }) {
   const [state, action, pending] = useActionState(commentAction, {});
-  return <form action={action} className="form">
+  const [name, setName] = useState("");
+  const [body, setBody] = useState("");
+  useEffect(() => { if (state.message) setBody(""); }, [state]);
+  return <form action={action} className={compact ? "form feed-comment-form" : "form"}>
     <input type="hidden" name="id" value={id} />
     <div className="trap" aria-hidden="true"><label>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label></div>
-    <label className="field">Tên hiển thị<input name="name" required maxLength={60} placeholder="Tên của bạn" /></label>
-    <label className="field">Nội dung bình luận<textarea name="body" rows={3} required maxLength={800} placeholder="Viết câu hỏi hoặc chia sẻ của bạn" /></label>
+    {!displayName && <label className="field">Tên hiển thị<input name="name" required maxLength={60} placeholder="Tên của bạn"
+      value={name} onChange={(event) => setName(event.target.value)} /></label>}
+    <div className={compact ? "feed-comment-composer" : undefined}>
+      <label className="field"><span className={compact ? "skip-visual" : undefined}>Nội dung bình luận</span>
+        <textarea name="body" rows={compact ? 1 : 3} required maxLength={800} value={body}
+          onChange={(event) => setBody(event.target.value)} placeholder={compact ? "Viết bình luận…" : "Viết câu hỏi hoặc chia sẻ của bạn"} />
+      </label>
+      <button className="button" disabled={pending || (compact && !body.trim())} aria-label={compact ? "Gửi bình luận" : undefined}>
+        {compact ? <Send size={18} aria-hidden="true" /> : pending ? "Đang gửi…" : "Gửi bình luận"}
+      </button>
+    </div>
     <Feedback state={state} />
-    <button className="button" disabled={pending}>{pending ? "Đang gửi…" : "Gửi bình luận"}</button>
   </form>;
 }
 

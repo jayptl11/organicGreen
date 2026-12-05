@@ -194,12 +194,18 @@ async function guestKey(create: boolean) {
 }
 
 export async function likedByVisitor(id: string) {
+  return (await likesByVisitor([id])).has(id);
+}
+
+export async function likesByVisitor(ids: string[]) {
+  if (!ids.length) return new Set<string>();
   const key = await guestKey(false);
-  if (!key) return false;
-  if (localDemo()) return localLiked(id, key);
-  const { data, error } = await serviceDatabase().from("community_likes").select("post_id").eq("post_id", id).eq("guest_key", key).maybeSingle();
+  if (!key) return new Set<string>();
+  if (localDemo()) return new Set(ids.filter((id) => localLiked(id, key)));
+  if (!publicDatabase() || !process.env.SUPABASE_SECRET_KEY) return new Set<string>();
+  const { data, error } = await serviceDatabase().from("community_likes").select("post_id").in("post_id", ids).eq("guest_key", key);
   if (error) throw error;
-  return Boolean(data);
+  return new Set(data.map(({ post_id }) => String(post_id)));
 }
 
 export async function setCommunityLike(id: string, on: boolean) {
