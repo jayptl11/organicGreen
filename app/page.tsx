@@ -28,7 +28,6 @@ function HomeJournal({ featured, more }: { featured: PublicPost; more: PublicPos
             {featured.content.images.length ? <PostPhotos id={featured.id} content={featured.content} cover /> :
               <figure className="og-home-journal-fallback">
                 <img src="/assets/trang-trai.webp" alt="Người chăn nuôi tại trang trại" width={1536} height={1024} loading="lazy" />
-                <figcaption>Ảnh minh họa</figcaption>
               </figure>}
           </div>
           <div>

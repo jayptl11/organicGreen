@@ -8,18 +8,18 @@ import { ProductImageDisplay } from "./product-packaging";
 const feedLinks = [["heo", "Thức ăn cho heo"], ["ga", "Thức ăn cho gà"], ["ngan-vit", "Thức ăn cho ngan/vịt"]];
 const chapterDuration = 7600;
 
-export function HomeJourney({ title, caption, chapters, editing }: {
-  title: string; caption: string; chapters: { title: string; copy: string; photo: string; alt: string; caption?: string }[]; editing: boolean;
+export function HomeJourney({ title, chapters, editing }: {
+  title: string; chapters: { title: string; copy: string; photo: string; alt: string }[]; editing: boolean;
 }) {
   const section = useRef<HTMLElement>(null);
   const [active, setActive] = useState(0);
-  const [playChoice, setPlayChoice] = useState<boolean | null>(null);
+  const [paused, setPaused] = useState(false);
   const [inView, setInView] = useState(false);
   const [reduced, setReduced] = useState(true);
   const [pageVisible, setPageVisible] = useState(true);
   const [hovering, setHovering] = useState(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
   const chapter = chapters[active];
-  const currentCaption = chapter.caption ?? caption;
 
   useEffect(() => {
     const element = section.current;
@@ -45,8 +45,8 @@ export function HomeJourney({ title, caption, chapters, editing }: {
     };
   }, []);
 
-  const autoplay = !editing && (playChoice ?? !reduced);
-  const advancing = autoplay && inView && pageVisible && !hovering;
+  const autoplay = !editing && !paused;
+  const advancing = autoplay && inView && pageVisible && !hovering && !keyboardFocus;
   useEffect(() => {
     if (!advancing) return;
     const timer = window.setTimeout(() => setActive((index) => (index + 1) % chapters.length), chapterDuration);
@@ -54,15 +54,12 @@ export function HomeJourney({ title, caption, chapters, editing }: {
   }, [active, advancing, chapters.length]);
 
   return <section ref={section} id="hanh-trinh" className="og-home-journey" aria-labelledby="home-journey-title"
-    data-chapter={active} data-animate={!reduced || playChoice === true} onFocusCapture={(event) => {
-      if (event.target.matches(":focus-visible") && !event.target.classList.contains("og-home-journey-toggle")) {
-        setPlayChoice(false);
-      }
-    }}>
+    data-chapter={active} data-animate={!reduced}
+    onFocusCapture={(event) => setKeyboardFocus(event.target.matches(":focus-visible"))}
+    onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}>
     <figure className="og-home-story-photo" data-home-reveal="photo">
       {chapters.map((item, index) => <img key={index} src={item.photo} alt={item.alt} width={1536} height={1024}
         loading="lazy" data-current={active === index} aria-hidden={active !== index} />)}
-      {currentCaption && <figcaption>{currentCaption}</figcaption>}
     </figure>
     {active === 2 && <div className="og-home-story-pack">
       <ProductImageDisplay image={{ url: "/assets/packaging/1101s.webp", view: "front", crop: "front" }} code="1101S" lazy />
@@ -74,17 +71,16 @@ export function HomeJourney({ title, caption, chapters, editing }: {
         <h2 id="home-journey-title" data-home-reveal="heading">{title}</h2>
         {!editing && <button className="og-home-glass og-home-glass-on-photo og-home-motion-button og-home-journey-toggle" type="button"
           aria-label={autoplay ? "Tạm dừng tự chuyển chặng" : "Bật tự chuyển chặng"}
-          title={autoplay ? "Tạm dừng tự chuyển chặng" : "Bật tự chuyển chặng"} data-icon={autoplay ? "pause" : "play"}
-          onClick={() => { setPlayChoice(!autoplay); setHovering(false); }}>
+          data-icon={autoplay ? "pause" : "play"} onClick={() => setPaused(!paused)}>
           <span aria-hidden="true" />
         </button>}
       </div>
       <div className="og-home-story-steps" role="group" aria-label="Các chặng trong hành trình">
         {chapters.map((item, index) => <button type="button" key={index} aria-pressed={index === active}
-          onClick={() => { setPlayChoice(false); setActive(index); }}>{item.title}</button>)}
+          onClick={() => setActive(index)}>{item.title}</button>)}
       </div>
       <div className="og-home-story-progress" aria-hidden="true">
-        {advancing && <span key={active} style={{ animationDuration: chapterDuration + "ms" }} />}
+        {advancing && !reduced && <span key={active} style={{ animationDuration: chapterDuration + "ms" }} />}
       </div>
       <div className="og-home-story-detail" aria-live={autoplay ? "off" : "polite"}>
         <p key={active} className="og-home-story-copy">{chapter.copy}</p>

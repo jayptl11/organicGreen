@@ -19,7 +19,7 @@ export const siteSections = {
     title: field("Tiêu đề", "Giới thiệu", "heading"), accent: field("Chữ nhấn trong tiêu đề", "", "heading", true),
     description: field("Đoạn giới thiệu", "", "long", true),
     photo: field("Ảnh mở đầu", companyPhoto, "image"), alt: field("Mô tả ảnh", companyPhotoAlt),
-    caption: field("Chú thích ảnh", "Ảnh từ hồ sơ Nam Thành", "text", true), button: field("Chữ trên nút", "Trao đổi hợp tác"),
+    button: field("Chữ trên nút", "Trao đổi hợp tác"),
     link: destination(consultation),
   } },
   "about-story": { label: "Câu chuyện và hình ảnh", fields: {
@@ -34,9 +34,7 @@ export const siteSections = {
     year1: field("Năm của mốc đầu tiên", "2004", "year"), milestone1: field("Nội dung mốc đầu tiên", "Nam Thành bắt đầu sản xuất thức ăn chăn nuôi."),
     year2: field("Năm của mốc thứ hai", "2017", "year"), milestone2: field("Nội dung mốc thứ hai", "Thành lập chuỗi Organic Green theo mô hình liên kết khép kín."),
     photo1: field("Ảnh hoặc sơ đồ chuỗi", "/assets/nam-thanh/chuoi-organic-green.webp", "image"), alt1: field("Mô tả ảnh", "Sơ đồ liên kết năm đơn vị thành viên Organic Green"),
-    caption1: field("Chú thích ảnh", "Sơ đồ trong hồ sơ Organic Green", "text", true),
     photo2: field("Ảnh công ty Nam Thành", companyPhoto, "image"), alt2: field("Mô tả ảnh công ty", companyPhotoAlt),
-    caption2: field("Chú thích ảnh công ty", "Công ty Nam Thành", "text", true),
   } },
   "about-cta": { label: "Khối cuối trang Giới thiệu", fields: {
     title: field("Tiêu đề", "Giá trị vàng cho sức khỏe", "heading"),
@@ -46,7 +44,6 @@ export const siteSections = {
   "home-hero": { label: "Mở đầu Trang chủ", fields: {
     video: field("Video mở đầu (MP4)", "/assets/home/organic-green-30s.mp4", "video"),
     poster: field("Ảnh đại diện video", "/assets/home/organic-green-35s-poster.webp", "image"),
-    caption: field("Chú thích video", "Video quảng cáo Organic Green", "text", true),
     button1: field("Chữ trên nút Tìm sản phẩm", "Tìm sản phẩm"), link1: destination("#chon-giai-phap"),
     button2: field("Chữ trên nút Về Organic Green", "Về Organic Green"), link2: destination("#gioi-thieu-trang-chu"),
   } },
@@ -56,24 +53,18 @@ export const siteSections = {
     description: field("Đoạn giới thiệu", companyStory, "long"),
     button: field("Chữ trên liên kết", "Giới thiệu doanh nghiệp"), link: destination("/gioi-thieu"),
     photo1: field("Ảnh nhà máy", companyPhoto, "image"), alt1: field("Mô tả ảnh nhà máy", companyPhotoAlt),
-    title1: field("Tên ảnh nhà máy", "Nam Thành Feed"), caption1: field("Chú thích ảnh nhà máy", "Ảnh từ hồ sơ Nam Thành", "text", true),
     photo2: field("Ảnh trang trại", "/assets/trang-trai.webp", "image"), alt2: field("Mô tả ảnh trang trại", "Người chăn nuôi kiểm tra máng ăn tại trại heo"),
-    title2: field("Tên ảnh trang trại", "Người chăn nuôi"), caption2: field("Chú thích ảnh trang trại", "Ảnh minh họa", "text", true),
     photo3: field("Ảnh khu úm", "/assets/khu-um.webp", "image"), alt3: field("Mô tả ảnh khu úm", "Đàn gà con bên máng ăn trong khu úm"),
-    title3: field("Tên ảnh khu úm", "Chăn nuôi gia cầm"), caption3: field("Chú thích ảnh khu úm", "Ảnh minh họa", "text", true),
     photo4: field("Ảnh sản phẩm minh họa", "/assets/packaging/1101s.webp", "image"), alt4: field("Mô tả ảnh sản phẩm", "Bao bì thức ăn chăn nuôi 1101S"),
-    title4: field("Tên ảnh sản phẩm", "Thức ăn cho heo tập ăn"), caption4: field("Chú thích ảnh sản phẩm", "Mã sản phẩm 1101S", "text", true),
   } },
   "home-journey": { label: "Từ nhà máy đến trang trại", fields: {
     title: field("Tiêu đề", "Từ nhà máy đến trang trại", "heading"),
     title1: field("Tên chặng 1", "Nhà máy Nam Thành"), description1: field("Nội dung chặng 1", "Nam Thành bắt đầu sản xuất thức ăn cho gia súc, gia cầm từ năm 2004 và đưa sản phẩm trực tiếp từ nhà máy đến người chăn nuôi.", "long"),
     photo1: field("Ảnh chặng 1", companyPhoto, "image"), alt1: field("Mô tả ảnh chặng 1", companyPhotoAlt),
-    caption1: field("Chú thích ảnh chặng 1", "Ảnh từ hồ sơ Nam Thành", "text", true),
     title2: field("Tên chặng 2", "Trang trại liên kết"), description2: field("Nội dung chặng 2", "Trong chuỗi Organic Green, trang trại kết nối khâu sản xuất thức ăn với khâu chế biến và phân phối thực phẩm.", "long"),
     photo2: field("Ảnh chặng 2", "/assets/trang-trai.webp", "image"), alt2: field("Mô tả ảnh chặng 2", "Người chăn nuôi kiểm tra máng ăn tại trại heo"),
     title3: field("Tên chặng 3", "Thức ăn theo giai đoạn"), description3: field("Nội dung chặng 3", "Danh mục có thức ăn cho heo, gà và ngan/vịt. Dòng 1101S dùng cho heo tập ăn đến 20 kg.", "long"),
     photo3: field("Ảnh chặng 3", "/assets/khu-um.webp", "image"), alt3: field("Mô tả ảnh chặng 3", "Gà con tại khu úm trong trang trại"),
-    caption: field("Chú thích ảnh các chặng còn lại", "Ảnh minh họa", "text", true),
   } },
   "home-cta": { label: "Tư vấn trên Trang chủ", fields: {
     title: field("Tiêu đề", "Tư vấn thức ăn chăn nuôi", "heading"),
@@ -83,7 +74,6 @@ export const siteSections = {
   "contact-hero": { label: "Mở đầu Liên hệ", fields: {
     title: field("Tiêu đề", "Liên hệ và", "heading"), accent: field("Chữ nhấn trong tiêu đề", "nhận tư vấn", "heading", true),
     photo: field("Ảnh mở đầu", companyPhoto, "image"), alt: field("Mô tả ảnh", companyPhotoAlt),
-    caption: field("Chú thích ảnh", "Ảnh từ hồ sơ Nam Thành", "text", true),
   } },
   "contact-details": { label: "Thông tin liên hệ và footer", fields: {
     title: field("Tên hiển thị", "Organic Green", "heading"), company: field("Tên công ty", "Công ty TNHH Thực phẩm sạch Organic Green"),

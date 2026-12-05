@@ -9,7 +9,6 @@ export function PostPhotos({ id, content, cover = false }: { id: string; content
   return <div className={"post-photos" + (images.length > 1 ? " multiple" : "")}>
     {images.map((file, index) => <figure key={file}>
       <img src={postImagePath(id, file)} alt={`${postLabel(content)} – ảnh ${index + 1}`} loading="lazy" />
-      {file === "minh-hoa.webp" && <figcaption className="photo-label">Ảnh minh họa</figcaption>}
     </figure>)}
   </div>;
 }

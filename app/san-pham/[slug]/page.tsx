@@ -36,7 +36,7 @@ export default async function ProductPage({ params }: Props) {
       <Breadcrumb items={[["/san-pham", "Sản phẩm"], [null, product.code]]} />
       <div className="product-top">
         {hasGallery ? <div className="packshot"><ProductPackGallery key={product.id} images={images} code={product.code} /></div> :
-          <figure className="packshot"><ProductPicture item={{ code: product.code, image_url: product.image_url, images }} /><figcaption>Mã {product.code}</figcaption></figure>}
+          <figure className="packshot"><ProductPicture item={{ code: product.code, image_url: product.image_url, images }} /></figure>}
         <section className="product-copy">
           <span className="tag">{categories[product.category].name}</span>
           <h1>{product.name}</h1>

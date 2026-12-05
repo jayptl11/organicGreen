@@ -57,7 +57,6 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
             </span>
           </label>)}
         </fieldset>
-        <p className="og-home-photo-note">Ảnh vật nuôi minh họa</p>
         <div className="og-home-find-controls">
           <label className="field">Giai đoạn nuôi
             <select name="giaidoan" value={stage} onChange={(event) => setStage(event.target.value)}>

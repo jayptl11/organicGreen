@@ -23,7 +23,6 @@ export function HomeHeroContent({ content }: { content: SectionContent<"home-her
         <a className="button og-home-glass og-home-glass-gold" href={value.link1 || "#chon-giai-phap"}>{value.button1}</a>
         <a className="button og-home-glass og-home-glass-on-photo" href={value.link2 || "#gioi-thieu-trang-chu"}>{value.button2}</a>
       </div>
-      {value.caption && <span className="og-home-hero-note">{value.caption}</span>}
     </section>}
   </EditableSection>;
 }
@@ -45,7 +44,6 @@ export function HomeIntroContent({ content, milestones }: { content: SectionCont
               <ProductImageDisplay image={{ url: value.photo4, view: "front", crop: "front" }} code="1101S" lazy /> :
               <img src={value[`photo${number}`]} alt={value[`alt${number}`]}
                 width={number === 4 ? 1024 : 1536} height={1024} loading="lazy" />}</div>
-            <figcaption><strong>{value[`title${number}`]}</strong>{value[`caption${number}`] && <span>{value[`caption${number}`]}</span>}</figcaption>
           </figure>)}
         </div>
         <dl className="og-home-milestones" data-home-reveal="card">
@@ -59,9 +57,8 @@ export function HomeIntroContent({ content, milestones }: { content: SectionCont
 
 export function HomeJourneyContent({ content }: { content: SectionContent<"home-journey"> }) {
   return <EditableSection section="home-journey" content={content}>{(value, editing) =>
-    <HomeJourney title={value.title} caption={value.caption} editing={editing} chapters={([1, 2, 3] as const).map((number) => ({
+    <HomeJourney title={value.title} editing={editing} chapters={([1, 2, 3] as const).map((number) => ({
       title: value[`title${number}`], copy: value[`description${number}`], photo: value[`photo${number}`], alt: value[`alt${number}`],
-      caption: number === 1 ? value.caption1 : undefined,
     }))} />}
   </EditableSection>;
 }

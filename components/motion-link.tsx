@@ -14,7 +14,7 @@ export function MotionLink({ href, className, label, lift = false, children }: {
   children: ReactNode;
 }) {
   const reduceMotion = useReducedMotion();
-  return <AnimatedLink href={href} className={className} aria-label={label}
+  return <AnimatedLink href={href} className={className} aria-label={label} tabIndex={0}
     whileHover={!reduceMotion && lift ? { y: -4 } : undefined}
     whileTap={reduceMotion ? undefined : { scale: 0.98 }} transition={{ duration: 0.18 }}>
     {children}

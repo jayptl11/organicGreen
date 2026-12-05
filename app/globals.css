@@ -132,7 +132,6 @@ h3 { line-height: 1.23; }
 .feature { display: grid; grid-template-columns: 1.03fr .97fr; align-items: center; gap: clamp(28px, 6vw, 90px); }
 .feature-photo { position: relative; overflow: hidden; border-radius: 7px; }
 .feature-photo img { width: 100%; aspect-ratio: 1.6; object-fit: cover; }
-.photo-label { position: absolute; bottom: 10px; right: 10px; padding: 3px 7px; border-radius: 3px; background: #162a20d9; color: white; font-size: .69rem; }
 .feature-copy h2 { max-width: 500px; }
 .feature-copy p:not(.kicker) { margin-top: 15px; max-width: 445px; color: var(--muted); }
 .feature-copy .inline-link { margin-top: 21px; }

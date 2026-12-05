@@ -11,12 +11,11 @@ export function Breadcrumb({ items }: { items: [string | null, string][] }) {
   </nav>;
 }
 
-type Photo = { alt: string; caption?: string } & ({ src: string; name?: never } | { name: string; src?: never });
+type Photo = { alt: string } & ({ src: string; name?: never } | { name: string; src?: never });
 
-export function FarmPhoto({ name, src, alt, caption = "Ảnh minh họa", className }: Photo & { className?: string }) {
+export function FarmPhoto({ name, src, alt, className }: Photo & { className?: string }) {
   return <figure className={["feature-photo", className].filter(Boolean).join(" ")}>
     <img src={src ?? `/assets/${name}.webp`} alt={alt} loading="lazy" width={1536} height={1024} />
-    {caption && <figcaption className="photo-label">{caption}</figcaption>}
   </figure>;
 }
 

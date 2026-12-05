@@ -17,7 +17,7 @@ export function AboutContent({ admin, hero, story, callToAction }: {
     <SiteEditor admin={admin}>
       <EditableSection section="about-hero" content={hero}>{(value) =>
         <PublicMasthead title={<>{value.title} <em>{value.accent}</em></>} crumbs={[[null, "Giới thiệu"]]}
-          description={value.description} variant="scene" photo={{ src: value.photo, alt: value.alt, caption: value.caption }}>
+          description={value.description} variant="scene" photo={{ src: value.photo, alt: value.alt }}>
           <Link className="button og-home-glass og-home-glass-gold" href={value.link || "/lien-he"}>{value.button}</Link>
         </PublicMasthead>}
       </EditableSection>
@@ -26,7 +26,7 @@ export function AboutContent({ admin, hero, story, callToAction }: {
           <p>{value.description}</p>
           <p>{value.formation}</p>
           <ul>{value.members.split("\n").map((name) => name.trim()).filter(Boolean).map((name, index) => <li key={index}>{name}</li>)}</ul>
-          <FarmPhoto className="og-about-illustration og-about-diagram" src={value.photo1} alt={value.alt1} caption={value.caption1} />
+          <FarmPhoto className="og-about-illustration og-about-diagram" src={value.photo1} alt={value.alt1} />
           <p>{value.chain}</p>
           <section aria-labelledby="og-about-mission">
             <h2 id="og-about-mission">{value.missionHeading}</h2>
@@ -34,7 +34,7 @@ export function AboutContent({ admin, hero, story, callToAction }: {
             <p>{value.vision}</p>
             <p>{value.slogan}</p>
           </section>
-          <FarmPhoto className="og-about-illustration" src={value.photo2} alt={value.alt2} caption={value.caption2} />
+          <FarmPhoto className="og-about-illustration" src={value.photo2} alt={value.alt2} />
         </div>}
       </EditableSection>
       <EditableSection section="about-cta" content={callToAction}>{(value) =>
@@ -59,7 +59,7 @@ export function ContactContent({ admin, hero, details, children }: {
     <SiteEditor admin={admin}>
       <EditableSection section="contact-hero" content={hero}>{(value) =>
         <PublicMasthead title={<>{value.title} <em>{value.accent}</em></>} crumbs={[[null, "Liên hệ"]]}
-          variant="scene" photo={{ src: value.photo, alt: value.alt, caption: value.caption }} />}
+          variant="scene" photo={{ src: value.photo, alt: value.alt }} />}
       </EditableSection>
       <div className="og-public-wrap og-public-section contact-layout og-contact-layout">
         <EditableSection section="contact-details" content={details}>{(value) =>

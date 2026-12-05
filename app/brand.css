@@ -161,7 +161,6 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-public-masthead-scene .crumb { color: #f1f0e5; }
 .og-public-masthead-scene .og-public-masthead-photo { position: absolute; z-index: -2; inset: 0; border-radius: 0; }
 .og-public-masthead-scene .og-public-masthead-photo img { width: 100%; height: 100%; object-fit: cover; object-position: center 44%; }
-.og-public-masthead-scene .og-public-masthead-photo figcaption { z-index: 1; }
 .og-public-masthead-scene::after { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, #12291ee8 0%, #182e20a3 48%, #172b2240 86%), linear-gradient(0deg, #0f291c90, transparent 85%); }
 .og-public-masthead-scene:has(.button) .button:focus-visible { outline-color: #fff4d1; }
 
@@ -172,7 +171,6 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-about-story h2 { margin-block: 27px 13px; }
 .og-about-illustration { margin-block: 22px; border-radius: 14px; background: #fff; }
 .og-about-illustration img { height: auto; aspect-ratio: auto; object-fit: contain; }
-.og-about-illustration .photo-label { position: static; display: block; padding: 7px 12px; color: var(--muted); background: transparent; text-align: center; }
 .og-about-diagram { max-width: 590px; margin-inline: auto; }
 .og-about-diagram:has(> img[src="/assets/nam-thanh/chuoi-organic-green.webp"]) {
   isolation: isolate;
@@ -209,7 +207,6 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-product-overview { padding-top: 27px; }
 .og-product .product-top { gap: clamp(23px, 6vw, 82px); }
 .og-product .packshot { position: relative; margin: 0; border-radius: 28px; background: radial-gradient(ellipse at 50% 35%, #fcfff5 12%, var(--og-fog) 92%); }
-.og-product .packshot figcaption { position: absolute; left: 17px; bottom: 15px; border-radius: 99px; padding: 4px 10px; color: #344f37; background: #fffcf0c9; font-size: .8rem; }
 .og-product .product-copy h1 { font-size: clamp(2.19rem, 4.3vw, 4.25rem); }
 .og-product .detail-copy { margin-top: 31px; max-width: none; padding: clamp(16px, 3vw, 31px); }
 .og-product .detail-copy h2 { margin-bottom: 13px; font-size: clamp(1.6rem, 3vw, 2.25rem); }
@@ -415,7 +412,6 @@ body:has(.masthead-public) .header-contact span { display: none; }
   .og-product-card-copy h3 { font-size: clamp(1.02rem, 4.35vw, 1.28rem); }
   .og-product-card-copy p { font-size: .78rem; }
   .og-product .packshot { border-radius: 13px 40px 13px 13px; }
-  .og-product .packshot figcaption { left: 10px; bottom: 8px; font-size: .74rem; }
   .og-catalog .og-public-segments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: 16px; }
   .og-catalog .og-public-segments .chip { justify-content: center; text-align: center; white-space: normal; }
   .og-community .community-content { grid-template-columns: minmax(0, 1fr); padding-top: 15px; }
