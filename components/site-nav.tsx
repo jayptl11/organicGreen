@@ -8,6 +8,7 @@ const links = [
   ["/", "Trang chủ"],
   ["/gioi-thieu", "Giới thiệu"],
   ["/san-pham", "Sản phẩm"],
+  ["/kien-thuc", "Kiến thức"],
   ["/cong-dong", "Cộng đồng"],
   ["/lien-he", "Liên hệ"],
 ];

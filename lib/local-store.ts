@@ -38,14 +38,19 @@ function store() {
       db.exec("alter table products add column images text not null default '[]'");
     }
     if (!productColumns.includes("deleted_at")) db.exec("alter table products add column deleted_at text");
-    if (!db.prepare("select done from demo_initialized").get()) {
+    if (!db.prepare("select done from demo_initialized where done = 2").get()) {
       const insert = db.prepare(`insert into products
         (id, code, slug, name, category, animal, stage, group_name, summary, details, image_url, status, updated_at)
-        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing`);
+      const update = db.prepare(`update products set summary = ?, details = ?, updated_at = ?,
+        image_url = case when json_array_length(images) = 0 and (image_url is null or image_url like '/assets/%') then ? else image_url end
+        where slug = ? and deleted_at is null`);
+      const updatedAt = new Date().toISOString();
       for (const p of demoProducts) {
         insert.run(p.id, p.code, p.slug, p.name, p.category, p.animal, p.stage, p.group_name, p.summary, p.details, p.image_url, p.status, p.updated_at);
+        update.run(p.summary, p.details, updatedAt, p.image_url, p.slug);
       }
-      db.exec("insert into demo_initialized values (1)");
+      db.exec("insert into demo_initialized values (2)");
     }
     db.exec("commit");
   } catch (error) {

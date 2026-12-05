@@ -1,3 +1,5 @@
+import { legacyContacts } from "./site-content";
+
 export function localDemo() {
   return process.env.NODE_ENV === "development" && !process.env.VERCEL &&
     process.env.OG_LOCAL_DEMO === "1" && Boolean(process.env.OG_DEMO_SESSION_SECRET);
@@ -30,13 +32,10 @@ export function contactDetails() {
     zalo: httpsUrl(process.env.OG_ZALO_URL),
     messenger: httpsUrl(process.env.OG_MESSENGER_URL),
   };
-  const fromLegacy = localDemo() && !Object.values(configured).some(Boolean);
-  const contacts = fromLegacy ? {
-    phone: "0913 194 666",
-    address: "Cụm công nghiệp Quất Động, Thường Tín, Hà Nội",
-    zalo: "https://zalo.me/1424710300967924670",
-    messenger: "https://m.me/organicgreenHN",
-  } : configured;
+  const fromLegacy = !Object.values(configured).some(Boolean);
+  const contacts = { ...legacyContacts, phone: configured.phone || legacyContacts.phone,
+    address: configured.address || legacyContacts.address, zalo: configured.zalo || legacyContacts.zalo,
+    messenger: configured.messenger };
   return {
     ...contacts,
     phoneHref: contacts.phone ? "tel:" + contacts.phone.replace(/[^\d+]/g, "") : null,

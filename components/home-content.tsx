@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import type { SectionContent, SectionValues } from "@/lib/site-content";
+import { packagingArtwork } from "@/lib/packaging";
 import { HomeHeroMotion } from "./home-hero-motion";
 import { HomeJourney } from "./home-journey";
+import { ProductImageDisplay } from "./product-packaging";
 import { EditableSection } from "./site-editor";
 
 export function HomeHeroContent({ content }: { content: SectionContent<"home-hero"> }) {
@@ -39,8 +41,10 @@ export function HomeIntroContent({ content, milestones }: { content: SectionCont
         </div>
         <div className="og-home-gallery">
           {([1, 2, 3, 4] as const).map((number) => <figure key={number} className={number === 4 ? "og-home-gallery-product" : undefined}>
-            <div data-home-reveal="photo"><img src={value[`photo${number}`]} alt={value[`alt${number}`]}
-              width={number === 4 ? 1024 : 1536} height={1024} loading="lazy" /></div>
+            <div data-home-reveal="photo">{number === 4 && packagingArtwork(value.photo4) ?
+              <ProductImageDisplay image={{ url: value.photo4, view: "front", crop: "front" }} code="1101S" lazy /> :
+              <img src={value[`photo${number}`]} alt={value[`alt${number}`]}
+                width={number === 4 ? 1024 : 1536} height={1024} loading="lazy" />}</div>
             <figcaption><strong>{value[`title${number}`]}</strong>{value[`caption${number}`] && <span>{value[`caption${number}`]}</span>}</figcaption>
           </figure>)}
         </div>
@@ -57,6 +61,7 @@ export function HomeJourneyContent({ content }: { content: SectionContent<"home-
   return <EditableSection section="home-journey" content={content}>{(value, editing) =>
     <HomeJourney title={value.title} caption={value.caption} editing={editing} chapters={([1, 2, 3] as const).map((number) => ({
       title: value[`title${number}`], copy: value[`description${number}`], photo: value[`photo${number}`], alt: value[`alt${number}`],
+      caption: number === 1 ? value.caption1 : undefined,
     }))} />}
   </EditableSection>;
 }

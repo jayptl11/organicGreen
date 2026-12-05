@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { catalogUrl } from "@/lib/catalog";
+import { ProductImageDisplay } from "./product-packaging";
 
 const feedLinks = [["heo", "Thức ăn cho heo"], ["ga", "Thức ăn cho gà"], ["ngan-vit", "Thức ăn cho ngan/vịt"]];
 const chapterDuration = 7600;
 
 export function HomeJourney({ title, caption, chapters, editing }: {
-  title: string; caption: string; chapters: { title: string; copy: string; photo: string; alt: string }[]; editing: boolean;
+  title: string; caption: string; chapters: { title: string; copy: string; photo: string; alt: string; caption?: string }[]; editing: boolean;
 }) {
   const section = useRef<HTMLElement>(null);
   const [active, setActive] = useState(0);
@@ -18,6 +19,7 @@ export function HomeJourney({ title, caption, chapters, editing }: {
   const [pageVisible, setPageVisible] = useState(true);
   const [hovering, setHovering] = useState(false);
   const chapter = chapters[active];
+  const currentCaption = chapter.caption ?? caption;
 
   useEffect(() => {
     const element = section.current;
@@ -60,10 +62,11 @@ export function HomeJourney({ title, caption, chapters, editing }: {
     <figure className="og-home-story-photo" data-home-reveal="photo">
       {chapters.map((item, index) => <img key={index} src={item.photo} alt={item.alt} width={1536} height={1024}
         loading="lazy" data-current={active === index} aria-hidden={active !== index} />)}
-      {caption && <figcaption>{caption}</figcaption>}
+      {currentCaption && <figcaption>{currentCaption}</figcaption>}
     </figure>
-    {active === 2 && <img className="og-home-story-pack" src="/assets/1101s.png" alt="Bao bì thức ăn chăn nuôi 1101S"
-      width={1024} height={1024} loading="lazy" />}
+    {active === 2 && <div className="og-home-story-pack">
+      <ProductImageDisplay image={{ url: "/assets/packaging/1101s.webp", view: "front", crop: "front" }} code="1101S" lazy />
+    </div>}
     <div className="og-home-wrap og-home-story-content" onPointerEnter={(event) => {
       if (event.pointerType === "mouse") setHovering(true);
     }} onPointerLeave={() => setHovering(false)}>

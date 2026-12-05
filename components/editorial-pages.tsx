@@ -25,7 +25,7 @@ export function AboutContent({ admin, hero, story, callToAction }: {
         <section className="og-public-wrap og-public-section og-about-story" aria-labelledby="og-about-story">
           <div className="og-about-story-copy">
             <h2 id="og-about-story">{value.title} <em>{value.accent}</em></h2>
-            <p>{value.description}</p>
+            <p className="about-profile-copy">{value.description}</p>
             <dl className="og-about-milestones">
               <div><dt>{value.year1}</dt><dd>{value.milestone1}</dd></div>
               <div><dt>{value.year2}</dt><dd>{value.milestone2}</dd></div>
@@ -68,6 +68,7 @@ export function ContactContent({ admin, hero, details, fromLegacy, children }: {
           <section className="og-contact-company">
             <h2>{value.title}</h2>
             <p>{value.company}</p>
+            {value.taxCode && <p className="dim">Mã số thuế {value.taxCode}</p>}
             <p className="dim">{value.description}</p>
             <ContactLinkList contact={contactDisplay(value, fromLegacy)} />
           </section>}
