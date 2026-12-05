@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { animals, labelFor, type Product } from "@/lib/catalog";
-import { readSiteContact } from "@/lib/site-content-data";
 import { ProductPicture } from "@/components/product-packaging";
 import { MotionLink } from "./motion-link";
-import { ContactLinkList } from "./contact-links";
 import { Breadcrumb, FarmPhoto } from "./public-layout";
 
 export { Breadcrumb, FarmPhoto, PublicMasthead } from "./public-layout";
@@ -32,10 +30,6 @@ export function ProductCard({ item }: { item: Product }) {
       <p>{[item.animal && animals[item.animal], item.stage].filter(Boolean).join(" · ") || item.group_name}</p>
     </div>
   </MotionLink>;
-}
-
-export async function ContactLinks() {
-  return <ContactLinkList contact={await readSiteContact()} />;
 }
 
 export function ProductConsultLink({ product }: { product: Product }) {

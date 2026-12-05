@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { Breadcrumb, ContactLinks, ProductCard, ProductConsultLink } from "@/components/public";
+import { Breadcrumb, ProductCard, ProductConsultLink } from "@/components/public";
+import { ProductContactLinks } from "@/components/product-contact-links";
 import { ProductPackGallery, ProductPicture } from "@/components/product-packaging";
 import { ShareButton } from "@/components/share-button";
 import { animals, categories, labelFor } from "@/lib/catalog";
@@ -48,7 +49,7 @@ export default async function ProductPage({ params }: Props) {
             {product.group_name && <div><dt>Nhóm</dt><dd>{product.group_name}</dd></div>}
           </dl>
           <div className="product-actions"><ProductConsultLink product={product} /><ShareButton title={labelFor(product)} /></div>
-          <ContactLinks />
+          <ProductContactLinks />
         </section>
       </div>
       {product.details && <section className="detail-panel detail-copy"><h2>Thông tin sản phẩm</h2><p>{product.details}</p></section>}

@@ -208,6 +208,20 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-product .product-top { gap: clamp(23px, 6vw, 82px); }
 .og-product .packshot { position: relative; margin: 0; border-radius: 28px; background: radial-gradient(ellipse at 50% 35%, #fcfff5 12%, var(--og-fog) 92%); }
 .og-product .product-copy h1 { font-size: clamp(2.19rem, 4.3vw, 4.25rem); }
+.og-product-contact { display: grid; gap: 10px; margin-top: 15px; }
+.og-product-contact-address { display: flex; align-items: start; gap: 8px; color: var(--muted); font-size: .87rem; }
+.og-product-contact-address svg { flex-shrink: 0; margin-top: 2px; color: var(--action); }
+.og-product-contact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.og-product-contact-actions:empty { display: none; }
+.og-product-contact-phone { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 46px; padding: 6px 12px; border: 1px solid #dbe7d3; border-radius: 12px; color: var(--deep); background: var(--og-fog); }
+.og-product-contact-phone svg { flex-shrink: 0; color: var(--action); }
+.og-product-contact-numbers { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; min-width: 0; }
+.og-product-contact-numbers a { display: inline-flex; align-items: center; min-height: 32px; white-space: nowrap; font-size: .9rem; font-weight: 700; }
+.og-product-contact-numbers a + a { border-inline-start: 1px solid #cbd9c2; padding-inline-start: 10px; }
+.og-product-contact-numbers a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.og-product-contact-icon { display: grid; place-items: center; width: 46px; height: 46px; flex: 0 0 46px; border: 1px solid #dbe7d3; border-radius: 12px; color: var(--action); background: #fff; }
+.og-product-contact-icon:hover { background: var(--og-fog); }
+.og-product-contact-zalo { color: #0866ef; font-size: .9rem; font-weight: 700; letter-spacing: -.04em; }
 .og-product .detail-copy { margin-top: 31px; max-width: none; padding: clamp(16px, 3vw, 31px); }
 .og-product .detail-copy h2 { margin-bottom: 13px; font-size: clamp(1.6rem, 3vw, 2.25rem); }
 .og-product-related { background: var(--og-fog); }
@@ -358,6 +372,10 @@ body:has(.masthead-public) .header-contact span { display: none; }
   .community-composer summary { min-height: 44px; }
   .community-member-nav { display: flex; flex-wrap: wrap; gap: 8px; }
   .community-member-sidebar { display: none; }
+}
+
+@media (max-width: 430px) {
+  .og-product-contact-phone { width: 100%; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
