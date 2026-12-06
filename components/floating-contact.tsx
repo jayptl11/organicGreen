@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MessageCircle, Phone, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { AISupportChat } from "./ai-support-chat";
 
 const welcome = "Tôi có thể giúp gì cho bạn?";
 const delay = 2 * 60 * 1000;
 const reminderKey = "organic-green-support-reminder";
 
-export function FloatingContact({ phoneHref, zalo, messenger }: { phoneHref: string | null; zalo: string; messenger: string }) {
+export function FloatingContact({ phoneHref, zalo, messenger, chatEnabled }: { phoneHref: string | null; zalo: string; messenger: string; chatEnabled: boolean }) {
   const pathname = usePathname();
   const publicPage = !pathname.startsWith("/quan-tri");
   const [open, setOpen] = useState(false);
@@ -100,6 +101,7 @@ export function FloatingContact({ phoneHref, zalo, messenger }: { phoneHref: str
       </div>
       <div className="floating-chat-body">
         <p>{welcome}</p>
+        {chatEnabled && <AISupportChat open={open} />}
         <div className="floating-chat-links">
           <Link className="button outline" href="/san-pham" onClick={() => closeChat(false)}>Xem sản phẩm</Link>
           <Link className="button" href="/lien-he#nhan-tu-van" onClick={() => closeChat(false)}>Gửi yêu cầu tư vấn</Link>

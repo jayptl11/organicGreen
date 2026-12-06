@@ -227,8 +227,16 @@ export async function publishedComments(id: string, offset: number, limit: numbe
 export async function addCommunityComment(id: string, name: string, body: string) {
   const key = (await guestKey(true))!;
   if (localDemo()) return localAddComment(id, key, name, body);
-  const { error } = await serviceDatabase().rpc("og_submit_comment", { p_post_id: id, p_guest: key, p_name: name, p_body: body });
+  const db = serviceDatabase();
+  const args = { p_post_id: id, p_guest: key, p_name: name, p_body: body };
+  const { data, error } = await db.rpc("og_submit_comment_v2", args);
+  if (error?.code === "PGRST202") {
+    const legacy = await db.rpc("og_submit_comment", args);
+    if (legacy.error) throw legacy.error;
+    return null;
+  }
   if (error) throw error;
+  return typeof data === "string" ? data : null;
 }
 
 export async function commentsForAdmin(status: CommentStatus, offset: number, limit: number) {

@@ -1,0 +1,137 @@
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { defaultAISettings, type AIConfiguration, type AISettingsView } from "./ai-config";
+import { localDemo, supabaseConnection } from "./config";
+import { serviceDatabase } from "./supabase";
+
+export type StoredAISettings = AIConfiguration & { encrypted_key: string; revision: number };
+const localState = globalThis as typeof globalThis & { organicGreenAIStore?: DatabaseSync };
+
+export function localAIStore() {
+  if (localState.organicGreenAIStore) return localState.organicGreenAIStore;
+  const directory = join(process.cwd(), ".local");
+  mkdirSync(directory, { recursive: true });
+  const db = new DatabaseSync(join(directory, "ai.sqlite"));
+  db.exec(`
+    pragma busy_timeout=5000;
+    pragma journal_mode=WAL;
+    create table if not exists settings(id integer primary key check(id=1), content text not null);
+    create table if not exists usage(bucket text not null,window_start integer not null,requests integer not null,primary key(bucket,window_start));
+    create table if not exists reviews(subject_kind text not null,subject_id text not null,revision integer not null,
+      attempt text not null,config_revision integer not null,provider text not null,model text not null,state text not null,
+      verdict text,reason text,auto_applied integer not null default 0,started_at text not null,finished_at text,
+      primary key(subject_kind,subject_id,revision));
+  `);
+  localState.organicGreenAIStore = db;
+  return db;
+}
+
+export function localAITransaction<T>(run: (db: DatabaseSync) => T) {
+  const db = localAIStore();
+  db.exec("begin immediate");
+  try {
+    const result = run(db);
+    db.exec("commit");
+    return result;
+  } catch (error) {
+    db.exec("rollback");
+    throw error;
+  }
+}
+
+function encryptionKey() {
+  const key = Buffer.from(process.env.OG_AI_ENCRYPTION_KEY || "", "base64");
+  if (key.length !== 32) throw new Error("AI_ENCRYPTION_MISSING");
+  return key;
+}
+
+export function encryptAIKey(value: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+  return [iv, cipher.getAuthTag(), encrypted].map((part) => part.toString("base64url")).join(".");
+}
+
+export function decryptAIKey(value: string) {
+  const [iv, tag, data] = value.split(".").map((part) => Buffer.from(part, "base64url"));
+  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+}
+
+export async function readAISettings(): Promise<StoredAISettings | null> {
+  if (localDemo()) {
+    const row = localAIStore().prepare("select content from settings where id=1").get();
+    return row ? JSON.parse(String(row.content)) as StoredAISettings : null;
+  }
+  if (!supabaseConnection() || !process.env.SUPABASE_SECRET_KEY) return null;
+  const { data, error } = await serviceDatabase().from("og_ai_settings").select("*").eq("singleton", true).maybeSingle();
+  if (error?.code === "PGRST205" || error?.code === "42P01") return null;
+  if (error) throw error;
+  return data as StoredAISettings | null;
+}
+
+export function aiSettingsView(settings: StoredAISettings | null): AISettingsView {
+  if (!settings) return defaultAISettings;
+  const { provider, model, base_url, capabilities, chat_enabled, moderation_mode, chat_daily_limit, moderation_daily_limit, revision } = settings;
+  return { provider, model, base_url, capabilities, chat_enabled, moderation_mode, chat_daily_limit, moderation_daily_limit, revision, hasKey: Boolean(settings.encrypted_key) };
+}
+
+export async function writeAISettings(input: AIConfiguration, encryptedKey: string, revision: number, admin: string) {
+  const updated = { ...input, encrypted_key: encryptedKey, revision: revision + 1 };
+  if (localDemo()) {
+    const result = revision === 0
+      ? localAIStore().prepare("insert or ignore into settings values(1,?)").run(JSON.stringify(updated))
+      : localAIStore().prepare("update settings set content=? where id=1 and json_extract(content,'$.revision')=?").run(JSON.stringify(updated), revision);
+    if (!result.changes) throw new Error("AI_CONFIG_CHANGED");
+  } else {
+    const rows = serviceDatabase().from("og_ai_settings");
+    const values = { ...updated, updated_by: admin, updated_at: new Date().toISOString() };
+    const write = revision === 0 ? rows.insert({ ...values, singleton: true }) : rows.update(values).eq("singleton", true).eq("revision", revision);
+    const { data, error } = await write.select("revision").maybeSingle();
+    if (error?.code === "23505" || (!error && !data)) throw new Error("AI_CONFIG_CHANGED");
+    if (error) throw error;
+  }
+}
+
+export function usageWindows() {
+  const seconds = Math.floor(Date.now() / 1000);
+  const day = Math.floor((seconds + 25200) / 86400) * 86400 - 25200;
+  return { day, session: Math.floor(seconds / 600) * 600 };
+}
+
+export function localUsage(db: DatabaseSync, bucket: string, window: number) {
+  return Number(db.prepare("select requests from usage where bucket=? and window_start=?").get(bucket, window)?.requests ?? 0);
+}
+
+export function localIncrement(db: DatabaseSync, bucket: string, window: number) {
+  db.prepare("insert into usage values(?,?,1) on conflict(bucket,window_start) do update set requests=requests+1").run(bucket, window);
+}
+
+export async function aiUsageToday() {
+  const { day } = usageWindows();
+  if (localDemo()) return { chat: localUsage(localAIStore(), "chat", day), moderation: localUsage(localAIStore(), "moderation", day) };
+  if (!supabaseConnection() || !process.env.SUPABASE_SECRET_KEY) return { chat: 0, moderation: 0 };
+  const { data } = await serviceDatabase().from("og_ai_usage").select("bucket,requests").eq("window_start", day).in("bucket", ["chat", "moderation"]);
+  return { chat: Number(data?.find((row) => row.bucket === "chat")?.requests ?? 0), moderation: Number(data?.find((row) => row.bucket === "moderation")?.requests ?? 0) };
+}
+
+export async function takeChatRequest(session: string, revision: number) {
+  if (localDemo()) {
+    const current = await readAISettings();
+    if (!current || current.revision !== revision || !current.chat_enabled) return false;
+    const { day, session: start } = usageWindows();
+    return localAITransaction((db) => {
+      if (localUsage(db, "chat", day) >= current.chat_daily_limit || localUsage(db, session, start) >= 10) return false;
+      localIncrement(db, "chat", day);
+      localIncrement(db, session, start);
+      db.prepare("delete from usage where window_start < ?").run(day - 86400 * 7);
+      return true;
+    });
+  }
+  const { data, error } = await serviceDatabase().rpc("og_ai_take_chat", { p_session: session, p_revision: revision });
+  if (error) throw error;
+  return data === true;
+}

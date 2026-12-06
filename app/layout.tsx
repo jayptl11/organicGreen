@@ -3,6 +3,7 @@ import { FloatingContact } from "@/components/floating-contact";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { canIndex } from "@/lib/config";
+import { readAISettings } from "@/lib/ai-store";
 import { readSiteContact } from "@/lib/site-content-data";
 import "./globals.css";
 import "./brand.css";
@@ -35,6 +36,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 
 async function SiteContactWidget() {
-  const contact = await readSiteContact();
-  return <FloatingContact phoneHref={contact.phoneHref || contact.backupPhoneHref} zalo={contact.zalo} messenger={contact.messenger} />;
+  const [contact, ai] = await Promise.all([readSiteContact(), readAISettings().catch(() => null)]);
+  return <FloatingContact phoneHref={contact.phoneHref || contact.backupPhoneHref} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={Boolean(ai?.chat_enabled)} />;
 }

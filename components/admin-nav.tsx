@@ -10,6 +10,7 @@ const links = [
   ["/quan-tri/yeu-cau", "Yêu cầu tư vấn"],
   ["/quan-tri/doi-tac", "Đối tác"],
   ["/quan-tri/kiem-duyet", "Kiểm duyệt"],
+  ["/quan-tri/ai", "Cấu hình AI"],
 ] as const;
 
 function AdminLinkLabel({ label }: { label: string }) {

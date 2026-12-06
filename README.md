@@ -43,3 +43,9 @@ Chế độ nghiệm thu dùng SQLite và ảnh lưu dưới `.local/`. Chế đ
 - Kiểm tra đăng nhập, tạo sản phẩm, đổi trạng thái công khai/ẩn, nhập Excel hợp lệ và Excel có dòng lỗi. Dùng cửa sổ ẩn danh để kiểm tra danh mục chỉ có sản phẩm công khai và trang quản trị yêu cầu đăng nhập.
 - Trên Preview kiểm tra thư mời thật, liên kết hết hạn, quyền đối tác, ảnh chờ duyệt, bản sửa, trạng thái bài ẩn và bình luận. Sau khi khách duyệt, chuẩn bị bài thật được phép đăng, người duyệt nội dung, Supabase và biến môi trường Production. Chuyển tên miền sau khi đối chiếu URL cũ có dữ liệu, sau đó kiểm tra HTTPS, thư mời, lưu tư vấn và duyệt bài trên tên miền chính.
 - Bản nghiệm thu dùng ảnh hiện trường có nhãn minh họa. Khi nhận ảnh thật và danh mục, thay ảnh được xác nhận, nhập danh mục vào môi trường nghiệm thu trước rồi rà lại tên, mã, nhóm và giai đoạn. Lập bảng URL cũ → URL mới sau khi nhận bản xuất nguồn. Tên miền chính và việc bật lập chỉ mục thực hiện ở đợt ra mắt.
+
+## Cấu hình AI
+
+1. Áp dụng migration AI trên đúng dự án Supabase. Tạo `OG_AI_ENCRYPTION_KEY` riêng cho mỗi môi trường bằng `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Lưu giá trị vào `.env.local` hoặc biến môi trường máy chủ trên Vercel và giữ ổn định để đọc lại API key đã mã hóa.
+2. Trong **Quản trị → Cấu hình AI**, nhập nhà cung cấp, mã model và API key, chọn khả năng đọc ảnh hoặc video cần thử. Với API tương thích OpenAI, nhập URL gốc công khai trước phần `/chat/completions`. Dùng Gemini hỗ trợ video để kiểm tra MP4. Lần thử video dùng clip công khai trên Trang chủ.
+3. Bật **Chatbox** và chọn **Chỉ ghi đề xuất** để nghiệm thu trước. Xem nhãn và lý do trong **Kiểm duyệt**. Chỉ chọn **Tự công khai nội dung sạch** sau khi duyệt kết quả thử. Khi AI lỗi hoặc model thiếu khả năng đọc tệp, nội dung ở trạng thái **Chờ duyệt** để quản trị viên xử lý.

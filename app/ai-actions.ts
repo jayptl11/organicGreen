@@ -1,0 +1,94 @@
+"use server";
+
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { aiProviders, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
+import { AIProviderError, askAI, compatibleBaseURL } from "@/lib/ai-provider";
+import { decryptAIKey, encryptAIKey, readAISettings, writeAISettings } from "@/lib/ai-store";
+import { scheduleAIReview } from "@/lib/ai-moderation";
+import { uuid } from "@/lib/data";
+import { field } from "@/lib/validation";
+
+export type AIConfigFeedback = { error?: string; message?: string; saved?: boolean };
+
+function apiError(error: unknown) {
+  if (error instanceof AIProviderError) {
+    if (error.status === 401 || error.status === 403) return "API key hoặc quyền của model chưa hợp lệ.";
+    if (error.status === 429) return "API đang giới hạn lượt dùng. Kiểm tra hạn mức của nhà cung cấp.";
+    if (error.status === 404) return "Không tìm thấy model hoặc địa chỉ API.";
+    if (error.status === 400 || error.status === 422) return "Model từ chối dữ liệu thử. Kiểm tra model và khả năng đọc tệp đã chọn.";
+  }
+  if (error instanceof Error) {
+    if (error.message === "AI_ENCRYPTION_MISSING") return "Máy chủ cần cấu hình OG_AI_ENCRYPTION_KEY trước khi lưu API key.";
+    if (error.message === "AI_CONFIG_CHANGED") return "Cấu hình vừa thay đổi. Tải lại trang trước khi lưu.";
+    if (error.message === "AI_ENDPOINT_INVALID" || error instanceof TypeError && error.message.includes("Invalid URL")) return "Địa chỉ API phải là HTTPS công khai.";
+    if (error.name === "TimeoutError" || error.name === "AbortError") return "Quá thời gian thử kết nối. Hãy thử lại.";
+  }
+  return "Chưa kết nối được AI. Kiểm tra nhà cung cấp, model và API key rồi thử lại.";
+}
+
+async function verifyConnection(values: AIConfiguration, key: string) {
+  const prompt = { system: "You are a connection-test assistant. Respond exactly with OK in plain text.", maxTokens: 512,
+    messages: [{ role: "user" as const, content: "Reply OK to confirm the connection." }] };
+  await askAI(values, key, prompt);
+  if (values.capabilities.images) {
+    const data = await readFile(join(process.cwd(), "public", "assets", "organic-green.png"));
+    await askAI(values, key, { ...prompt, timeout: 20000, media: [{ mime: "image/png", data }] });
+  }
+  if (values.capabilities.video) {
+    const data = await readFile(join(process.cwd(), "public", "assets", "home", "organic-green-30s.mp4"));
+    await askAI(values, key, { ...prompt, timeout: 115000, media: [{ mime: "video/mp4", data }] });
+  }
+}
+
+export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {
+  const admin = await requireAdmin();
+  const provider = field(form, "provider");
+  const model = field(form, "model");
+  const mode = field(form, "moderation_mode");
+  const chatLimit = Number(field(form, "chat_daily_limit"));
+  const moderationLimit = Number(field(form, "moderation_daily_limit"));
+  const apiKey = field(form, "api_key");
+  const revision = Number(field(form, "revision"));
+  const intent = field(form, "intent");
+  if (!Object.hasOwn(aiProviders, provider) || !/^[\w./:@+-]{1,160}$/.test(model) || !Object.hasOwn(moderationModes, mode) ||
+    ![chatLimit, moderationLimit].every((limit) => Number.isInteger(limit) && limit >= 1 && limit <= 10000) ||
+    !Number.isSafeInteger(revision) || revision < 0 || apiKey.length > 1600 || !["test", "save"].includes(intent)) {
+    return { error: "Kiểm tra nhà cung cấp, mã model và hạn mức mỗi ngày." };
+  }
+
+  try {
+    const current = await readAISettings();
+    if ((current?.revision ?? 0) !== revision) throw new Error("AI_CONFIG_CHANGED");
+    const base = provider === "compatible" ? compatibleBaseURL(field(form, "base_url")) : "";
+    const video = provider === "gemini" && field(form, "video") === "1";
+    const values: AIConfiguration = { provider: provider as AIProvider, model, base_url: base,
+      capabilities: { images: video || field(form, "images") === "1", video }, chat_enabled: field(form, "chat_enabled") === "1",
+      moderation_mode: mode as ModerationMode, chat_daily_limit: chatLimit, moderation_daily_limit: moderationLimit };
+    const providerChanged = !current || current.provider !== provider || current.base_url !== base;
+    if (!apiKey && providerChanged) return { error: "Nhập API key cho nhà cung cấp đang chọn." };
+    const strictChange = providerChanged || current?.model !== model || current?.capabilities.images !== values.capabilities.images ||
+      current?.capabilities.video !== video || Boolean(apiKey);
+    const encryptedKey = apiKey ? (intent === "save" ? encryptAIKey(apiKey) : "") : current?.encrypted_key || "";
+    if (strictChange || intent === "test") await verifyConnection(values, apiKey || decryptAIKey(encryptedKey));
+    if (intent === "test") return { message: "Kết nối thành công với các khả năng đã chọn." };
+    await writeAISettings(values, encryptedKey, revision, admin.userId);
+    revalidatePath("/", "layout");
+    return { message: "Đã lưu cấu hình AI.", saved: true };
+  } catch (error) { return { error: apiError(error) }; }
+}
+
+export async function retryAIReviewAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {
+  await requireAdmin();
+  const id = field(form, "id");
+  const kind = field(form, "kind");
+  const revision = Number(field(form, "revision"));
+  if (!uuid.test(id) || !Number.isSafeInteger(revision) ||
+    !((kind === "post" && revision > 0) || (kind === "comment" && revision === 0))) return { error: "Nội dung yêu cầu kiểm tra chưa hợp lệ." };
+  const config = await readAISettings().catch(() => null);
+  if (!config || config.moderation_mode === "off") return { error: "Bật kiểm duyệt AI trong phần Cấu hình AI trước." };
+  scheduleAIReview({ id, kind, revision }, true);
+  return { message: "Đã yêu cầu AI kiểm tra. Cập nhật lại trang để xem kết quả." };
+}

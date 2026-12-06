@@ -1,0 +1,172 @@
+import { lookup } from "node:dns/promises";
+import { request } from "node:https";
+import { BlockList, isIP } from "node:net";
+import { checkServerIdentity } from "node:tls";
+import type { AIConfiguration, ChatMessage } from "./ai-config";
+
+export type AIMedia = { mime: string; data: Buffer };
+type Provider = Pick<AIConfiguration, "provider" | "model" | "base_url">;
+type AIRequest = { system: string; messages: ChatMessage[]; media?: AIMedia[]; maxTokens?: number; timeout?: number };
+const gemini = "https://generativelanguage.googleapis.com";
+
+export class AIProviderError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message = "AI_PROVIDER_ERROR") {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function compatibleBaseURL(value: string) {
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+    !url.hostname.includes(".") || url.hostname.endsWith(".") || isIP(url.hostname.replace(/^\[|\]$/g, ""))) {
+    throw new Error("AI_ENDPOINT_INVALID");
+  }
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+}
+
+const privateAddresses = new BlockList();
+for (const [address, bits] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16],
+  ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15],
+  ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
+] as const) privateAddresses.addSubnet(address, bits, "ipv4");
+for (const [address, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16]] as const) privateAddresses.addSubnet(address, bits, "ipv6");
+const globalIPv6 = new BlockList();
+globalIPv6.addSubnet("2000::", 3, "ipv6");
+
+async function sendCustom(base: string, key: string, body: object, signal: AbortSignal) {
+  const url = new URL(`${compatibleBaseURL(base)}/chat/completions`);
+  const addresses = await lookup(url.hostname, { all: true });
+  signal.throwIfAborted();
+  if (!addresses.length || addresses.some(({ address, family }) => family === 4
+    ? privateAddresses.check(address, "ipv4")
+    : !globalIPv6.check(address, "ipv6") || privateAddresses.check(address, "ipv6"))) {
+    throw new Error("AI_ENDPOINT_INVALID");
+  }
+  // Connect to the validated IP while retaining the original TLS name and Host header.
+  const payload = JSON.stringify(body);
+  return new Promise<unknown>((resolve, reject) => {
+    const req = request({ hostname: addresses[0].address, port: url.port || 443, path: url.pathname, method: "POST",
+      servername: url.hostname, checkServerIdentity: (_host, cert) => checkServerIdentity(url.hostname, cert), agent: false, signal,
+      headers: { host: url.host, "content-type": "application/json", authorization: `Bearer ${key}`, "content-length": Buffer.byteLength(payload) },
+    }, (response) => {
+      const status = response.statusCode || 502;
+      if (status < 200 || status >= 300) { response.resume(); reject(new AIProviderError(status)); return; }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      response.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > 1_000_000) { response.destroy(new AIProviderError(502)); return; }
+        chunks.push(chunk);
+      });
+      response.on("error", reject);
+      response.on("end", () => {
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
+        catch { reject(new AIProviderError(502)); }
+      });
+    });
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
+async function checkedFetch(url: string, options: RequestInit) {
+  const response = await fetch(url, { ...options, cache: "no-store", redirect: "error" });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new AIProviderError(response.status);
+  }
+  return response;
+}
+
+type GeminiFile = { name: string; uri: string; mimeType: string; state?: string };
+type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } } | { fileData: { mimeType: string; fileUri: string } };
+
+async function uploadGeminiVideo(video: AIMedia, key: string, signal: AbortSignal) {
+  const started = await checkedFetch(`${gemini}/upload/v1beta/files`, { method: "POST", signal, headers: {
+    "x-goog-api-key": key, "content-type": "application/json", "x-goog-upload-protocol": "resumable",
+    "x-goog-upload-command": "start", "x-goog-upload-header-content-length": String(video.data.length), "x-goog-upload-header-content-type": video.mime,
+  }, body: JSON.stringify({ file: { display_name: "Organic Green moderation" } }) });
+  const upload = new URL(started.headers.get("x-goog-upload-url") || "", gemini);
+  if (upload.origin !== gemini || !upload.pathname.startsWith("/upload/")) throw new AIProviderError(502);
+  await started.body?.cancel().catch(() => {});
+  const response = await checkedFetch(upload.href, { method: "POST", signal, headers: {
+    "content-length": String(video.data.length), "x-goog-upload-offset": "0", "x-goog-upload-command": "upload, finalize",
+  }, body: new Uint8Array(video.data) });
+  const { file } = await response.json() as { file?: GeminiFile };
+  if (!file || !/^files\/[a-zA-Z0-9_-]+$/.test(file.name)) throw new AIProviderError(502);
+  return file;
+}
+
+async function waitGeminiVideo(file: GeminiFile, key: string, signal: AbortSignal) {
+  let current = file;
+  while (current.state === "PROCESSING") {
+    await new Promise<void>((resolve) => setTimeout(resolve, 2000));
+    signal.throwIfAborted();
+    const response = await checkedFetch(`${gemini}/v1beta/${file.name}`, { signal, headers: { "x-goog-api-key": key } });
+    current = await response.json() as GeminiFile;
+  }
+  if (current.state !== "ACTIVE" || !current.uri || new URL(current.uri).origin !== gemini) throw new AIProviderError(502);
+  return current;
+}
+
+async function askGemini(model: string, key: string, input: AIRequest, signal: AbortSignal) {
+  const uploaded: GeminiFile[] = [];
+  try {
+    const media: GeminiPart[] = [];
+    for (const item of input.media ?? []) {
+      if (item.mime === "video/mp4") {
+        const file = await uploadGeminiVideo(item, key, signal);
+        uploaded.push(file);
+        const active = await waitGeminiVideo(file, key, signal);
+        media.push({ fileData: { mimeType: item.mime, fileUri: active.uri } });
+      } else media.push({ inlineData: { mimeType: item.mime, data: item.data.toString("base64") } });
+    }
+    const response = await checkedFetch(`${gemini}/v1beta/models/${encodeURIComponent(model.replace(/^models\//, ""))}:generateContent`, {
+      method: "POST", signal, headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: input.system }] }, contents: input.messages.map((message, index) => ({
+        role: message.role === "assistant" ? "model" : "user",
+        parts: index === input.messages.length - 1 ? [...media, { text: message.content }] : [{ text: message.content }],
+      })), generationConfig: { maxOutputTokens: input.maxTokens ?? 600 } }),
+    });
+    const result = await response.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+    return result.candidates?.[0]?.content?.parts?.filter((part) => !part.thought).map((part) => part.text || "").join("\n").trim() || "";
+  } finally {
+    await Promise.allSettled(uploaded.map((file) => fetch(`${gemini}/v1beta/${file.name}`, {
+      method: "DELETE", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3500), headers: { "x-goog-api-key": key },
+    })));
+  }
+}
+
+export async function askAI(config: Provider, key: string, input: AIRequest) {
+  if (config.provider !== "gemini" && input.media?.some(({ mime }) => mime.startsWith("video/"))) throw new AIProviderError(400);
+  const signal = AbortSignal.timeout(input.timeout ?? 15000);
+  let text: string;
+  if (config.provider === "gemini") text = await askGemini(config.model, key, input, signal);
+  else if (config.provider === "claude") {
+    const media = (input.media ?? []).map((item) => ({ type: "image", source: { type: "base64", media_type: item.mime, data: item.data.toString("base64") } }));
+    const messages = input.messages.map((message, index) => ({ role: message.role,
+      content: index === input.messages.length - 1 && media.length ? [...media, { type: "text", text: message.content }] : message.content }));
+    const response = await checkedFetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", signal, headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: config.model, system: input.system, max_tokens: input.maxTokens ?? 600, messages }),
+    });
+    const result = await response.json() as { content?: { type: string; text?: string }[] };
+    text = result.content?.filter((part) => part.type === "text").map((part) => part.text || "").join("\n").trim() || "";
+  } else {
+    const media = (input.media ?? []).map((item) => ({ type: "image_url", image_url: { url: `data:${item.mime};base64,${item.data.toString("base64")}` } }));
+    const messages = [{ role: "system", content: input.system }, ...input.messages.map((message, index) => ({ role: message.role,
+      content: index === input.messages.length - 1 && media.length ? [{ type: "text", text: message.content }, ...media] : message.content }))];
+    const body = { model: config.model, messages, [config.provider === "openai" ? "max_completion_tokens" : "max_tokens"]: input.maxTokens ?? 600 };
+    const result = (config.provider === "compatible" ? await sendCustom(config.base_url, key, body, signal) :
+      await (await checkedFetch("https://api.openai.com/v1/chat/completions", { method: "POST", signal,
+        headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(body) })).json()) as
+      { choices?: { message?: { content?: string } }[] };
+    text = typeof result.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content.trim() : "";
+  }
+  if (!text) throw new AIProviderError(502, "AI_EMPTY_RESPONSE");
+  return text;
+}

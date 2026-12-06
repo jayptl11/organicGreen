@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
+import { scheduleAIReview } from "@/lib/ai-moderation";
 import { acceptPartnerInvite, invitePartner, partnerSession, requirePartner, setPartnerAccess, signInPartner, signOutPartner } from "@/lib/community-auth";
 import {
   addCommunityComment, communityFilename, moderateCommunityComment, moderatePost, partnerPost, publishedComments, savePost, setCommunityLike,
@@ -180,6 +181,7 @@ export async function submitPostAction(_state: CommunityState, form: FormData): 
   }
   revalidatePath("/cong-dong/bai-cua-toi");
   revalidatePath("/quan-tri/kiem-duyet");
+  scheduleAIReview({ kind: "post", id, revision: revision + 1 });
   redirect("/cong-dong/bai-cua-toi?da-gui=1");
 }
 
@@ -225,7 +227,8 @@ export async function commentAction(_state: CommunityState, form: FormData): Pro
     const partner = await partnerSession();
     const name = partner ? partner.display_name.trim().slice(0, 60) : field(form, "name");
     if (!name || name.length > 60) return { error: "Nhập tên hiển thị tối đa 60 ký tự." };
-    await addCommunityComment(id, name, body);
+    const commentId = await addCommunityComment(id, name, body);
+    if (commentId) scheduleAIReview({ kind: "comment", id: commentId, revision: 0 });
     revalidatePath("/quan-tri/kiem-duyet");
     return { message: "Đã gửi bình luận. Bình luận sẽ xuất hiện sau khi được duyệt." };
   } catch (error) {

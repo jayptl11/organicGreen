@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AIReviewForm } from "@/components/ai-review-form";
+import { AIReviewResult } from "@/components/ai-review-result";
 import { ModerateCommentForm } from "@/components/community-forms";
 import { commentsForAdmin, communityPostsForAdmin } from "@/lib/community-data";
 import { partnersForAdmin } from "@/lib/community-auth";
+import { aiReviews } from "@/lib/ai-moderation";
+import { readAISettings } from "@/lib/ai-store";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
 import { commentLabels, postExcerpt, postLabel, reviewLabels, topics, type CommentStatus } from "@/lib/community";
 
@@ -19,7 +23,11 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
   const offset = (page - 1) * pageSize;
   const posts = tab === "binh-luan" ? [] : await communityPostsForAdmin(tab === "tat-ca" ? "all" : "pending", offset, pageSize + 1);
   const comments = tab === "binh-luan" ? await commentsForAdmin(status, offset, pageSize + 1) : [];
-  const authors = new Map((posts.length ? await partnersForAdmin() : []).map((partner) => [partner.user_id, partner.display_name]));
+  const [partners, reviews, ai] = await Promise.all([posts.length ? partnersForAdmin() : [],
+    aiReviews(tab === "binh-luan" ? "comment" : "post", (tab === "binh-luan" ? comments : posts).map(({ id }) => id)).catch(() => new Map()),
+    readAISettings().catch(() => null)]);
+  const authors = new Map(partners.map((partner) => [partner.user_id, partner.display_name]));
+  const aiEnabled = Boolean(ai && ai.moderation_mode !== "off");
   const hasNext = posts.length > pageSize || comments.length > pageSize;
   function queueUrl(number: number) {
     const params = new URLSearchParams();
@@ -29,7 +37,7 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
     return "/quan-tri/kiem-duyet" + (params.size ? "?" + params : "");
   }
   return <>
-    <h1>Kiểm duyệt cộng đồng</h1>
+    <div className="section-heading"><h1>Kiểm duyệt cộng đồng</h1><Link className="inline-link" href="/quan-tri/ai">Cấu hình AI</Link></div>
     <nav className="filters" aria-label="Hàng chờ kiểm duyệt">
       {tabs.map(([key, label]) => <Link key={key} href={key ? "/quan-tri/kiem-duyet?muc=" + key : "/quan-tri/kiem-duyet"}
         className={"chip" + (tab === key ? " active" : "")}>{label}</Link>)}
@@ -42,6 +50,8 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
       <div className="partner-posts">{comments.length ? comments.slice(0, pageSize).map((comment) => <article key={comment.id} className="detail-panel">
         <strong>{comment.display_name}</strong> <span className="dim">{dateInVietnam(comment.created_at)}</span>
         <p className="review-text">{comment.body}</p>
+        <AIReviewResult review={reviews.get(comment.id)} detailed />
+        {aiEnabled && comment.status === "pending" && reviews.get(comment.id)?.state !== "running" && <AIReviewForm kind="comment" id={comment.id} revision={0} />}
         <Link className="inline-link" href={"/quan-tri/kiem-duyet/" + comment.post_id}>Mở bài liên quan ↗</Link>
         {comment.status !== "deleted" && <ModerateCommentForm comment={comment} />}
       </article>) : <p className="dim">Chưa có bình luận ở trạng thái này.</p>}</div>
@@ -58,7 +68,8 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
             </div>}</td>
           <td><Link className="inline-link" href={`/quan-tri/doi-tac/${post.author_id}`}>{authors.get(post.author_id) || "Đối tác"}</Link></td>
           <td>{content ? topics[content.topic] : "—"}</td>
-          <td><span className="tag">{reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}{post.pinned ? " · Đã ghim" : ""}</span></td>
+          <td><span className="tag">{reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}{post.pinned ? " · Đã ghim" : ""}</span>
+            {post.review_state !== "pending" || reviews.get(post.id)?.revision === post.revision ? <AIReviewResult review={reviews.get(post.id)} /> : null}</td>
           <td>{dateInVietnam(post.updated_at)}</td>
         </tr>;
       })}</tbody>
