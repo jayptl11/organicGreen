@@ -6,6 +6,9 @@ const config: NextConfig = {
   devIndicators: false,
   agentRules: false,
   serverExternalPackages: ["exceljs", "unpdf"],
+  outputFileTracingIncludes: {
+    "/quan-tri/ai": ["./public/assets/organic-green.png", "./public/assets/home/organic-green-30s.mp4"],
+  },
   async redirects() {
     return [
       ...articles.map(({ slug }) => ({ source: `/${slug}`, destination: `/kien-thuc/${slug}`, permanent: true })),

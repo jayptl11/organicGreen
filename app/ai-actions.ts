@@ -21,11 +21,13 @@ const aiDocumentBucket = "og-ai-document-uploads";
 function apiError(error: unknown) {
   if (error instanceof AIProviderError) {
     if (error.status === 401 || error.status === 403) return "API key hoặc quyền của model chưa hợp lệ.";
+    if (error.status === 402) return "Tài khoản nhà cung cấp AI đã hết số dư.";
     if (error.status === 429) return "API đang giới hạn lượt dùng. Kiểm tra hạn mức của nhà cung cấp.";
     if (error.status === 404) return "Không tìm thấy model hoặc địa chỉ API.";
     if (error.status === 400 || error.status === 422) return "Model từ chối dữ liệu thử. Kiểm tra model và khả năng đọc tệp đã chọn.";
   }
   if (error instanceof Error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "Máy chủ thiếu tệp mẫu để thử ảnh hoặc video.";
     if (error.message === "AI_ENCRYPTION_MISSING") return "Máy chủ cần cấu hình OG_AI_ENCRYPTION_KEY trước khi lưu API key.";
     if (error.message === "AI_CONFIG_CHANGED") return "Cấu hình vừa thay đổi. Tải lại trang trước khi lưu.";
     if (error.message === "AI_ENDPOINT_INVALID" || error instanceof TypeError && error.message.includes("Invalid URL")) return "Địa chỉ API phải là HTTPS công khai.";
