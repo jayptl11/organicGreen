@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { chatSources } from "@/lib/ai-chat";
+import { casualChatReply, chatSources } from "@/lib/ai-chat";
 import { askAI } from "@/lib/ai-provider";
 import { decryptAIKey, readAISettings, takeChatRequest } from "@/lib/ai-store";
 import type { ChatMessage } from "@/lib/ai-config";
@@ -37,6 +37,8 @@ export async function POST(request: Request) {
     const fingerprint = `session:${createHash("sha256").update(token).digest("hex")}`;
     if (!await takeChatRequest(fingerprint, settings.revision)) return json({ error: "Đã đến giới hạn lượt chat. Bạn có thể liên hệ Organic Green để được tư vấn.", needsContact: true }, 429);
     const question = messages.at(-1)!.content;
+    const casualReply = casualChatReply(question);
+    if (casualReply) return json({ answer: casualReply, sources: [], needsContact: false });
     const { direct, resources, sources } = await chatSources(question, messages.at(-3)?.content);
     if (direct) return json(direct);
     const output = await askAI(settings, decryptAIKey(settings.encrypted_key), { messages, maxTokens: 700,

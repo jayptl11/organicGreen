@@ -24,6 +24,26 @@ const asksProductUse = /\b(danh cho|dung cho|giai doan nao|la gi|la j|cho con gi
 const asksForDetails = /\b(gia|bao nhieu tien|thanh phan|ham luong|lieu|cach dung|tron|benh|mua|phan phoi|hay hon|so sanh)\b/;
 const ageOrWeight = /\b\d+\s*(ngay|tuan|thang|kg|gam|tuoi)\b/;
 
+export function casualChatReply(question: string) {
+  const message = normalize(question)
+    .replace(/^(da|vang|ok|oke) (?=(xin )?(cam on|thank you|thanks|tks|thx)\b)/, "")
+    .replace(/(?: (ban|shop|ad|anh|chi|em|minh|rat|nhieu|nhiu|lam|qua|nhe|nha|nho|a|da|voi|nhen))+$/, "");
+
+  if (/^(xin )?(cam on|thank you|thanks|tks|thx)( ban)?( (vi )?da (tu van|ho tro|giup))?$/.test(message)) {
+    return "Rất vui được hỗ trợ bạn. Cần gì thêm, cứ nhắn mình nhé!";
+  }
+  if (/^(xin chao|chao|hello|hi|hey|ban oi|chao buoi (sang|trua|chieu|toi))$/.test(message)) {
+    return "Chào bạn! Bạn muốn tìm thức ăn cho vật nuôi nào, hay đang quan tâm một mã sản phẩm?";
+  }
+  if (/^(tam biet|bye|bye bye|hen gap lai)$/.test(message)) return "Hẹn gặp lại bạn nhé!";
+  if (/^(ok|oke|oki|okay|vang|da|duoc roi|dc roi|ro roi|(minh |toi )?hieu roi)$/.test(message) || (!message && /[👍🙏]/u.test(question))) {
+    return "Được nhé. Bạn cứ nhắn mình khi cần thêm thông tin nha!";
+  }
+  if (/^(ban la ai|ban (co the )?(lam|giup( duoc)?) (gi|j))$/.test(message)) {
+    return "Mình là trợ lý Organic Green. Mình có thể giúp bạn tra mã sản phẩm, tìm thức ăn theo giai đoạn nuôi và tìm cách liên hệ với đội tư vấn.";
+  }
+}
+
 function productCodes(question: string, products: Product[]) {
   const direct = products.filter(({ code }) => contains(question, normalize(code)));
   if (direct.length) return direct;
