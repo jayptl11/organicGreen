@@ -5,13 +5,15 @@ import { usePathname } from "next/navigation";
 import { MessageCircle, Phone, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AISupportChat } from "./ai-support-chat";
+import type { ChatPhone } from "@/lib/ai-config";
 
 const welcome = "Tôi có thể giúp gì cho bạn?";
 const delay = 2 * 60 * 1000;
 const reminderKey = "organic-green-support-reminder";
 
-export function FloatingContact({ phoneHref, zalo, messenger, chatEnabled }: { phoneHref: string | null; zalo: string; messenger: string; chatEnabled: boolean }) {
+export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phones: ChatPhone[]; zalo: string; messenger: string; chatEnabled: boolean }) {
   const pathname = usePathname();
+  const phoneHref = phones[0]?.href;
   const publicPage = !pathname.startsWith("/quan-tri");
   const [open, setOpen] = useState(false);
   const [reminder, setReminder] = useState(false);
@@ -101,7 +103,7 @@ export function FloatingContact({ phoneHref, zalo, messenger, chatEnabled }: { p
       </div>
       <div className="floating-chat-body">
         <p>{welcome}</p>
-        {chatEnabled && <AISupportChat open={open} />}
+        {chatEnabled && <AISupportChat open={open} phones={phones} zalo={zalo} messenger={messenger} />}
         <div className="floating-chat-links">
           <Link className="button outline" href="/san-pham" onClick={() => closeChat(false)}>Xem sản phẩm</Link>
           <Link className="button" href="/lien-he#nhan-tu-van" onClick={() => closeChat(false)}>Gửi yêu cầu tư vấn</Link>

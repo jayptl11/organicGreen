@@ -1,17 +1,22 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { aiProviders, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
+import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
 import { AIProviderError, askAI, compatibleBaseURL } from "@/lib/ai-provider";
 import { decryptAIKey, encryptAIKey, readAISettings, writeAISettings } from "@/lib/ai-store";
+import { addAIDocument, changeAIDocument } from "@/lib/ai-documents";
+import { aiDocumentType, InvalidAIDocument, readDocumentText } from "@/lib/ai-document-text";
 import { scheduleAIReview } from "@/lib/ai-moderation";
 import { uuid } from "@/lib/data";
 import { field } from "@/lib/validation";
+import { serviceDatabase } from "@/lib/supabase";
 
 export type AIConfigFeedback = { error?: string; message?: string; saved?: boolean };
+const aiDocumentBucket = "og-ai-document-uploads";
 
 function apiError(error: unknown) {
   if (error instanceof AIProviderError) {
@@ -91,4 +96,66 @@ export async function retryAIReviewAction(_state: AIConfigFeedback, form: FormDa
   if (!config || config.moderation_mode === "off") return { error: "Bật kiểm duyệt AI trong phần Cấu hình AI trước." };
   scheduleAIReview({ id, kind, revision }, true);
   return { message: "Đã yêu cầu AI kiểm tra. Cập nhật lại trang để xem kết quả." };
+}
+
+export async function prepareAIDocumentUpload(fileName: string, size: number) {
+  const admin = await requireAdmin();
+  if (admin.demo) return { error: "Chọn lại tệp trong bản thử." };
+  if (!Number.isSafeInteger(size) || size <= 0 || size >= aiDocumentMaxBytes) return { error: aiDocumentSizeError };
+  const type = typeof fileName === "string" ? aiDocumentType(fileName) : null;
+  if (!type) return { error: "Chọn tệp PDF, Word (.docx) hoặc TXT." };
+  const id = randomUUID();
+  const { data, error } = await serviceDatabase().storage.from(aiDocumentBucket)
+    .createSignedUploadUrl(`${admin.userId}/${id}.${type.extension}`);
+  return error ? { error: "Chưa mở được nơi tải tài liệu. Hãy thử lại." } : { id, url: data.signedUrl, mime: type.mime };
+}
+
+export async function uploadAIDocumentAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {
+  const admin = await requireAdmin();
+  const title = field(form, "title").replace(/\p{Cc}/gu, "").trim();
+  let file = form.get("document");
+  const uploadId = field(form, "uploadId");
+  if (!title || title.length > 120) return { error: "Nhập tên tài liệu tối đa 120 ký tự." };
+  if (!uploadId && !(file instanceof File)) return { error: "Chọn tài liệu cần tải lên." };
+  const originalName = file instanceof File ? file.name : field(form, "fileName");
+  const name = (originalName.split(/[/\\]/).at(-1) ?? "").replace(/\p{Cc}/gu, "");
+  const type = aiDocumentType(name);
+  if (!type) return { error: "Chọn tệp PDF, Word (.docx) hoặc TXT." };
+  const fileName = name.length <= 240 ? name : `${name.slice(0, 239 - type.extension.length)}.${type.extension}`;
+  if (uploadId && (admin.demo || !uuid.test(uploadId) || file instanceof File)) return { error: "Yêu cầu tải tệp chưa hợp lệ." };
+  const path = uploadId ? `${admin.userId}/${uploadId}.${type.extension}` : "";
+  const bucket = path ? serviceDatabase().storage.from(aiDocumentBucket) : null;
+  try {
+    if (bucket) {
+      const { data, error } = await bucket.download(path);
+      if (error || !data) return { error: "Chưa nhận được tệp. Hãy tải lại tài liệu." };
+      file = new File([data], fileName, { type: type.mime });
+    }
+    if (!(file instanceof File)) return { error: "Chọn tài liệu cần tải lên." };
+    const content = await readDocumentText(file);
+    await addAIDocument(title, fileName, content, admin.userId, uploadId || undefined);
+    revalidatePath("/quan-tri/ai");
+    return { message: "Đã tải tài liệu. Chatbox có thể dùng tài liệu này để trả lời.", saved: true };
+  } catch (error) {
+    return { error: error instanceof InvalidAIDocument ? error.message : "Chưa lưu được tài liệu. Hãy thử lại." };
+  } finally {
+    if (bucket) await bucket.remove([path]).catch(() => {});
+  }
+}
+
+export async function manageAIDocumentAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {
+  await requireAdmin();
+  const id = field(form, "id");
+  const intent = field(form, "intent");
+  if (!uuid.test(id) || (intent !== "enable" && intent !== "disable" && intent !== "delete")) {
+    return { error: "Yêu cầu cập nhật tài liệu chưa hợp lệ." };
+  }
+  try {
+    if (!await changeAIDocument(id, intent)) return { error: "Không tìm thấy tài liệu." };
+    revalidatePath("/quan-tri/ai");
+    const message = { enable: "Đã bật tài liệu.", disable: "Đã tắt tài liệu.", delete: "Đã xoá tài liệu." };
+    return { message: message[intent] };
+  } catch {
+    return { error: "Chưa cập nhật được tài liệu. Hãy thử lại." };
+  }
 }

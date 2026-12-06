@@ -23,6 +23,8 @@ export function localAIStore() {
       attempt text not null,config_revision integer not null,provider text not null,model text not null,state text not null,
       verdict text,reason text,auto_applied integer not null default 0,started_at text not null,finished_at text,
       primary key(subject_kind,subject_id,revision));
+    create table if not exists documents(id text primary key,title text not null,file_name text not null,
+      enabled integer not null default 1,created_at text not null,created_by text not null,passages text not null);
   `);
   localState.organicGreenAIStore = db;
   return db;

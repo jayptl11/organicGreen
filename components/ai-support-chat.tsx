@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Send } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ChatMessage, ChatSource } from "@/lib/ai-config";
+import { Phone, Send } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import type { ChatMessage, ChatPhone, ChatSource } from "@/lib/ai-config";
 
-type Message = ChatMessage & { sources?: ChatSource[] };
+type Message = ChatMessage & { sources?: ChatSource[]; needsContact?: boolean };
 
-export function AISupportChat({ open }: { open: boolean }) {
+export function AISupportChat({ open, phones, zalo, messenger }: { open: boolean; phones: ChatPhone[]; zalo: string; messenger: string }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
@@ -31,9 +31,9 @@ export function AISupportChat({ open }: { open: boolean }) {
       const history = [...messages.slice(-10), { role: "user" as const, content }];
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history.map(({ role, content: text }) => ({ role, content: text })) }) });
-      const data = await response.json() as { answer?: string; sources?: ChatSource[]; error?: string };
+      const data = await response.json().catch(() => ({})) as { answer?: string; sources?: ChatSource[]; error?: string; needsContact?: boolean };
       if (!response.ok || !data.answer) throw new Error(data.error || "Chưa nhận được phản hồi.");
-      const reply: Message = { role: "assistant", content: data.answer, sources: data.sources };
+      const reply: Message = { role: "assistant", content: data.answer, sources: data.sources, needsContact: data.needsContact };
       setMessages([...messages, { role: "user" as const, content }, reply].slice(-24));
     } catch (failure) {
       setInput(content);
@@ -44,14 +44,31 @@ export function AISupportChat({ open }: { open: boolean }) {
     }
   }
 
+  const contactLinks = (phones.length > 0 || zalo || messenger) ? <div className="ai-chat-contact-links" role="group" aria-label="Liên hệ tư vấn">
+    {phones.length > 0 && <div className="ai-chat-contact-phones">
+      <Phone size={15} aria-hidden="true" />
+      {phones.map(({ number, href }, index) => <a key={`${href}-${index}`} href={href} aria-label={`Gọi ${number}`}>{number}</a>)}
+    </div>}
+    {zalo && <a href={zalo} target="_blank" rel="noopener noreferrer">Nhắn Zalo</a>}
+    {messenger && <a href={messenger} target="_blank" rel="noopener noreferrer">Nhắn Messenger</a>}
+  </div> : null;
+
   return <div className="ai-chat">
     <div className="ai-chat-transcript" ref={transcript} role="log" aria-label="Hội thoại tư vấn">
-      {messages.map((message, index) => <div key={index} className={`ai-chat-message ${message.role}`}>
-        <p>{message.content}</p>
-        {message.sources?.length ? <ul>{message.sources.map((source) => <li key={source.href}><Link href={source.href}>{source.title}</Link></li>)}</ul> : null}
-      </div>)}
+      {messages.map((message, index) => <Fragment key={index}>
+        <div className={`ai-chat-message ${message.role}`}>
+          <p>{message.content}</p>
+          {message.sources?.length ? <ul aria-label="Nguồn tham khảo">{message.sources.map((source, index) => <li key={index}>
+            {source.href ? <Link href={source.href}>{source.title}</Link> : <span>Tài liệu · {source.title}</span>}
+          </li>)}</ul> : null}
+        </div>
+        {message.needsContact && contactLinks}
+      </Fragment>)}
       {pending && <p className="dim" role="status">Đang trả lời…</p>}
-      {error && <p className="dim" role="alert">{error}</p>}
+      {error && <>
+        <p className="dim" role="alert">{error}</p>
+        {contactLinks}
+      </>}
     </div>
     <form className="ai-chat-compose" onSubmit={send}>
       <label className="skip-visual" htmlFor="ai-chat-question">Câu hỏi tư vấn</label>

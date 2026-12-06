@@ -246,6 +246,23 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .knowledge-card a:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
 .knowledge-card p { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: .91rem; }
 .knowledge-pager { align-items: center; }
+
+.og-install-hero { padding-block: clamp(30px, 6vw, 76px); background: linear-gradient(118deg, #e4efdb, #f9f7ee); }
+.og-install-heading { display: flex; align-items: center; gap: clamp(15px, 3vw, 28px); }
+.og-install-heading img { flex: 0 0 auto; width: clamp(52px, 11vw, 92px); height: auto; border-radius: 23%; box-shadow: 0 9px 18px #234b3626; }
+.og-install-heading p { margin-top: 8px; color: var(--muted); }
+.og-install-guide { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: clamp(22px, 4vw, 44px); }
+.og-install-device { padding: clamp(16px, 3vw, 29px); border: 1px solid var(--line); border-radius: 20px; background: var(--paper); }
+.og-install-device > header { display: flex; align-items: center; gap: 12px; }
+.og-install-device > header > span { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 13px; background: var(--leaf); color: var(--forest); }
+.og-install-device h2 { font-size: clamp(1.4rem, 2.5vw, 2.1rem); }
+.og-install-device header p, .og-install-tip { color: var(--muted); font-size: .88rem; }
+.og-install-device ol { display: grid; gap: 10px; margin: 16px 0 0; padding-inline-start: 24px; }
+.og-install-device li::marker { color: var(--action); font-weight: 700; }
+.og-install-tip { grid-column: 1 / -1; }
+@media (max-width: 500px) {
+  .og-install-device, .og-install-tip { padding-inline-end: 49px; }
+}
 .legacy-reading { max-width: 860px; }
 .legacy-topics { align-items: center; margin-bottom: 13px; }
 .og-public .legacy-reading h1 { font-size: clamp(2rem, 4.75vw, 3.8rem); line-height: 1.14; text-wrap: balance; }
@@ -387,13 +404,19 @@ body:has(.masthead-public) .header-contact span { display: none; }
   to { opacity: 1; transform: none; }
 }
 
-@media (max-width: 850px) and (min-width: 701px) {
-  body:has(.masthead-public) .header-inner nav { gap: 9px; font-size: .84rem; }
-  body:has(.masthead-public) .header-inner .brand img { width: 122px; }
-  body:has(.masthead-public) .header-contact { padding-inline: 11px; font-size: .8rem; }
+@media (max-width: 1080px) and (min-width: 901px) {
+  .header-inner { gap: 14px; }
+  .header-inner nav { gap: clamp(11px, 1.4vw, 17px); font-size: .88rem; }
+  .header-inner .brand img { width: 138px; }
+  .header-contact { padding-inline: 12px; font-size: .83rem; white-space: nowrap; }
 }
 
 @media (max-width: 900px) {
+  html:has(.masthead-public) { scroll-padding-top: 74px; }
+  body:has(.masthead-public) .header-inner { height: 64px; }
+  .og-masthead-top { display: none; }
+  .masthead-public .header-contact { border-color: #3966463d; background: linear-gradient(145deg, #ffffffc9, #e1efda); box-shadow: inset 0 1px 1px #ffffffb3; color: var(--forest); }
+  .masthead-public .header-contact:hover { background: #dcebd4; }
   .knowledge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .og-catalog .catalog-filter-full { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 9px; }
   .catalog-search .field { font-size: 0; gap: 0; }
@@ -409,9 +432,9 @@ body:has(.masthead-public) .header-contact span { display: none; }
 
 @media (max-width: 700px) {
   .knowledge-grid { grid-template-columns: minmax(0, 1fr); }
-  html:has(.masthead-public) { scroll-padding-top: 104px; }
-  body:has(.masthead-public) .header-inner { height: 62px; }
-  .og-masthead-top .wrap { min-height: 30px; font-size: .74rem; }
+  .og-install-guide { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .og-install-heading { align-items: flex-start; }
+  .og-install .og-install-heading h1 { font-size: clamp(1.95rem, 7.5vw, 3rem); }
   .og-public-wrap { width: calc(100% - 32px); }
   .og-public h1 { font-size: clamp(2.3rem, 9.7vw, 3.6rem); }
   .og-public-masthead-inner:has(> figure) { grid-template-columns: minmax(0, 1fr); gap: 18px; }

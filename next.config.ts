@@ -5,7 +5,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   agentRules: false,
-  serverExternalPackages: ["exceljs"],
+  serverExternalPackages: ["exceljs", "unpdf"],
   async redirects() {
     return [
       ...articles.map(({ slug }) => ({ source: `/${slug}`, destination: `/kien-thuc/${slug}`, permanent: true })),
@@ -16,7 +16,7 @@ const config: NextConfig = {
     ];
   },
   experimental: {
-    serverActions: { bodySizeLimit: "4mb" },
+    serverActions: { bodySizeLimit: process.env.OG_LOCAL_DEMO === "1" ? "6mb" : "4mb" },
     ...(process.env.OG_LOCAL_DEMO === "1" ? { proxyClientMaxBodySize: "51mb" } : {}),
   },
 };

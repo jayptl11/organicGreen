@@ -11,7 +11,12 @@ export type AIConfiguration = {
 };
 export type AISettingsView = AIConfiguration & { hasKey: boolean; revision: number };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
-export type ChatSource = { title: string; href: string };
+export type ChatSource = { title: string; href?: string };
+export type ChatPhone = { number: string; href: string };
+export const aiDocumentMaxBytes = 5_000_000;
+export const aiDocumentInlineMaxBytes = 4_000_000;
+export const aiDocumentSizeError = "Chọn tệp có nội dung và dung lượng dưới 5 MB.";
+export type AIDocument = { id: string; title: string; file_name: string; enabled: boolean; created_at: string };
 export type ReviewKind = "post" | "comment";
 export type ReviewVerdict = "clean" | "spam" | "review";
 export type AIReview = {

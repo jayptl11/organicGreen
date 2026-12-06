@@ -18,6 +18,9 @@ export function generateMetadata(): Metadata {
     title: { default: "Organic Green", template: "%s | Organic Green" },
     description,
     applicationName: "Organic Green",
+    manifest: "/manifest.webmanifest",
+    appleWebApp: { capable: true, title: "Organic Green", statusBarStyle: "default" },
+    icons: { apple: { url: "/assets/app-icon-180.png", sizes: "180x180" } },
     robots: { index: canIndex(), follow: canIndex() },
     openGraph: { siteName: "Organic Green", locale: "vi_VN", type: "website", description, images: ["/assets/home/toan-canh.webp"] },
   };
@@ -37,5 +40,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
 async function SiteContactWidget() {
   const [contact, ai] = await Promise.all([readSiteContact(), readAISettings().catch(() => null)]);
-  return <FloatingContact phoneHref={contact.phoneHref || contact.backupPhoneHref} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={Boolean(ai?.chat_enabled)} />;
+  const phones = [
+    { number: contact.phone, href: contact.phoneHref },
+    { number: contact.backupPhone, href: contact.backupPhoneHref },
+  ].filter((phone): phone is { number: string; href: string } => Boolean(phone.href));
+  return <FloatingContact phones={phones} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={Boolean(ai?.chat_enabled)} />;
 }
