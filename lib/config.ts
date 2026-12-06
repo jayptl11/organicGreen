@@ -15,6 +15,17 @@ export function canIndex() {
   return process.env.OG_ALLOW_INDEXING === "1" && process.env.VERCEL_ENV !== "preview" && !localDemo();
 }
 
+export function publicSiteOrigin() {
+  const configured = process.env.OG_SITE_URL?.trim();
+  const productionDomain = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const production = productionDomain ? `https://${productionDomain}` : undefined;
+  const address = process.env.VERCEL_ENV === "preview" ? production || configured : configured || production;
+  try {
+    const url = new URL(address || "");
+    if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
+  } catch {}
+}
+
 function httpsUrl(input?: string) {
   if (!input) return null;
   try {

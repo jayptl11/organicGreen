@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 
-export function ShareButton({ title }: { title: string }) {
+export function ShareButton({ title, publicUrl }: { title: string; publicUrl?: string }) {
   const [feedback, setFeedback] = useState("");
   const [fallback, setFallback] = useState("");
   async function share() {
-    const url = window.location.href;
+    const url = publicUrl ?? window.location.href;
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ title, url });

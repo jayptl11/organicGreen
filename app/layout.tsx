@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { FloatingContact } from "@/components/floating-contact";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
-import { canIndex } from "@/lib/config";
+import { canIndex, publicSiteOrigin } from "@/lib/config";
 import { readAISettings } from "@/lib/ai-store";
 import { readSiteContact } from "@/lib/site-content-data";
 import "./globals.css";
@@ -11,10 +11,9 @@ import "./brand.css";
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-  const url = process.env.OG_SITE_URL;
   const description = "Organic Green và Nam Thành. Thức ăn chăn nuôi cho gia súc, gia cầm và cộng đồng đối tác trang trại.";
   return {
-    metadataBase: new URL(url || (process.env.VERCEL_URL ? "https://" + process.env.VERCEL_URL : "http://localhost:5174")),
+    metadataBase: new URL(publicSiteOrigin() || (process.env.VERCEL_URL ? "https://" + process.env.VERCEL_URL : "http://localhost:5174")),
     title: { default: "Organic Green", template: "%s | Organic Green" },
     description,
     applicationName: "Organic Green",

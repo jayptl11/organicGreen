@@ -7,6 +7,7 @@ import { ProductContactLinks } from "@/components/product-contact-links";
 import { ProductPackGallery, ProductPicture } from "@/components/product-packaging";
 import { ShareButton } from "@/components/share-button";
 import { animals, categories, labelFor } from "@/lib/catalog";
+import { publicSiteOrigin } from "@/lib/config";
 import { listProducts, publishedProduct } from "@/lib/data";
 import { productImages } from "@/lib/packaging";
 
@@ -18,16 +19,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!product) return { title: "Sản phẩm không có sẵn" };
   const title = labelFor(product);
   const description = product.summary || categories[product.category].name + " · " + title;
+  const path = "/san-pham/" + product.slug;
+  const images = productImages(product);
+  const cover = images.find((image) => image.view === "front") ?? images[0];
+  const socialImage = cover ? { url: cover.url, alt: title } : { url: "/assets/trang-trai.webp", alt: "Trang trại Organic Green" };
   return {
     title, description,
-    alternates: { canonical: "/san-pham/" + product.slug },
-    openGraph: { title, description, images: [product.image_url || "/assets/trang-trai.webp"] },
+    alternates: { canonical: path },
+    openGraph: { title, description, url: path, type: "website", siteName: "Organic Green", locale: "vi_VN", images: [socialImage] },
+    twitter: { card: "summary_large_image", title, description, images: [socialImage] },
   };
 }
 
 export default async function ProductPage({ params }: Props) {
   const product = await getProduct((await params).slug);
   if (!product) notFound();
+  const origin = publicSiteOrigin();
+  const shareUrl = origin ? new URL("/san-pham/" + product.slug, origin).href : undefined;
   const images = productImages(product);
   const hasGallery = images.length > 1 || images.some((image) => image.view !== "photo" || image.crop);
   const related = (await listProducts().catch(() => [])).filter((item) => item.id !== product.id && item.category === product.category
@@ -48,7 +56,7 @@ export default async function ProductPage({ params }: Props) {
             {product.stage && <div><dt>Giai đoạn</dt><dd>{product.stage}</dd></div>}
             {product.group_name && <div><dt>Nhóm</dt><dd>{product.group_name}</dd></div>}
           </dl>
-          <div className="product-actions"><ProductConsultLink product={product} /><ShareButton title={labelFor(product)} /></div>
+          <div className="product-actions"><ProductConsultLink product={product} /><ShareButton title={labelFor(product)} publicUrl={shareUrl} /></div>
           <ProductContactLinks />
         </section>
       </div>
