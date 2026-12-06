@@ -165,15 +165,18 @@ h3 { line-height: 1.23; }
 
 .floating-contact {
   --floating-size: 50px;
+  --floating-right: calc(17px + env(safe-area-inset-right, 0px));
+  --floating-bottom: calc(19px + env(safe-area-inset-bottom, 0px));
   position: fixed;
-  right: calc(17px + env(safe-area-inset-right, 0px));
-  bottom: calc(19px + env(safe-area-inset-bottom, 0px));
+  right: var(--floating-right);
+  bottom: var(--floating-bottom);
   z-index: 8;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 9px;
 }
+.floating-contact[data-chat-open="true"] { z-index: 11; }
 .floating-contact-button {
   position: relative;
   display: grid;
@@ -210,14 +213,14 @@ h3 { line-height: 1.23; }
   line-height: 1;
 }
 .floating-contact-reminder, .floating-chat-panel {
-  position: absolute;
-  top: 0;
-  right: calc(100% + 11px);
   border: 1px solid var(--line);
   background: #fff;
   box-shadow: 0 8px 25px #15362626;
 }
 .floating-contact-reminder {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 11px);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -230,15 +233,25 @@ h3 { line-height: 1.23; }
 .floating-reminder-message { padding: 6px 0; border: 0; background: transparent; color: var(--deep); font-size: .82rem; font-weight: 700; text-align: left; }
 .floating-contact-close { flex: 0 0 auto; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; }
 .floating-contact-close:hover { background: #b7c6b53d; }
-.floating-chat-panel { width: min(315px, calc(100vw - 34px)); max-height: calc(100dvh - 44px); overflow: auto; border-radius: 19px; }
-.floating-chat-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px 10px 16px; background: #234d39; color: #fff; font-size: .94rem; }
-.floating-chat-body { padding: 14px 16px 16px; }
+.floating-chat-panel {
+  --chat-right: calc(var(--floating-right) + var(--floating-size) + 11px);
+  position: fixed;
+  right: var(--chat-right);
+  bottom: var(--floating-bottom);
+  display: flex;
+  flex-direction: column;
+  width: min(336px, calc(100vw - var(--chat-right) - max(12px, env(safe-area-inset-left, 0px))));
+  max-height: calc(100dvh - var(--floating-bottom) - max(12px, env(safe-area-inset-top, 0px)));
+  overflow: hidden;
+  border-radius: 19px;
+}
+.floating-chat-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px 10px 16px; background: #234d39; color: #fff; font-size: .94rem; }
+.floating-chat-body { display: flex; flex-direction: column; min-height: 0; padding: 14px 16px 16px; }
 .floating-chat-body p { width: fit-content; padding: 8px 11px; border-radius: 4px 14px 14px; background: var(--leaf); color: var(--deep); font-size: .9rem; }
-.floating-chat-links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.floating-chat-links { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .floating-chat-links .button { min-height: 40px; padding: 6px 11px; font-size: .79rem; }
-.ai-chat { margin-top: 10px; }
-.ai-chat-transcript { display: grid; gap: 7px; max-height: min(36dvh, 280px); overflow: auto; font-size: .83rem; }
-.ai-chat-transcript:empty { display: none; }
+.ai-chat { display: flex; flex-direction: column; min-height: 0; }
+.ai-chat-transcript { display: grid; gap: 7px; min-height: 0; max-height: min(46dvh, 320px); overflow-y: auto; overscroll-behavior: contain; font-size: .83rem; }
 .ai-chat-message { min-width: 0; overflow-wrap: anywhere; }
 .floating-chat-body .ai-chat-message p { max-width: 94%; padding: 7px 9px; font-size: inherit; white-space: pre-line; }
 .floating-chat-body .ai-chat-message.user p { margin-left: auto; background: #f0f2ef; border-radius: 13px 4px 13px 13px; }
@@ -248,7 +261,7 @@ h3 { line-height: 1.23; }
 .ai-chat-contact-links { padding: 7px 9px; border: 1px solid var(--line); border-radius: 11px; }
 .ai-chat-contact-phones { width: 100%; color: var(--action); }
 .ai-chat-contact-links a { color: var(--action); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.ai-chat-compose { display: flex; gap: 6px; margin-top: 8px; }
+.ai-chat-compose { display: flex; flex: 0 0 auto; gap: 6px; margin-top: 8px; }
 .ai-chat-compose input { flex: 1 1 auto; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; font-size: 1rem; }
 .ai-chat-compose .button { flex: 0 0 44px; min-height: 44px; padding: 0; }
 .ai-settings-panel { max-width: 920px; }
@@ -271,8 +284,17 @@ h3 { line-height: 1.23; }
 .ai-review-result > p { margin-top: 5px; overflow-wrap: anywhere; }
 
 @media (max-width: 500px) {
-  .floating-contact { --floating-size: 47px; right: calc(13px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
-  .floating-chat-panel { right: 0; top: auto; bottom: calc(100% + 10px); max-height: calc(100dvh - 252px); }
+  .floating-contact {
+    --floating-size: 47px;
+    --floating-right: calc(13px + env(safe-area-inset-right, 0px));
+    --floating-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-height: 350px) {
+  .floating-chat-header { padding-block: 6px; }
+  .floating-chat-body { padding-block: 9px; }
+  .floating-chat-links { margin-top: 7px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -292,12 +314,12 @@ h3 { line-height: 1.23; }
 .site-edit-toolbar {
   position: fixed;
   z-index: 9;
-  right: 20px;
+  left: 20px;
   bottom: 20px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 7px;
   max-width: calc(100% - 40px);
 }
@@ -353,7 +375,7 @@ h3 { line-height: 1.23; }
 .site-edit-actions .button, .og-home .site-edit-actions .button { min-height: 38px; padding: 7px 11px; font-size: .83rem; }
 
 @media (max-width: 700px) {
-  .site-edit-toolbar { right: 12px; bottom: 12px; }
+  .site-edit-toolbar { left: 12px; bottom: 12px; }
   .site-edit-panel { inset: auto 8px 8px; width: auto; max-height: min(57dvh, 460px); }
   .site-edit-panel header { padding-block: 9px; }
 }

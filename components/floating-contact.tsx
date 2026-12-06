@@ -62,7 +62,7 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phon
 
   if (!publicPage) return null;
 
-  return <aside className="floating-contact" aria-label="Liên hệ nhanh" onKeyDown={(event) => {
+  return <aside className="floating-contact" data-chat-open={open} aria-label="Liên hệ nhanh" onKeyDown={(event) => {
     if (event.key === "Escape" && open) {
       event.stopPropagation();
       closeChat();
@@ -102,8 +102,9 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phon
         </button>
       </div>
       <div className="floating-chat-body">
-        <p>{welcome}</p>
-        {chatEnabled && <AISupportChat open={open} phones={phones} zalo={zalo} messenger={messenger} />}
+        {chatEnabled
+          ? <AISupportChat open={open} welcome={welcome} phones={phones} zalo={zalo} messenger={messenger} />
+          : <p>{welcome}</p>}
         <div className="floating-chat-links">
           <Link className="button outline" href="/san-pham" onClick={() => closeChat(false)}>Xem sản phẩm</Link>
           <Link className="button" href="/lien-he#nhan-tu-van" onClick={() => closeChat(false)}>Gửi yêu cầu tư vấn</Link>

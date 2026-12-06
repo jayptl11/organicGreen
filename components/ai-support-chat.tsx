@@ -7,7 +7,9 @@ import type { ChatMessage, ChatPhone, ChatSource } from "@/lib/ai-config";
 
 type Message = ChatMessage & { sources?: ChatSource[]; needsContact?: boolean };
 
-export function AISupportChat({ open, phones, zalo, messenger }: { open: boolean; phones: ChatPhone[]; zalo: string; messenger: string }) {
+export function AISupportChat({ open, welcome, phones, zalo, messenger }: {
+  open: boolean; welcome: string; phones: ChatPhone[]; zalo: string; messenger: string;
+}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
@@ -55,6 +57,7 @@ export function AISupportChat({ open, phones, zalo, messenger }: { open: boolean
 
   return <div className="ai-chat">
     <div className="ai-chat-transcript" ref={transcript} role="log" aria-label="Hội thoại tư vấn">
+      <p>{welcome}</p>
       {messages.map((message, index) => <Fragment key={index}>
         <div className={`ai-chat-message ${message.role}`}>
           <p>{message.content}</p>
