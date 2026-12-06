@@ -11,7 +11,7 @@ export async function SiteFooter() {
         <Link className="footer-logos" href="/" aria-label="NT Vina và Organic Green, trang chủ">
           <img className="footer-logo-nt" src="/assets/home/nt-vina-outro.webp" alt="" width={280} height={170} loading="lazy" />
           <span className="footer-logo-divider" aria-hidden="true" />
-          <img className="footer-logo-og" src="/assets/home/organic-green-outro.webp" alt="" width={1120} height={248} loading="lazy" />
+          <img className="footer-logo-og" src="/assets/organic-green.png" alt="" width={1007} height={235} loading="lazy" />
         </Link>
         <p>{company}</p>
         {address && <p>{address}</p>}

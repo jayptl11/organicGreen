@@ -81,7 +81,7 @@ export function HomeJourney({ title, chapters, editing, products }: {
     }} onPointerLeave={() => setHovering(false)}>
       <div className="og-home-story-heading">
         <h2 id="home-journey-title" data-home-reveal="heading">{title}</h2>
-        {!editing && <button className="og-home-glass og-home-glass-on-photo og-home-motion-button og-home-journey-toggle" type="button"
+        {!editing && <button className="og-home-glass og-home-motion-button og-home-journey-toggle" type="button"
           aria-label={autoplay ? "Tạm dừng tự chuyển chặng" : "Bật tự chuyển chặng"}
           data-icon={autoplay ? "pause" : "play"} onClick={() => setPaused(!paused)}>
           <span aria-hidden="true" />
