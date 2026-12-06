@@ -7,37 +7,82 @@ import { useEffect, useRef, useState } from "react";
 import { AISupportChat } from "./ai-support-chat";
 import type { ChatPhone } from "@/lib/ai-config";
 
-const welcome = "Tôi có thể giúp gì cho bạn?";
-const delay = 2 * 60 * 1000;
-const reminderKey = "organic-green-support-reminder";
+const welcome = "Tôi là trợ lý của Organic Green. Tôi có thể giúp gì cho bạn?";
+const followUp = "Bạn đang nuôi con gì? Tôi có thể gợi ý thức ăn theo giai đoạn nuôi.";
+const followUpDelay = 90_000;
+const reminderKey = "organic-green-chat-notices";
+type ReminderSchedule = number | "done" | null;
+
+function readReminderSchedule(): ReminderSchedule {
+  try {
+    const saved = window.sessionStorage.getItem(reminderKey);
+    if (saved === "done") return saved;
+    const firstShownAt = Number(saved);
+    if (Number.isFinite(firstShownAt) && firstShownAt > 0) return firstShownAt;
+  } catch {}
+  return null;
+}
+
+function storeReminderSchedule(schedule: number | "done") {
+  try { window.sessionStorage.setItem(reminderKey, String(schedule)); } catch {}
+}
 
 export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phones: ChatPhone[]; zalo: string; messenger: string; chatEnabled: boolean }) {
   const pathname = usePathname();
   const phoneHref = phones[0]?.href;
   const publicPage = !pathname.startsWith("/quan-tri");
   const [open, setOpen] = useState(false);
-  const [reminder, setReminder] = useState(false);
-  const [unread, setUnread] = useState(false);
-  const greeted = useRef(false);
+  const [openingLine, setOpeningLine] = useState(welcome);
+  const [reminder, setReminder] = useState<string | null>(null);
+  const schedule = useRef<ReminderSchedule>(null);
+  const notification = useRef<{ needsSound: boolean } | null>(null);
+  const audio = useRef<HTMLAudioElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
 
-  function markGreeted() {
-    greeted.current = true;
-    try { window.sessionStorage.setItem(reminderKey, "seen"); } catch {}
-  }
-
   useEffect(() => {
-    if (!publicPage || greeted.current) return;
-    try { if (window.sessionStorage.getItem(reminderKey) === "seen") return; } catch {}
+    const chime = audio.current;
+    if (!publicPage || !chime) return;
+    const sound = chime;
+    function playNotice() {
+      const notice = notification.current;
+      if (!notice?.needsSound || document.hidden) return;
+      notice.needsSound = false;
+      sound.currentTime = 0;
+      void sound.play().catch((error: DOMException) => {
+        if (error.name === "NotAllowedError") notice.needsSound = true;
+      });
+    }
+    function announce(message: string) {
+      notification.current = { needsSound: true };
+      setReminder(message);
+      playNotice();
+    }
 
-    const timer = window.setTimeout(() => {
-      if (greeted.current) return;
-      markGreeted();
-      setReminder(true);
-      setUnread(true);
-    }, delay);
-    return () => window.clearTimeout(timer);
+    schedule.current ??= readReminderSchedule();
+    let timer: number | undefined;
+    if (schedule.current !== "done") {
+      if (schedule.current === null) {
+        schedule.current = Date.now();
+        storeReminderSchedule(schedule.current);
+        announce(welcome);
+      }
+      timer = window.setTimeout(() => {
+        if (schedule.current === "done") return;
+        schedule.current = "done";
+        storeReminderSchedule("done");
+        announce(followUp);
+      }, Math.max(0, schedule.current + followUpDelay - Date.now()));
+    }
+    window.addEventListener("pointerup", playNotice);
+    window.addEventListener("keydown", playNotice);
+    document.addEventListener("visibilitychange", playNotice);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerup", playNotice);
+      window.removeEventListener("keydown", playNotice);
+      document.removeEventListener("visibilitychange", playNotice);
+    };
   }, [publicPage]);
 
   useEffect(() => {
@@ -45,12 +90,14 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phon
   }, [open, publicPage]);
 
   function dismissReminder() {
-    markGreeted();
-    setReminder(false);
-    setUnread(false);
+    notification.current = null;
+    setReminder(null);
   }
 
   function showChat() {
+    schedule.current = "done";
+    storeReminderSchedule("done");
+    if (reminder) setOpeningLine(reminder);
     dismissReminder();
     setOpen(true);
   }
@@ -68,12 +115,14 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phon
       closeChat();
     }
   }}>
+    <audio ref={audio} src="/assets/chat-chime.wav" preload="none" aria-hidden="true" />
+    <span role="status" className="skip-visual">{reminder && !open ? `Tin nhắn mới. ${reminder}` : ""}</span>
     <button ref={launcher} className="floating-contact-button floating-chat" type="button"
-      aria-label={open ? "Đóng chat hỗ trợ" : unread ? "Mở chat hỗ trợ, 1 thông báo mới" : "Mở chat hỗ trợ"}
+      aria-label={open ? "Đóng chat hỗ trợ" : reminder ? "Mở chat hỗ trợ, 1 thông báo mới" : "Mở chat hỗ trợ"}
       title={open ? "Đóng chat hỗ trợ" : "Chat hỗ trợ"} aria-expanded={open} aria-controls="floating-support-chat"
       onClick={() => open ? closeChat() : showChat()}>
       {open ? <X size={24} aria-hidden="true" /> : <MessageCircle size={24} aria-hidden="true" />}
-      {unread && <span className="floating-contact-badge" aria-hidden="true">1</span>}
+      {reminder && <span className="floating-contact-badge" aria-hidden="true">1</span>}
     </button>
     {zalo && <a className="floating-contact-button floating-zalo" href={zalo} target="_blank" rel="noopener noreferrer"
       aria-label="Nhắn Zalo" title="Nhắn Zalo"><span className="floating-zalo-mark" aria-hidden="true">Zalo</span></a>}
@@ -86,9 +135,8 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phon
     </a>}
 
     {reminder && !open && <div className="floating-contact-reminder">
-      <span role="status" className="skip-visual">Tin nhắn mới. {welcome}</span>
-      <button type="button" className="floating-reminder-message" onClick={showChat}>{welcome}</button>
-      <button type="button" className="floating-contact-close" aria-label="Đóng lời chào" onClick={() => {
+      <button type="button" className="floating-reminder-message" onClick={showChat}>{reminder}</button>
+      <button type="button" className="floating-contact-close" aria-label="Đóng thông báo chat" onClick={() => {
         dismissReminder();
         launcher.current?.focus();
       }}><X size={16} aria-hidden="true" /></button>
@@ -103,8 +151,8 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phon
       </div>
       <div className="floating-chat-body">
         {chatEnabled
-          ? <AISupportChat open={open} welcome={welcome} phones={phones} zalo={zalo} messenger={messenger} />
-          : <p>{welcome}</p>}
+          ? <AISupportChat open={open} welcome={openingLine} phones={phones} zalo={zalo} messenger={messenger} />
+          : <p>{openingLine}</p>}
         <div className="floating-chat-links">
           <Link className="button outline" href="/san-pham" onClick={() => closeChat(false)}>Xem sản phẩm</Link>
           <Link className="button" href="/lien-he#nhan-tu-van" onClick={() => closeChat(false)}>Gửi yêu cầu tư vấn</Link>
