@@ -9,6 +9,10 @@ import { ProductPackGallery, ProductPicture } from "./product-packaging";
 
 export type HomeProductPreview = Pick<Product, "code" | "name" | "slug" | "image_url" | "images" | "group_name">;
 
+function isProductControl(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest("a, button"));
+}
+
 export function useProductCycle(count: number, advancing: boolean, duration = 5000) {
   const [position, setPosition] = useState(0);
   const index = count ? position % count : 0;
@@ -58,10 +62,10 @@ export function HomeProductCarousel({ products, finder = false }: { products: Ho
     aria-label={finder ? "Xem nhanh sản phẩm" : undefined}
     aria-labelledby={finder ? undefined : "home-spotlight-title"}
     data-home-reveal={finder ? "card" : undefined}
-    onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
+    onPointerOver={(event) => { if (event.pointerType === "mouse") setHovered(isProductControl(event.target)); }}
     onPointerLeave={() => setHovered(false)}
     onPointerDownCapture={(event) => {
-      if (!canRotate || event.pointerType === "mouse") return;
+      if (!canRotate || event.pointerType === "mouse" || !isProductControl(event.target)) return;
       setTouchPause(true);
       window.clearTimeout(releaseTouch.current);
       releaseTouch.current = window.setTimeout(() => setTouchPause(false), 9000);

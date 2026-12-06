@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import Link from "next/link";
 import { catalogUrl } from "@/lib/catalog";
 import { productImages } from "@/lib/packaging";
@@ -21,6 +21,7 @@ export function HomeJourney({ title, chapters, editing, products }: {
   const [reduced, setReduced] = useState(true);
   const [pageVisible, setPageVisible] = useState(true);
   const [hovering, setHovering] = useState(false);
+  const [productHovered, setProductHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const chapter = chapters[active];
 
@@ -49,10 +50,15 @@ export function HomeJourney({ title, chapters, editing, products }: {
   }, []);
 
   const autoplay = !editing && !paused;
-  const advancing = autoplay && inView && pageVisible && !hovering && !keyboardFocus;
-  const productIndex = useProductCycle(products.length, advancing && active === 2, 3500);
+  const canAdvance = autoplay && inView && pageVisible && !productHovered && !keyboardFocus;
+  const advancing = canAdvance && !hovering;
+  const productIndex = useProductCycle(products.length, canAdvance && active === 2, 3500);
   const product = active === 2 ? products[productIndex] : undefined;
   const [image] = productImages(product);
+  const productHover = {
+    onPointerEnter: (event: PointerEvent<HTMLAnchorElement>) => { if (event.pointerType === "mouse") setProductHovered(true); },
+    onPointerLeave: () => setProductHovered(false),
+  };
   useEffect(() => {
     if (!advancing) return;
     const timer = window.setTimeout(() => setActive((index) => (index + 1) % chapters.length), chapterDuration);
@@ -67,9 +73,7 @@ export function HomeJourney({ title, chapters, editing, products }: {
       {chapters.map((item, index) => <img key={index} src={item.photo} alt={item.alt} width={1536} height={1024}
         loading="lazy" data-current={active === index} aria-hidden={active !== index} />)}
     </figure>
-    {product && image && <Link key={product.slug} className="og-home-story-pack" href={`/san-pham/${product.slug}`}
-      onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovering(true); }}
-      onPointerLeave={() => setHovering(false)}>
+    {product && image && <Link key={product.slug} className="og-home-story-pack" href={`/san-pham/${product.slug}`} {...productHover}>
       <ProductImageDisplay image={image} code={product.code} lazy />
     </Link>}
     <div className="og-home-wrap og-home-story-content" onPointerEnter={(event) => {
@@ -92,7 +96,7 @@ export function HomeJourney({ title, chapters, editing, products }: {
       </div>
       <div className="og-home-story-detail" aria-live={autoplay ? "off" : "polite"}>
         <p key={active} className="og-home-story-copy">{chapter.copy}</p>
-        {product && <Link className="og-home-story-product-link" href={`/san-pham/${product.slug}`}>
+        {product && <Link className="og-home-story-product-link" href={`/san-pham/${product.slug}`} {...productHover}>
           <strong>{product.code}</strong> · {product.name}
         </Link>}
         {active === 2 && <ul className="og-home-category-links">
