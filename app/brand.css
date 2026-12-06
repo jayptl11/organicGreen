@@ -140,7 +140,8 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-public .crumb-item > span[aria-hidden] { opacity: .55; }
 .og-public .inline-link { text-underline-offset: 4px; }
 .og-public :is(.detail-panel, .empty, .sidebar-panel) { border-radius: 17px; border-color: #dce3d2; background: var(--og-paper); }
-.og-public .field :is(input, select, textarea) { border-radius: 10px; background: #fffef8; border-color: #c7d0bf; font-size: 1rem; }
+.og-public .field :is(input, textarea) { border-radius: 10px; background: #fffef8; border-color: #c7d0bf; font-size: 1rem; }
+.og-public .field select { font-size: 1rem; }
 .og-public .field :is(input, select) { min-height: 46px; }
 .og-public .field { font-size: .88rem; }
 

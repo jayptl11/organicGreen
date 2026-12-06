@@ -119,6 +119,54 @@ h3 { line-height: 1.23; }
 .field :is(select, input, textarea) { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #cdd1c1; border-radius: 5px; color: var(--ink); background: #fffefa; font-size: .94rem; font-weight: 400; }
 .field textarea { resize: vertical; }
 .field small { color: var(--muted); font-size: .78rem; font-weight: 450; }
+select:not([multiple]):not([size]),
+.field select:not([multiple]):not([size]) {
+  max-width: 100%;
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--cream);
+  color: var(--forest);
+  color-scheme: light;
+}
+select option { background: var(--paper); color: var(--forest); }
+
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+
+  select::picker(select) {
+    inline-size: anchor-size(width);
+    max-inline-size: calc(100vw - 24px);
+    max-block-size: min(380px, 62dvh);
+    margin-block: 5px;
+    padding: 5px;
+    overscroll-behavior: contain;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--paper);
+    color: var(--forest);
+    box-shadow: 0 12px 30px #24473728;
+  }
+
+  select::picker-icon { color: var(--action); }
+  select:open::picker-icon { rotate: 180deg; }
+  select:not([multiple]):not([size]) option {
+    min-block-size: 42px;
+    align-items: center;
+    padding: 8px 10px;
+    border-radius: 8px;
+    line-height: 1.4;
+    white-space: normal;
+  }
+  select option:is(:hover, :focus) { background: var(--leaf); }
+  select option:checked { background: var(--action-fill); font-weight: 650; }
+  select option::checkmark { color: var(--action); }
+}
+
 .finder .button { min-height: 46px; }
 
 .section { padding-block: 75px; }

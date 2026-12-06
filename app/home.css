@@ -226,7 +226,7 @@
 .og-home-finder-count { color: var(--home-muted); font-size: .79rem; }
 .og-home-finder-options .og-home-find-controls { margin-top: 20px; }
 .og-home-finder-options .og-home-find-controls .field { flex: 1 1 130px; min-width: 0; }
-.og-home-finder-options .og-home-find-controls select { background: #fafbf1; border-radius: 12px; }
+.og-home-finder-options .og-home-find-controls select { background: var(--cream); }
 .og-home-finder-options :is(select, .button):focus-visible { outline-color: var(--action); }
 .og-home-finder-count { margin-top: 10px; }
 .og-home-finder-preview {
