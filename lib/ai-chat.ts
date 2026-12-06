@@ -1,4 +1,4 @@
-import { dupeKey } from "./catalog";
+import { animals, dupeKey, type Animal, type Product } from "./catalog";
 import { listProducts } from "./data";
 import { legacyArticlePath, legacyArticles } from "./legacy-articles";
 import { readSection } from "./site-content-data";
@@ -6,19 +6,90 @@ import type { ChatSource } from "./ai-config";
 import { aiSearchTokens as tokens, findAIDocumentExcerpts } from "./ai-documents";
 
 const stripMarkup = (text: string) => text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const normalize = (text: string) => dupeKey(text).replace(/[^a-z0-9+]+/g, " ").trim();
+const contains = (text: string, phrase: string) => Boolean(phrase) && ` ${text} `.includes(` ${phrase} `);
+const animalNames: Partial<Record<Animal, RegExp>> = {
+  heo: /\b(heo|lon)\b/,
+  ga: /\bga\b/,
+  "ngan-vit": /\b(ngan|vit)\b/,
+  "trau-bo": /\b(trau|bo)\b/,
+};
+const youngStages: Partial<Record<Animal, string[]>> = {
+  heo: ["tap an", "heo con", "lon con"],
+  ga: ["ga con", "ga um"],
+  "ngan-vit": ["ngan vit con", "vit ngan con", "vit con", "ngan con"],
+};
+const choosingFeed = /\b(nen dung|nen an|nen chon|(san pham|cam|thuc an|loai|dung|an) (nao|gi|j)|thuc an cho|cam cho|phu hop)\b/;
+const asksProductUse = /\b(danh cho|dung cho|giai doan nao|la gi|la j|cho con gi|cho vat nuoi nao)\b/;
+const asksForDetails = /\b(gia|bao nhieu tien|thanh phan|ham luong|lieu|cach dung|tron|benh|mua|phan phoi|hay hon|so sanh)\b/;
+const ageOrWeight = /\b\d+\s*(ngay|tuan|thang|kg|gam|tuoi)\b/;
 
-export async function chatSources(question: string) {
-  const query = new Set(tokens(question));
-  const [products, about, contact, documents] = await Promise.all([
-    listProducts(), readSection("about-story"), readSection("contact-details"), findAIDocumentExcerpts(query),
+function productCodes(question: string, products: Product[]) {
+  const direct = products.filter(({ code }) => contains(question, normalize(code)));
+  if (direct.length) return direct;
+  const prefixes = question.split(" ").filter((word, index, words) =>
+    /\d/.test(word) && word.length >= 3 && !ageOrWeight.test(`${word} ${words[index + 1] ?? ""}`));
+  return products.filter(({ code }) => prefixes.some((prefix) =>
+    normalize(code).replaceAll(" ", "").startsWith(prefix)));
+}
+
+function animalIn(question: string) {
+  const matches = (Object.keys(animalNames) as Animal[]).filter((key) => animalNames[key]?.test(question));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function catalogueHints(question: string, previous: string, products: Product[]) {
+  const codes = productCodes(question, products);
+  const animal = animalIn(question);
+  const followUp = !codes.length && !animal && /^(con |the |vay |no |loai nay|san pham nay|gia |bao nhieu)/.test(question);
+  const context = followUp ? `${question} ${previous}` : question;
+  const previousCodes = followUp ? productCodes(previous, products) : [];
+  const matchedAnimal = animal ?? (followUp ? animalIn(previous) : undefined);
+  const animalFeed = matchedAnimal ? products.filter((item) => item.category === "thuc-an" && item.animal === matchedAnimal) : [];
+  const explicitStage = animalFeed.filter(({ stage }) => contains(context, normalize(stage ?? "")));
+  const young = /\b(heo|lon|ga|ngan|vit) con\b|\bmoi no\b/.test(context);
+  const stageFeed = explicitStage.length ? explicitStage : young && matchedAnimal ?
+    animalFeed.filter(({ stage }) => (youngStages[matchedAnimal] ?? []).includes(normalize(stage ?? ""))) : [];
+  const canUseDirectAnswers = !asksForDetails.test(question) && !ageOrWeight.test(question);
+  const codeQuestion = codes.length > 0 && (asksProductUse.test(question) ||
+    question.split(" ").every((word) => word === "ma" || codes.some(({ code }) => normalize(code).split(" ").some((part) => part.startsWith(word)))));
+  return {
+    context,
+    matchedAnimal,
+    codes: codes.length ? codes : previousCodes,
+    stageFeed,
+    directCodes: canUseDirectAnswers && codeQuestion ? codes : [],
+    directFeed: canUseDirectAnswers && !codes.length && !previousCodes.length && stageFeed.length && choosingFeed.test(question) ? stageFeed : [],
+  };
+}
+
+function catalogueAnswer(items: Product[], suggestion: boolean) {
+  const matches = items.slice(0, 3);
+  const descriptions = matches.map((item) => `• ${item.code} – ${item.name}.`);
+  const answer = suggestion
+    ? `Organic Green có các sản phẩm phù hợp với giai đoạn bạn hỏi:\n${descriptions.join("\n")}\nBạn cho mình biết vật nuôi được bao nhiêu ngày tuổi hoặc nặng khoảng bao nhiêu kg để chọn sát hơn nhé.`
+    : matches.length === 1 ? `${matches[0].code} là ${matches[0].name.charAt(0).toLocaleLowerCase("vi") + matches[0].name.slice(1)}.`
+    : `Mình tìm thấy các mã sau trong danh mục:\n${descriptions.join("\n")}\nBạn muốn hỏi mã nào trong số này?`;
+  return { answer, sources: matches.map((item) => ({ title: `${item.code} – ${item.name}`, href: `/san-pham/${item.slug}` })), needsContact: false };
+}
+
+export async function chatSources(question: string, previousQuestion = "") {
+  const products = await listProducts();
+  const hints = catalogueHints(normalize(question), normalize(previousQuestion), products);
+  const query = new Set(tokens(hints.context));
+  const [about, contact, documents] = await Promise.all([
+    readSection("about-story"), readSection("contact-details"), findAIDocumentExcerpts(query),
   ]);
-  const lower = dupeKey(question);
+  const direct = !documents.length && (hints.directCodes.length ? catalogueAnswer(hints.directCodes, false)
+    : hints.directFeed.length ? catalogueAnswer(hints.directFeed, true) : null);
   const catalogue = products.map((item) => {
     const title = `${item.code} – ${item.name}`;
-    const data = [title, item.group_name, item.stage, item.summary, item.details].filter(Boolean).join("\n");
-    const code = dupeKey(item.code);
+    const data = [title, item.group_name, item.animal && `Vật nuôi: ${animals[item.animal]}`, item.stage && `Giai đoạn: ${item.stage}`,
+      item.summary, item.details].filter(Boolean).join("\n");
+    const relevance = hints.codes.includes(item) ? 150 : hints.stageFeed.includes(item) ? 55 :
+      hints.matchedAnimal && item.animal === hints.matchedAnimal && item.category === "thuc-an" ? 22 : 0;
     return { title, href: `/san-pham/${item.slug}`, excerpt: data.slice(0, 1800),
-      score: tokens(data).filter((term) => query.has(term)).length + (lower.includes(code) ? 80 : 0) };
+      score: [...new Set(tokens(data))].filter((term) => query.has(term)).length + relevance };
   });
   const archive = legacyArticles.map((item) => ({ title: `${item.title} (${item.date})`, href: legacyArticlePath(item.slug),
     excerpt: `Bài lưu trữ, ngày đăng ${item.date}. ${stripMarkup(item.body).slice(0, 1100)}`,
@@ -33,5 +104,5 @@ export async function chatSources(question: string) {
     ...documents.map((document) => ({ ...document, kind: "document" as const })),
   ];
   const sources: ChatSource[] = resources.map(({ title, href }) => ({ title, href }));
-  return { sources, resources: resources.map((resource, i) => ({ number: i + 1, ...resource })) };
+  return { direct, sources, resources: resources.map((resource, i) => ({ number: i + 1, ...resource })) };
 }
