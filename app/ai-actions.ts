@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
+import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, deepSeekModels, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
 import { AIProviderError, askAI, compatibleBaseURL } from "@/lib/ai-provider";
 import { decryptAIKey, encryptAIKey, readAISettings, writeAISettings } from "@/lib/ai-store";
 import { addAIDocument, changeAIDocument } from "@/lib/ai-documents";
@@ -69,8 +69,9 @@ export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Pr
     if ((current?.revision ?? 0) !== revision) throw new Error("AI_CONFIG_CHANGED");
     const base = provider === "compatible" ? compatibleBaseURL(field(form, "base_url")) : "";
     const video = provider === "gemini" && field(form, "video") === "1";
+    const images = field(form, "images") === "1" && (provider !== "deepseek" || model !== deepSeekModels.pro);
     const values: AIConfiguration = { provider: provider as AIProvider, model, base_url: base,
-      capabilities: { images: video || field(form, "images") === "1", video }, chat_enabled: field(form, "chat_enabled") === "1",
+      capabilities: { images: video || images, video }, chat_enabled: field(form, "chat_enabled") === "1",
       moderation_mode: mode as ModerationMode, chat_daily_limit: chatLimit, moderation_daily_limit: moderationLimit };
     const providerChanged = !current || current.provider !== provider || current.base_url !== base;
     if (!apiKey && providerChanged) return { error: "Nhập API key cho nhà cung cấp đang chọn." };

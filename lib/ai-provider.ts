@@ -160,9 +160,12 @@ export async function askAI(config: Provider, key: string, input: AIRequest) {
     const media = (input.media ?? []).map((item) => ({ type: "image_url", image_url: { url: `data:${item.mime};base64,${item.data.toString("base64")}` } }));
     const messages = [{ role: "system", content: input.system }, ...input.messages.map((message, index) => ({ role: message.role,
       content: index === input.messages.length - 1 && media.length ? [{ type: "text", text: message.content }, ...media] : message.content }))];
-    const body = { model: config.model, messages, [config.provider === "openai" ? "max_completion_tokens" : "max_tokens"]: input.maxTokens ?? 600 };
+    const deepSeek = config.provider === "deepseek";
+    const endpoint = deepSeek ? "https://api.deepseek.com/chat/completions" : "https://api.openai.com/v1/chat/completions";
+    const body = { model: config.model, messages, [config.provider === "openai" ? "max_completion_tokens" : "max_tokens"]: input.maxTokens ?? 600,
+      ...(deepSeek ? { thinking: { type: "disabled" } } : {}) };
     const result = (config.provider === "compatible" ? await sendCustom(config.base_url, key, body, signal) :
-      await (await checkedFetch("https://api.openai.com/v1/chat/completions", { method: "POST", signal,
+      await (await checkedFetch(endpoint, { method: "POST", signal,
         headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(body) })).json()) as
       { choices?: { message?: { content?: string } }[] };
     text = typeof result.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content.trim() : "";

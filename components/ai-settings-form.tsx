@@ -2,14 +2,17 @@
 
 import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
 import { saveAIAction } from "@/app/ai-actions";
-import { aiProviders, moderationModes, type AISettingsView } from "@/lib/ai-config";
+import { aiProviders, deepSeekModels, moderationModes, type AISettingsView } from "@/lib/ai-config";
 
 export function AISettingsForm({ config }: { config: AISettingsView }) {
   const [state, action, pending] = useActionState(saveAIAction, {});
   const [provider, setProvider] = useState(config.provider);
+  const [model, setModel] = useState(config.model);
   const [apiKey, setApiKey] = useState("");
   const [video, setVideo] = useState(config.capabilities.video);
   useEffect(() => { if (state.saved) setApiKey(""); }, [state]);
+  const deepSeek = provider === "deepseek";
+  const supportsImages = !deepSeek || model !== deepSeekModels.pro;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,10 +29,19 @@ export function AISettingsForm({ config }: { config: AISettingsView }) {
         <select name="provider" value={provider} onChange={(event) => {
           const next = event.target.value as AISettingsView["provider"];
           setProvider(next);
+          setModel(next === config.provider ? config.model : next === "deepseek" ? deepSeekModels.flash : "");
+          setApiKey("");
           if (next !== "gemini") setVideo(false);
         }}>{Object.entries(aiProviders).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </label>
-      <label className="field">Mã model<input name="model" defaultValue={config.model} placeholder="Mã model do nhà cung cấp công bố" required maxLength={160} /></label>
+      <label className="field">Mã model
+        <input name="model" value={model} onChange={(event) => setModel(event.target.value)} list={deepSeek ? "deepseek-models" : undefined}
+          placeholder="Mã model do nhà cung cấp công bố" required maxLength={160} />
+        {deepSeek && <datalist id="deepseek-models">
+          <option value={deepSeekModels.flash} />
+          <option value={deepSeekModels.pro} />
+        </datalist>}
+      </label>
     </div>
     {provider === "compatible" && <label className="field">Địa chỉ API
       <input name="base_url" type="url" defaultValue={config.base_url} placeholder="https://api.example.com/v1" required maxLength={400} />
@@ -41,8 +53,10 @@ export function AISettingsForm({ config }: { config: AISettingsView }) {
     </label>
     <fieldset className="ai-settings-group">
       <legend>Khả năng cần kiểm tra</legend>
-      <p className="dim">Kết nối luôn được kiểm tra bằng câu hỏi chữ. Thử ảnh và video dùng nội dung mẫu của Organic Green.</p>
-      <label className="profile-check"><input type="checkbox" name="images" value="1" defaultChecked={config.capabilities.images} /> Đọc ảnh</label>
+      <p className="dim">{supportsImages
+        ? "Kết nối luôn được kiểm tra bằng câu hỏi chữ. Thử ảnh và video dùng nội dung mẫu của Organic Green."
+        : "Thử kết nối bằng câu hỏi chữ. Chọn DeepSeek Flash nếu cần kiểm tra ảnh."}</p>
+      {supportsImages && <label className="profile-check"><input type="checkbox" name="images" value="1" defaultChecked={config.capabilities.images} /> Đọc ảnh</label>}
       {provider === "gemini" && <label className="profile-check"><input type="checkbox" name="video" value="1" checked={video} onChange={(event) => setVideo(event.target.checked)} /> Đọc video MP4</label>}
     </fieldset>
     <fieldset className="ai-settings-group">

@@ -1,4 +1,5 @@
-export const aiProviders = { openai: "OpenAI", gemini: "Gemini", claude: "Claude", compatible: "API tương thích OpenAI" } as const;
+export const aiProviders = { openai: "OpenAI", gemini: "Gemini", claude: "Claude", deepseek: "DeepSeek", compatible: "API tương thích OpenAI" } as const;
+export const deepSeekModels = { flash: "deepseek-flash", pro: "deepseek-v4-pro" } as const;
 export const moderationModes = { off: "Tắt", suggest: "Chỉ ghi đề xuất", auto: "Tự công khai nội dung sạch" } as const;
 
 export type AIProvider = keyof typeof aiProviders;
