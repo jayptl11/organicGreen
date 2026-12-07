@@ -14,7 +14,7 @@ vi.mock("@/lib/ai-store", () => ({
   decryptAIKey: () => "fixture", acceptChatRequest: async () => true, takeChatModelRequest: vi.fn(), recordUnanswered: vi.fn(),
 }));
 
-const question = "Trong tài liệu Sổ QA, mã đánh dấu là gì?";
+const question = "Trong tài liệu Sổ QA 0726, mã đánh dấu là gì?";
 const excerpt = "Mã đánh dấu trong sổ thử nghiệm là QAWORKER.";
 const send = () => POST(new Request("https://qa.example.invalid/api/chat", {
   method: "POST", headers: { "Content-Type": "application/json" },
@@ -27,18 +27,18 @@ describe("DeepSeek replies on the chat route", () => {
     vi.stubEnv("OG_AI_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     vi.mocked(recordUnanswered).mockResolvedValue(undefined);
     vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(question, [], []), missingFeed: undefined,
-      resources: [{ number: 1, kind: "document", title: "Sổ QA", excerpt }] });
+      resources: [{ number: 1, kind: "document", title: "Sổ QA 0726", excerpt }] });
   });
   afterEach(() => vi.unstubAllEnvs());
 
   it("retries an empty structured reply in plain mode and still checks evidence", async () => {
     vi.mocked(takeChatModelRequest).mockResolvedValue(true);
     vi.mocked(askAI).mockRejectedValueOnce(new AIProviderError(502, "AI_EMPTY_RESPONSE")).mockResolvedValueOnce(JSON.stringify({
-      status: "answered", answer: "Mã đánh dấu là QAWORKER.", evidence: [{ id: 1, quote: excerpt }],
+      status: "answered", answer: "Mã đánh dấu trong Sổ QA 0726 là QAWORKER.", evidence: [{ id: 1, quote: excerpt }],
     }));
     const response = await send();
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ answer: "Mã đánh dấu là QAWORKER.", sources: [{ title: "Sổ QA" }] });
+    expect(await response.json()).toMatchObject({ answer: "Mã đánh dấu trong Sổ QA 0726 là QAWORKER.", sources: [{ title: "Sổ QA 0726" }] });
     expect(vi.mocked(askAI).mock.calls[0][2].jsonSchema).toBeDefined();
     expect(vi.mocked(askAI).mock.calls[1][2].jsonSchema).toBeUndefined();
     expect(vi.mocked(askAI).mock.calls[1][2].timeout).toBeLessThanOrEqual(15_000);
@@ -51,5 +51,13 @@ describe("DeepSeek replies on the chat route", () => {
     expect(await (await send()).json()).toMatchObject({ needsContact: true });
     expect(askAI).toHaveBeenCalledTimes(1);
     expect(recordUnanswered).toHaveBeenCalledWith(question, "invalid_reply");
+  });
+
+  it("does not use a number in a source title as evidence for a quantity", async () => {
+    vi.mocked(takeChatModelRequest).mockResolvedValue(true);
+    vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Mã là QAWORKER và áp dụng cho 0726 con.",
+      evidence: [{ id: 1, quote: excerpt }] }));
+    expect(await (await send()).json()).toMatchObject({ needsContact: true });
+    expect(recordUnanswered).toHaveBeenCalledWith(question, "bad_evidence");
   });
 });

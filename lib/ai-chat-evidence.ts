@@ -128,7 +128,11 @@ export function groundedReply(reply: Extract<ModelReply, { status: "answered" }>
     evidence.push({ source, quote: oneLine(quote) });
   }
   const supplied = new Set(evidence.flatMap(({ quote }) => numericalFacts(quote)));
-  if (!numericalFacts(reply.answer).every(fact => supplied.has(fact))) return null;
+  const answerWithoutTitles = evidence.reduce((text, { source }) => {
+    const title = oneLine(source.title);
+    return source.kind === "document" && title ? text.replaceAll(title, " ") : text;
+  }, oneLine(reply.answer));
+  if (!numericalFacts(answerWithoutTitles).every(fact => supplied.has(fact))) return null;
 
   const answerIntent = chatIntent(reply.answer);
   if ((answerIntent === "price" && question.intent !== "price") ||
