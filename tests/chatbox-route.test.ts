@@ -43,6 +43,17 @@ describe("DeepSeek replies on the chat route", () => {
         sources: [{ title: "Sổ QA 0726" }], needsContact: false });
     });
 
+  it("accepts a short quote backed by its sentence and a reference printed in the source title", async () => {
+    const input = "QA 0726, mã đánh dấu là gì?";
+    const answer = "Mã đánh dấu QA 0726 là QAWORKER.";
+    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined,
+      resources: [document] });
+    vi.mocked(takeChatModelRequest).mockResolvedValue(true);
+    vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer,
+      evidence: [{ id: 1, quote: "QAWORKER" }] }));
+    expect(await (await send(input)).json()).toMatchObject({ answer, needsContact: false, sources: [{ title: document.title }] });
+  });
+
   it("rejects a passage unrelated to the customer's question, even if the lookup matched words in its title", async () => {
     const input = "QA 0726 có được đổi bao rách không?";
     vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined,
@@ -88,7 +99,7 @@ describe("DeepSeek replies on the chat route", () => {
 
   it("does not use a number in a source title as evidence for a quantity", async () => {
     vi.mocked(takeChatModelRequest).mockResolvedValue(true);
-    vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Mã là QAWORKER và áp dụng cho 0726 con.",
+    vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Mã là QAWORKER và áp dụng cho QA 0726 con.",
       evidence: [{ id: 1, quote: excerpt }] }));
     expect(await (await send()).json()).toMatchObject({ needsContact: true });
     expect(recordUnanswered).toHaveBeenCalledWith(question, "bad_evidence");

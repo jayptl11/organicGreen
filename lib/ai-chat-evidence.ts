@@ -80,10 +80,10 @@ function productRelevant(resource: ChatResource, question: Question, quote: stri
   if (resource.kind === "product" || question.documentRequest) return true;
   if (question.intent !== "product" || question.names.length) return false;
 
-  // A general question can use an approved document when its actual quote matches the topic.
-  const quoteTerms = new Set(aiSearchTokens(quote));
-  const matches = new Set(aiSearchTokens(question.key).filter(term => term !== "ma" && quoteTerms.has(term)));
-  return matches.size >= 2;
+  const queryTerms = new Set(aiSearchTokens(question.key).filter(term => term !== "ma"));
+  const matchesTopic = (passage: string) => new Set(aiSearchTokens(passage).filter(term => queryTerms.has(term))).size >= 2;
+  return matchesTopic(quote) || resource.excerpt.split(/(?<=[.!?])\s+|\n+/).some(sentence =>
+    oneLine(sentence).includes(oneLine(quote)) && matchesTopic(sentence));
 }
 
 function sourceAllowed(source: ChatResource, question: Question, quote: string) {
@@ -136,7 +136,12 @@ export function groundedReply(reply: Extract<ModelReply, { status: "answered" }>
   const supplied = new Set(evidence.flatMap(({ quote }) => numericalFacts(quote)));
   const answerWithoutTitles = evidence.reduce((text, { source }) => {
     const title = oneLine(source.title);
-    return source.kind === "document" && title ? text.replaceAll(title, " ") : text;
+    if (source.kind !== "document" || !title) return text;
+    return text.replaceAll(title, " ").replace(/\b[A-Z]{2,8} \d{2,}\b/g, (label, offset: number, answer: string) => {
+      // A verified reference such as QA 0726 is a label. Keep its number when it has a unit.
+      const [fact] = numericalFacts(answer.slice(offset, offset + label.length + 24));
+      return hasPhrase(title, label) && fact === label.split(" ")[1] ? " " : label;
+    });
   }, oneLine(reply.answer));
   if (!numericalFacts(answerWithoutTitles).every(fact => supplied.has(fact))) return null;
 
