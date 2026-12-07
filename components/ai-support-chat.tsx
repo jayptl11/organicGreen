@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Phone, Send } from "lucide-react";
-import { Fragment, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, ArrowRight, CircleCheck, Phone, Send } from "lucide-react";
+import { Fragment, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { requestConsultation } from "@/app/actions";
 import type { ChatMessage, ChatPhone, ChatSource } from "@/lib/ai-config";
 
@@ -13,28 +13,48 @@ function ChatConsultation({ submission, onClose }: { submission: string; onClose
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
-  const firstField = useRef<HTMLInputElement>(null);
-  useEffect(() => { firstField.current?.focus(); }, []);
-  if (result.success) return <div className="ai-chat-consult">
-    <span role="status">Đã nhận yêu cầu. Organic Green sẽ liên hệ theo số bạn cung cấp.</span>
-    <div className="ai-chat-consult-actions"><button type="button" className="button outline" onClick={onClose}>Quay lại chat</button></div>
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { title.current?.focus({ preventScroll: true }); }, [result.success]);
+  const back = <button type="button" className="ai-chat-consult-back" onClick={onClose} disabled={pending}>
+    <ArrowLeft size={16} aria-hidden="true" /> Quay lại chat
+  </button>;
+  if (result.success) return <div className="ai-chat-consult ai-chat-consult-success">
+    <div className="ai-chat-consult-heading" role="status">
+      <span className="ai-chat-consult-icon"><CircleCheck size={21} aria-hidden="true" /></span>
+      <div>
+        <h2 ref={title} tabIndex={-1}>Đã nhận yêu cầu</h2>
+        <small>Đội tư vấn sẽ gọi lại theo số bạn đã gửi.</small>
+      </div>
+    </div>
+    {back}
   </div>;
-  return <form className="ai-chat-consult" action={action} aria-label="Để lại số điện thoại">
+  return <form className="ai-chat-consult" action={action} aria-labelledby="ai-chat-consult-title">
+    <div className="ai-chat-consult-heading">
+      <span className="ai-chat-consult-icon"><Phone size={19} aria-hidden="true" /></span>
+      <div>
+        <h2 id="ai-chat-consult-title" ref={title} tabIndex={-1}>Để lại số điện thoại</h2>
+        <small>Đội tư vấn Organic Green sẽ gọi lại cho bạn.</small>
+      </div>
+    </div>
     <input type="hidden" name="submission" value={submission} />
     <label className="trap" aria-hidden="true">Website công ty<input name="company_site" tabIndex={-1} autoComplete="off" /></label>
-    <label>Họ tên<input ref={firstField} name="name" required autoComplete="name" maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
-    <label>Số điện thoại<input name="phone" type="tel" required autoComplete="tel" maxLength={25} value={phone} onChange={event => setPhone(event.target.value)} /></label>
-    <label>Lời nhắn (không bắt buộc)<textarea name="message" rows={2} maxLength={1000} value={message} onChange={event => setMessage(event.target.value)} /></label>
-    {result.error && <span role="alert">{result.error}</span>}
+    <div className="ai-chat-consult-fields">
+      <label>Họ tên<input name="name" required autoComplete="name" placeholder="Nhập họ tên" maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
+      <label>Số điện thoại<input name="phone" type="tel" required autoComplete="tel" placeholder="Nhập số điện thoại" maxLength={25} value={phone} onChange={event => setPhone(event.target.value)} /></label>
+      <label><span>Lời nhắn <small>(không bắt buộc)</small></span><textarea name="message" rows={2} placeholder="Ví dụ: Tư vấn thức ăn cho gà con" maxLength={1000} value={message} onChange={event => setMessage(event.target.value)} /></label>
+    </div>
+    {result.error && <span className="ai-chat-consult-error" role="alert">{result.error}</span>}
     <div className="ai-chat-consult-actions">
-      <button type="submit" className="button" disabled={pending}>{pending ? "Đang gửi…" : "Gửi tư vấn"}</button>
-      <button type="button" className="button outline" onClick={onClose} disabled={pending}>Đóng</button>
+      <button type="submit" className="button ai-chat-consult-send" disabled={pending}>
+        {pending ? "Đang gửi…" : "Gửi yêu cầu"} <ArrowRight size={17} aria-hidden="true" />
+      </button>
+      {back}
     </div>
   </form>;
 }
 
-export function AISupportChat({ open, welcome, phones, zalo, messenger }: {
-  open: boolean; welcome: string; phones: ChatPhone[]; zalo: string; messenger: string;
+export function AISupportChat({ open, welcome, phones, zalo, messenger, children }: {
+  open: boolean; welcome: string; phones: ChatPhone[]; zalo: string; messenger: string; children: ReactNode;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -111,5 +131,6 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger }: {
       <button className="button" type="submit" aria-label="Gửi câu hỏi" disabled={pending || !input.trim()}><Send size={18} aria-hidden="true" /></button>
     </form>
     <small className="ai-chat-privacy">Chat dùng AI để hỗ trợ tra cứu. Bạn nhập thông tin liên hệ trong form tư vấn. <Link href="/chinh-sach-bao-mat">Bảo mật</Link></small>
+    {children}
   </div>;
 }
