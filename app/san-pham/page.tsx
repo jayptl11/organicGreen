@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicMasthead, ProductCard } from "@/components/public";
-import { ProductFinder } from "@/components/product-finder";
+import { CatalogFilters } from "@/components/product-finder";
 import { animals, catalogUrl, categories, dupeKey, param, type Query } from "@/lib/catalog";
 import { listProducts } from "@/lib/data";
 
@@ -37,21 +37,21 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
     <div className="og-public-wrap og-catalog-body og-public-section">
       <nav className="filters og-public-segments" aria-label="Danh mục sản phẩm">
         {options.map(([key, label]) => <Link key={key} className={"chip" + (key === category ? " active" : "")}
-          href={catalogUrl({ danhmuc: key })} aria-current={key === category ? "true" : undefined}>{label}</Link>)}
+          href={catalogUrl({ danhmuc: key })} scroll={false} aria-current={key === category ? "true" : undefined}>{label}</Link>)}
       </nav>
-      {available.length > 0 && <ProductFinder full key={catalogUrl(current)} category={category}
-        selected={{ animal, stage, group, search }} items={available.map((item) => ({ animal: item.animal, stage: item.stage, group: item.group_name }))} />}
+      {available.length > 0 && <CatalogFilters category={category} selected={{ animal, stage, group }} search={search}
+        items={available.map((item) => ({ animal: item.animal, stage: item.stage, group: item.group_name }))} />}
       {shown.length > 0 && <div className="result-bar">
-        <p className="dim">{matches.length} sản phẩm{animal && Object.hasOwn(animals, animal) ? " · " + animals[animal as keyof typeof animals] : ""}{stage ? " · " + stage : ""}</p>
-        {hasFilters && <Link className="inline-link" href={categoryLink}>Bỏ bộ lọc</Link>}
+        <p className="dim" role="status">{matches.length} sản phẩm{animal && Object.hasOwn(animals, animal) ? " · " + animals[animal as keyof typeof animals] : ""}{stage ? " · " + stage : ""}</p>
+        {hasFilters && <Link className="inline-link" href={categoryLink} scroll={false}>Bỏ bộ lọc</Link>}
       </div>}
       {shown.length ? <div className="product-grid">{shown.map((item) => <ProductCard item={item} key={item.id} />)}</div>
         : <section className="empty catalog-empty">
           <h2>{available.length ? "Không tìm thấy sản phẩm phù hợp" : "Danh mục này chưa có sản phẩm"}</h2>
           <p>{available.length ? "Thử từ khóa khác hoặc xem lại các sản phẩm trong danh mục." : "Bạn có thể xem các danh mục khác hoặc liên hệ Organic Green để được hỗ trợ."}</p>
           <div className="product-actions">
-            {available.length ? <Link className="button outline" href={categoryLink}>Bỏ bộ lọc</Link> :
-              <Link className="button outline" href="/san-pham">Xem tất cả sản phẩm</Link>}
+            {available.length ? <Link className="button outline" href={categoryLink} scroll={false}>Bỏ bộ lọc</Link> :
+              <Link className="button outline" href="/san-pham" scroll={false}>Xem tất cả sản phẩm</Link>}
             <Link className="button" href="/lien-he#nhan-tu-van">Nhận tư vấn</Link>
           </div>
         </section>}
