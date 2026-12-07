@@ -1,21 +1,14 @@
 import { animals, catalogUrl, type Product } from "./catalog";
 import { listProducts } from "./data";
-import { legacyArticlePath, legacyArticles } from "./legacy-articles";
-import { readSection } from "./site-content-data";
 import type { ChatResource, ChatReply } from "./ai-chat-evidence";
+import { chatPublicSources, publicInstallAnswer } from "./ai-chat-public";
 import { aiSearchTokens, chatKey, chatQuestion, normalizeChatGreeting, overview } from "./ai-chat-query";
 import { findAIDocumentExcerpts } from "./ai-documents";
 
 const tokens = (text: string) => new Set(aiSearchTokens(text));
-const stripMarkup = (text: string) => text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 type Source = Omit<ChatResource, "number">;
 type IndexedSource = Source & { terms: Set<string> };
 
-const archiveIndex: IndexedSource[] = legacyArticles.map((item) => ({
-  title: `${item.title} (${item.date})`, href: legacyArticlePath(item.slug), kind: "archive",
-  excerpt: `Bài lưu trữ, ngày đăng ${item.date}. ${stripMarkup(item.body).slice(0, 1100)}`,
-  terms: tokens(item.title + " " + item.excerpt),
-}));
 let cachedProducts: { versions: string; index: IndexedSource[] } | undefined;
 
 function indexProducts(products: Product[]) {
@@ -71,6 +64,8 @@ export async function chatSources(question: string, previous: string[]) {
     : undefined;
   const early = (direct: ChatReply) => ({ direct, hints, missingFeed, resources: [] as ChatResource[] });
   if (hints.intent === "catalogue") return early(summary);
+  const install = publicInstallAnswer(hints);
+  if (install) return early(install);
   if (hints.names.length > 1 && hints.intent === "product" && !hints.codes.length && !hints.documentRequest) {
     return early({ answer: `Bạn muốn tìm thức ăn cho ${hints.names.map(({ label }) => label).join(" hay ")}?`, sources: [], needsContact: false });
   }
@@ -90,24 +85,20 @@ export async function chatSources(question: string, previous: string[]) {
     : hints.directFeed.length ? catalogueAnswer(hints.directFeed, true) : null);
   if (direct) return early(direct);
 
-  const [about, contact] = await Promise.all([readSection("about-story"), readSection("contact-details")]);
+  const website = await chatPublicSources(hints, query);
   const codeSet = new Set(hints.codes.map(({ code }) => code));
   const stageCodes = new Set(hints.stageFeed.map(({ code }) => code));
-  const ranked = [...indexProducts(products), ...archiveIndex].map((item) => {
+  const ranked = indexProducts(products).map((item) => {
     const boost = item.code && codeSet.has(item.code) ? 150 : item.code && stageCodes.has(item.code) ? 55 :
       hints.species?.key && item.animal === hints.species.key ? 22 : 0;
     const lexical = [...item.terms].filter((term) => query.has(term)).length;
     const score = boost || lexical >= 2 ? boost + lexical : 0;
     return { item, score };
   }).filter(({ score }) => score > 0).sort((a, b) => b.score - a.score).slice(0, 4);
-  const company = { kind: "company" as const, title: "Giới thiệu Organic Green", href: "/gioi-thieu", excerpt: [about.values.description,
-    about.values.formation, about.values.chain, about.values.mission].filter(Boolean).join("\n").slice(0, 1600) };
-  const help = { kind: "contact" as const, title: "Liên hệ Organic Green", href: "/lien-he#nhan-tu-van", excerpt: [contact.values.company,
-    contact.values.address, contact.values.phone, contact.values.backupPhone, contact.values.email].filter(Boolean).join(" · ") };
   const listing = { kind: "catalogue" as const, title: "Tổng quan danh mục thức ăn", href: "/san-pham?danhmuc=thuc-an", excerpt: summary.answer };
   const sources: Source[] = [
     ...ranked.map(({ item: { terms: _terms, ...item } }) => item), ...documents.map((doc) => ({ ...doc, kind: "document" as const })),
-    listing, company, help,
+    ...website, listing,
   ];
   return { direct: null, hints, missingFeed, resources: sources.map((source, index) => ({ number: index + 1, ...source })) };
 }

@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { chatSources } from "@/lib/ai-chat";
+import { groundedReply } from "@/lib/ai-chat-evidence";
+import { communityFeed } from "@/lib/community-data";
+import { findAIDocumentExcerpts } from "@/lib/ai-documents";
+import { readSections, resolveSiteContent } from "@/lib/site-content-data";
+
+vi.mock("@/lib/data", () => ({ listProducts: async () => [] }));
+vi.mock("@/lib/community-data", () => ({ communityFeed: vi.fn() }));
+vi.mock("@/lib/ai-documents", () => ({ findAIDocumentExcerpts: vi.fn() }));
+vi.mock("@/lib/site-content-data", async (original) => ({
+  ...await original<typeof import("@/lib/site-content-data")>(), readSections: vi.fn(),
+}));
+vi.mock("@/lib/legacy-articles", () => ({
+  legacyArticlePath: (slug: string) => `/kien-thuc/${slug}`,
+  legacyArticles: [{ title: "Chọn thiết bị nhà kho", slug: "thiet-bi-kho", date: "2025-08-01",
+    body: "<p>Ghi chú lịch sử của trại. </p>".repeat(95) + "<p>Sàng phân loại hạt có lưới thép và dùng động cơ điện.</p>" }],
+}));
+
+describe("public website sources for chat", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(readSections).mockImplementation(async keys => Object.fromEntries(keys.map(key => [key,
+      resolveSiteContent(key, key === "contact-details" ? { content: { taxCode: "0123456789" }, revision: 3 } : undefined),
+    ])) as Awaited<ReturnType<typeof readSections>>);
+    vi.mocked(communityFeed).mockResolvedValue([]);
+    vi.mocked(findAIDocumentExcerpts).mockResolvedValue([]);
+  });
+
+  it("answers how to install on iPhone from the same published guide as the page", async () => {
+    const { direct } = await chatSources("Cài Organic Green trên iPhone sao vậy?", []);
+    expect(direct).toMatchObject({ sources: [{ href: "/tai-ve#ios-heading" }], needsContact: false });
+    expect(direct?.answer).toContain("Chia sẻ");
+    expect(direct?.answer).toContain("Thêm vào Màn hình chính");
+    expect(direct?.answer).not.toContain("Google Chrome");
+  });
+
+  it("finds members and milestones on the public company pages", async () => {
+    const members = await chatSources("Chuỗi Organic Green có những công ty thành viên nào?", []);
+    expect(members.resources).toEqual(expect.arrayContaining([
+      expect.objectContaining({ href: "/gioi-thieu", excerpt: expect.stringContaining("Winfood") }),
+    ]));
+    const history = await chatSources("Lịch sử Nam Thành từ khi thành lập như thế nào?", []);
+    expect(history.resources).toEqual(expect.arrayContaining([
+      expect.objectContaining({ href: "/#gioi-thieu-trang-chu", excerpt: expect.stringContaining("2004") }),
+    ]));
+  });
+
+  it("uses the public contact settings for the current tax code", async () => {
+    const { resources, hints } = await chatSources("Mã số thuế của công ty là gì?", []);
+    const contact = resources.find(source => source.kind === "contact")!;
+    expect(groundedReply({ status: "answered", answer: "Mã số thuế là 0123456789.",
+      evidence: [{ id: contact.number, quote: "Mã số thuế 0123456789" }] }, hints, resources, "2026-12-07"))
+      .toMatchObject({ sources: [{ href: "/lien-he#nhan-tu-van" }], needsContact: false });
+  });
+
+  it("searches all of an article and keeps uploaded documents available", async () => {
+    vi.mocked(findAIDocumentExcerpts).mockResolvedValue([{ title: "Tài liệu thiết bị", excerpt: "Sàng phân loại hạt cần được vệ sinh định kỳ." }]);
+    const { resources, hints } = await chatSources("Bài viết nào nói về sàng phân loại hạt?", []);
+    const article = resources.find(source => source.href === "/kien-thuc/thiet-bi-kho")!;
+    const quote = "Sàng phân loại hạt có lưới thép và dùng động cơ điện.";
+    expect(article.excerpt).toContain(quote);
+    expect(resources).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "document", title: "Tài liệu thiết bị" })]));
+    expect(groundedReply({ status: "answered", answer: quote, evidence: [{ id: article.number, quote }] }, hints, resources,
+      "2026-12-07")?.sources[0].href).toBe("/kien-thuc/thiet-bi-kho");
+  });
+
+  it("uses the approved public feed and masks contact data in community excerpts", async () => {
+    vi.mocked(communityFeed).mockResolvedValue([{ id: "public-post", slug: "phoi-rom", author_name: "Tác giả mẫu", likes: 0, pinned: false,
+      published_at: "2026-12-01", content: { title: "Kinh nghiệm phơi rơm", topic: "kinh-nghiem", body: "Phơi rơm ở sân thoáng. Email mẫu qa@example.invalid.", images: [], video: null } }]);
+    const { resources } = await chatSources("Cộng đồng chia sẻ kinh nghiệm phơi rơm ở đâu?", []);
+    const post = resources.find(source => source.kind === "community");
+    expect(communityFeed).toHaveBeenCalledWith({ limit: 24 });
+    expect(post).toMatchObject({ href: "/cong-dong/bai-viet/phoi-rom", excerpt: expect.stringContaining("[email]") });
+    expect(post?.excerpt).not.toContain("qa@example.invalid");
+    expect(post?.excerpt).not.toContain("Tác giả mẫu");
+  });
+});

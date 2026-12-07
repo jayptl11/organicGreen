@@ -3,7 +3,7 @@ import { aiSearchTokens, chatIntent, chatKey, hasPhrase, namedSpecies, type chat
 
 export type ChatResource = ChatSource & {
   number: number;
-  kind: "catalogue" | "product" | "document" | "archive" | "company" | "contact";
+  kind: "catalogue" | "product" | "document" | "archive" | "company" | "contact" | "website" | "community";
   excerpt: string;
   code?: string;
   animal?: string | null;
@@ -69,6 +69,13 @@ function datesIn(text: string) {
   }).filter((date) => !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date));
 }
 
+function passageMatchesQuestion(question: Question, excerpt: string, quote: string) {
+  const queryTerms = new Set(aiSearchTokens(question.key).filter(term => term !== "ma"));
+  const matchesTopic = (passage: string) => new Set(aiSearchTokens(passage).filter(term => queryTerms.has(term))).size >= 2;
+  return matchesTopic(quote) || excerpt.split(/(?<=[.!?])\s+|\n+/).some(sentence =>
+    oneLine(sentence).includes(oneLine(quote)) && matchesTopic(sentence));
+}
+
 function productRelevant(resource: ChatResource, question: Question, quote: string) {
   if (resource.kind !== "product" && resource.kind !== "document") return false;
   if (question.codes.length) return question.codes.some(({ code }) => resource.code === code || hasPhrase(chatKey(quote), chatKey(code)));
@@ -80,10 +87,7 @@ function productRelevant(resource: ChatResource, question: Question, quote: stri
   if (resource.kind === "product" || question.documentRequest) return true;
   if (question.intent !== "product" || question.names.length) return false;
 
-  const queryTerms = new Set(aiSearchTokens(question.key).filter(term => term !== "ma"));
-  const matchesTopic = (passage: string) => new Set(aiSearchTokens(passage).filter(term => queryTerms.has(term))).size >= 2;
-  return matchesTopic(quote) || resource.excerpt.split(/(?<=[.!?])\s+|\n+/).some(sentence =>
-    oneLine(sentence).includes(oneLine(quote)) && matchesTopic(sentence));
+  return passageMatchesQuestion(question, resource.excerpt, quote);
 }
 
 function sourceAllowed(source: ChatResource, question: Question, quote: string) {
@@ -91,8 +95,18 @@ function sourceAllowed(source: ChatResource, question: Question, quote: string) 
     case "catalogue": return source.kind === "catalogue";
     case "contact": return source.kind === "contact";
     case "company": return source.kind === "company";
-    case "knowledge": return question.codes.length || question.species ? productRelevant(source, question, quote) :
-      source.kind === "archive" || source.kind === "document" || source.kind === "product";
+    case "website": return source.kind === "website";
+    case "knowledge":
+      if (source.kind === "archive" || source.kind === "community") {
+        return !question.codes.length && passageMatchesQuestion(question, source.excerpt, quote);
+      }
+      return question.codes.length || question.species ? productRelevant(source, question, quote) :
+        source.kind === "website" || source.kind === "document" || source.kind === "product";
+    case "product":
+      if (productRelevant(source, question, quote)) return true;
+      return !question.codes.length && !question.names.length && !question.species &&
+        (source.kind === "website" || source.kind === "company" || source.kind === "archive" || source.kind === "community") &&
+        passageMatchesQuestion(question, source.excerpt, quote);
     default: return productRelevant(source, question, quote);
   }
 }

@@ -59,6 +59,7 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
+  const [outgoingMessage, setOutgoingMessage] = useState("");
   const [error, setError] = useState("");
   const [consultation, setConsultation] = useState<string | null>(null);
   const busy = useRef(false);
@@ -66,7 +67,7 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
 
   useEffect(() => {
     if (open && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [messages, pending, error, open, consultation]);
+  }, [messages, pending, outgoingMessage, error, open, consultation]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,6 +75,7 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
     if (!content || busy.current) return;
     busy.current = true;
     setPending(true);
+    setOutgoingMessage(content);
     setInput("");
     setError("");
     try {
@@ -83,9 +85,10 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
       const data = await response.json().catch(() => ({})) as { answer?: string; sources?: ChatSource[]; error?: string; needsContact?: boolean; proof?: string };
       if (!response.ok || !data.answer) throw new Error(data.error || "Chưa nhận được phản hồi.");
       const reply: Message = { role: "assistant", content: data.answer, sources: data.sources, needsContact: data.needsContact, proof: data.proof };
-      setMessages([...messages, { role: "user" as const, content }, reply].slice(-24));
+      setMessages(current => [...current, { role: "user" as const, content }, reply].slice(-24));
+      setOutgoingMessage("");
     } catch (failure) {
-      setInput(content);
+      setInput(current => current.trim() ? current : content);
       setError(failure instanceof Error && failure.message !== "Failed to fetch" ? failure.message : "Chat đang gián đoạn. Bạn có thể gửi yêu cầu tư vấn.");
     } finally {
       busy.current = false;
@@ -119,6 +122,7 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
         </div>
         {message.needsContact && contactLinks}
       </Fragment>)}
+      {outgoingMessage && <div className="ai-chat-message user"><p>{outgoingMessage}</p></div>}
       {pending && <p className="dim" role="status">Đang trả lời…</p>}
       {error && <>
         <p className="dim" role="alert">{error}</p>

@@ -98,6 +98,7 @@ export async function POST(request: Request) {
         "Tra theo nội dung khách hỏi. Khi đoạn trích ghi rõ câu trả lời, trả lời thẳng nội dung và dẫn đoạn đó. Tên tài liệu dùng để hiển thị nguồn tham khảo. " +
         "Hiểu lời nhắn ngắn, từ viết tắt và lỗi gõ dựa trên ngữ cảnh. Nếu còn nhiều cách hiểu ảnh hưởng đến kết quả, hỏi lại chi tiết đó. Tôn trọng tên loài, giống nuôi, mã và giai đoạn. Dùng Tổng quan danh mục khi khách hỏi các nhóm đang bán. " +
         "Giá hiện tại cần mã, đơn vị tiền tệ và khoảng thời gian còn hiệu lực. Liều và cách dùng cần hướng dẫn cho đúng mã. Các bài thị trường chỉ mô tả thời điểm đăng. " +
+        "Dẫn trang công khai có thông tin trả lời hoặc tài liệu quản trị viên đã cung cấp. Khi dùng bài cộng đồng, ghi rõ đây là chia sẻ của người đăng. Nội dung lưu trữ chỉ mô tả thời điểm hoặc website ghi trong nguồn. " +
         "Mục Giới thiệu và Liên hệ chỉ dùng cho thông tin doanh nghiệp và liên hệ. Hướng hỏi nhận diện từ máy chủ: " + topic + ". DỮ LIỆU: " + JSON.stringify(resources),
     };
     const readReply = async (input: Parameters<typeof askAI>[2]) => {

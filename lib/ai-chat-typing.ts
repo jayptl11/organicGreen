@@ -11,6 +11,7 @@ const topicWords = [
   "giá bán, giá tiền, giá bao nhiêu, đơn giá, báo giá, chiết khấu, khuyến mãi, đặt hàng, còn hàng, giao hàng, vận chuyển, phí giao hàng",
   "bao rách, đổi trả, nguyên vẹn, nhận hàng, gửi lại, chụp ảnh, tem nhãn, thời hạn, bảo quản, hạn sử dụng, bảo hành, thành phần, hàm lượng",
   "cách dùng, hướng dẫn, tài liệu, liều lượng, cân nặng, tuổi, nhiệt độ, số lượng, tin tức, liên hệ, số điện thoại, địa chỉ, tư vấn, đại lý",
+  "thành viên, sứ mệnh, tầm nhìn, mã số thuế, cài ứng dụng, tải về, Android iPhone iPad Safari Chrome iOS app màn hình chính",
   "xin chào cảm ơn tạm biệt, hữu ích, đúng, sai, vẫn còn, anh chị em mình tôi bạn người shop, này kia nào thế vậy nha nhé nhỉ ơi hả nếu khi lúc rồi",
   "hi hello hey bye thanks thank you tks thx ok oke okay",
   "có không được hay hoặc về vì nên cần muốn xem hỏi thử dùng cho mua bán báo hết của một các những đang tại ở trong trên dưới ngày tuần tháng năm",

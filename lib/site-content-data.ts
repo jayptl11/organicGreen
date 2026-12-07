@@ -29,6 +29,12 @@ export async function readSection<K extends SectionKey>(key: K): Promise<Section
   return resolveSiteContent(key, rows.find((row) => row.section === key));
 }
 
+export async function readSections<K extends SectionKey>(keys: readonly K[]): Promise<{ [P in K]: SectionContent<P> }> {
+  const rows = await readSiteContent();
+  return Object.fromEntries(keys.map(key => [key, resolveSiteContent(key, rows.find(row => row.section === key))])) as
+    { [P in K]: SectionContent<P> };
+}
+
 export async function readSiteContact() {
   const { values } = await readSection("contact-details");
   return contactDisplay(values);
