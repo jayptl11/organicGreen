@@ -15,6 +15,8 @@ describe("Vietnamese chat questions", () => {
     ["Mùa mưa nuôi gà", "ga"], ["Lợn con", "heo"], ["lon con", "heo"], ["heo", "heo"], ["ngan", "ngan-vit"],
     ["VITT con", "ngan-vit"], ["vitj con", "ngan-vit"], ["gaf con", "ga"], ["bo", "trau-bo"], ["Trâu ạ", "trau-bo"], ["gà conn", "ga"], ["GAA", "ga"],
     ["chim bồ câu", "bồ câu"], ["Có thức ăn cho bo cau không?", "bồ câu"], ["cám cho chó", "chó"], ["dúi", "dúi"],
+    ["có thức ăn cho chimm cò j k", "chim"], ["có cám cho chimm canh k", "chim cảnh"], ["cám cho mèoo", "mèo"],
+    ["ngann ngua benh cho ga", "ga"],
     ["Hỗ trợ ngăn chặn", ""], ["Bổ sung vitamin", ""], ["mùa mưa", ""], ["mẹo sử dụng", ""],
   ])("recognizes the intended animal in %s", (input, expected) => {
     expect(namedSpecies(input).map(({ key, label }) => key ?? label).join(",")).toBe(expected);
@@ -61,6 +63,18 @@ describe("Vietnamese chat questions", () => {
     expect(chatQuestion("bồ câu", [], [...demoProducts, item]).missingAnimal).toBeUndefined();
     expect(chatQuestion("gà", [], demoProducts).missingAnimal).toBeUndefined();
     expect(chatQuestion("chim", [], demoProducts).missingAnimal).toBe("chim");
+  });
+
+  it("keeps the animal in the latest message and checks the catalogue for a misspelled bird name", () => {
+    const input = "có thức ăn cho chimm cò j k";
+    const previous = ["có thức ăn cho bồ câu không?"];
+    const result = chatQuestion(input, previous, demoProducts);
+    expect(result.missingAnimal).toBe("chim");
+    expect(result.context).toContain("chim cò");
+    const birdFeed = { ...demoProducts[0], id: "qa-chim", animal: "khac" as const, name: "Thức ăn cho chim cảnh" };
+    const withFeed = chatQuestion(input, previous, [...demoProducts, birdFeed]);
+    expect(withFeed.missingAnimal).toBeUndefined();
+    expect(withFeed.feeds).toContain(birdFeed);
   });
 });
 

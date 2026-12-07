@@ -18,6 +18,7 @@ const speciesNames = {
 const birds = ["bồ câu", "cút", "vẹt", "chim yến", "chim cảnh", "chim"];
 const otherSpecies = [...birds, "chó", "mèo", "thỏ", "dê", "cừu", "cá", "tôm", "dúi", "ếch", "ngựa"];
 const literalAnimals = Object.values(speciesNames).flat();
+const knownAnimalNames = new Set([...literalAnimals, ...otherSpecies]);
 const exactOnly = new Set(["cho", "ca", "de", "meo", "tom", "cuu", "tho"]);
 const spelling = new Map([["gaf", "gà"], ["vitj", "vịt"], ["lonj", "lợn"], ["traau", "trâu"]]);
 const limits = /^(con|bao|lit|kg|g|gam|tan|ngay|tuan|thang|nam|tuoi|lan|phan|dong|vnd|k)$/;
@@ -38,7 +39,10 @@ function subjectOf(key: string) {
 }
 
 function normalizeAnimalWords(raw: string) {
-  const words = chatWords(raw).split(" ");
+  const words = chatWords(raw).split(" ").map(word => {
+    const shortened = word.replace(/(\p{L})\1+$/u, "$1");
+    return knownAnimalNames.has(shortened) ? shortened : word;
+  });
   return words.map((word, i) => {
     if (word === "bo" && ["sung", "cau", "qua"].includes(words[i + 1])) return word;
     if (word === "ngan" && ["ngua", "chan", "hang"].includes(words[i + 1])) return "ngăn";
@@ -46,16 +50,18 @@ function normalizeAnimalWords(raw: string) {
     if (/[^a-z]/.test(word) || exactOnly.has(word)) return word;
     const corrected = spelling.get(word);
     if (corrected) return corrected;
-    const candidates = literalAnimals.filter((name) => chatKey(name) === word || chatKey(name) === word.replace(/([a-z])\1$/, "$1"));
+    const shortened = word.replace(/([a-z])\1+$/, "$1");
+    const candidates = literalAnimals.filter((name) => chatKey(name) === word || chatKey(name) === shortened);
     return candidates.length === 1 ? candidates[0] : word;
   }).join(" ");
 }
 
 export function namedSpecies(text: string): Species[] {
   const words = normalizeAnimalWords(text);
-  const other = otherSpecies.find((name) => hasPhrase(words, name) || (birds.includes(name) && hasPhrase(chatKey(text), `chim ${chatKey(name)}`)) ||
-    (name.includes(" ") && hasPhrase(chatKey(text), chatKey(name))) ||
-    subjectOf(chatKey(text)) === chatKey(name));
+  const key = chatKey(words);
+  const other = otherSpecies.find((name) => hasPhrase(words, name) || (birds.includes(name) && hasPhrase(key, `chim ${chatKey(name)}`)) ||
+    (name.includes(" ") && hasPhrase(key, chatKey(name))) ||
+    subjectOf(key) === chatKey(name));
   // Keep the whole species name together, especially "bồ câu" and "chim cút".
   const livestockWords = words.replace(/\bbo cau\b/g, "bồ câu");
   const livestock: Species[] = Object.entries(speciesNames).flatMap(([key, names]) =>
@@ -164,7 +170,7 @@ export function chatQuestion(question: string, previous: string[], products: Pro
   const asksToChoose = /\b(an gi|nen an|nen dung|nen chon|cam nao|thuc an nao|san pham nao)\b/.test(key);
   const documentRequest = /\b(tai lieu|huong dan noi bo|file)\b/.test(key);
   return { intent, key, species, names, codes, feeds, stageFeed: contextualStages, documentRequest, follows,
-    context: follows ? [question, ...prior.phrases].join("\n") : question,
+    context: (follows ? [question, ...prior.phrases] : [question]).map(normalizeAnimalWords).join("\n"),
     directCodes: intent === "product" && !requestsFact && simpleCode ? codeMatch.items : [],
     directFeed: intent === "product" && !codes.length && (stageReply || (!requestsFact && choiceIntent.test(key))) ? stageFeed : [],
     missingAnimal: intent === "product" && requestedFeed && !codes.length && !feeds.length ? species?.label : undefined,
