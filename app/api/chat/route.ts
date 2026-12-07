@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { casualChatReply, chatSources } from "@/lib/ai-chat";
+import { casualChatReply, chatSources, missingFeedReply } from "@/lib/ai-chat";
 import { askAI } from "@/lib/ai-provider";
 import { decryptAIKey, readAISettings, takeChatRequest } from "@/lib/ai-store";
 import type { ChatMessage } from "@/lib/ai-config";
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     const question = messages.at(-1)!.content;
     const casualReply = casualChatReply(question);
     if (casualReply) return json({ answer: casualReply, sources: [], needsContact: false });
-    const { direct, resources, sources } = await chatSources(question, messages.at(-3)?.content);
+    const { direct, missingFeed, resources, sources } = await chatSources(question, messages.at(-3)?.content);
     if (direct) return json(direct);
     const output = await askAI(settings, decryptAIKey(settings.encrypted_key), { messages, maxTokens: 700,
       system: "Bạn là trợ lý tư vấn Organic Green. Trả lời tiếng Việt, ngắn gọn, dựa trên dữ liệu website và các đoạn tài liệu do quản trị viên cung cấp dưới đây. " +
@@ -49,6 +49,7 @@ export async function POST(request: Request) {
         "Khi khách chỉ nhắn tuổi, cân nặng hoặc giai đoạn, hiểu đó là thông tin bổ sung cho vật nuôi đang hỏi. Nếu sản phẩm chỉ dành cho giống hoặc hướng nuôi ghi trên nhãn, nói rõ điều kiện này và hỏi thêm khi cần. " +
         "Nếu có sản phẩm phù hợp nhưng thiếu tuổi hoặc cân nặng để chọn cụ thể, nêu lựa chọn có nguồn và hỏi thêm một câu ngắn. Nếu có nhiều mã khớp với mã khách nhập, hãy hỏi khách muốn mã nào. " +
         "Không tự bịa giá, thành phần, liều dùng hay cam kết hiệu quả. Bài thị trường lưu trữ chỉ mô tả ngày đã ghi. " +
+        "Nếu khách nêu rõ một loài và hỏi tìm thức ăn, nhưng không tìm thấy sản phẩm phù hợp cho loài đó trong dữ liệu, trả status no_feed, answer trống và sourceIds rỗng. Không dùng no_feed cho câu hỏi về giá, cách dùng hoặc khi chưa rõ loài. " +
         "Nếu dữ liệu thiếu để trả lời đúng câu hỏi, trả status là contact và để answer trống. Chỉ trả status answered khi có nguồn thực sự hỗ trợ câu trả lời. " +
         'Trả về một JSON object. Ví dụ khi có dữ liệu {"status":"answered","answer":"Câu trả lời","sourceIds":[1,2]}. Khi thiếu dữ liệu trả {"status":"contact","answer":"","sourceIds":[]}. ' +
         "sourceIds là số của các nguồn đã dùng, tối đa 3 nguồn. DỮ LIỆU: " + JSON.stringify(resources),
@@ -62,6 +63,6 @@ export async function POST(request: Request) {
         .slice(0, 3).map((id) => sources[id - 1]);
       if (cited.length) return json({ answer: reply.answer.trim().slice(0, 1800), sources: cited, needsContact: false });
     }
-    return json({ answer: fallback, needsContact: true });
+    return json({ answer: missingFeed ?? (reply?.status === "no_feed" ? missingFeedReply() : fallback), needsContact: true });
   } catch { return json({ error: "Chat đang gián đoạn. Bạn có thể liên hệ Organic Green để được tư vấn.", needsContact: true }, 503); }
 }

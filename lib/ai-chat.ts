@@ -23,6 +23,20 @@ const choosingFeed = /\b(nen dung|nen an|nen chon|(san pham|cam|thuc an|loai|dun
 const asksProductUse = /\b(danh cho|dung cho|giai doan nao|la gi|la j|cho con gi|cho vat nuoi nao)\b/;
 const asksForDetails = /\b(gia|bao nhieu tien|thanh phan|ham luong|lieu|cach dung|tron|benh|mua|phan phoi|hay hon|so sanh)\b/;
 const ageOrWeight = /\b\d+\s*(ngay|tuan|thang|kg|gam|tuoi)\b/;
+const birdNames = ["bồ câu", "cút", "vẹt", "chim yến", "chim cảnh", "chim"];
+const otherAnimalNames = [...birdNames, "chó", "mèo", "thỏ", "dê", "cừu", "cá", "tôm"];
+const wordsWithAccents = (text: string) => text.normalize("NFC").toLocaleLowerCase("vi").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+function namesOtherAnimal(text: string, label: string) {
+  return contains(wordsWithAccents(text), label) ||
+    (label.includes(" ") && contains(normalize(text), normalize(label)));
+}
+
+export function missingFeedReply(animal?: string) {
+  const availability = animal ? `Danh mục đang công khai của Organic Green hiện chưa có sản phẩm thức ăn cho ${animal}.` :
+    "Mình chưa tìm thấy thức ăn phù hợp cho vật nuôi bạn hỏi trong danh mục công khai của Organic Green.";
+  return `${availability} Bạn có thể liên hệ đội tư vấn để hỏi thêm nhé.`;
+}
 
 export function casualChatReply(question: string) {
   const message = normalize(question)
@@ -58,7 +72,8 @@ function animalIn(question: string) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-function catalogueHints(question: string, previous: string, products: Product[]) {
+function catalogueHints(rawQuestion: string, previous: string, products: Product[]) {
+  const question = normalize(rawQuestion);
   const codes = productCodes(question, products);
   const animal = animalIn(question);
   const subject = question.replace(/^(?:(?:nha )?(?:toi|minh|em|anh|chi) )?(?:dang )?nuoi /, "")
@@ -86,6 +101,14 @@ function catalogueHints(question: string, previous: string, products: Product[])
   const codeQuestion = codes.length > 0 && (asksProductUse.test(question) ||
     question.split(" ").every((word) => word === "ma" || codes.some(({ code }) => normalize(code).split(" ").some((part) => part.startsWith(word)))));
   const namesAnimal = animal && (animalNames[animal]?.exec(subject)?.[0] === subject || normalize(animals[animal]) === subject);
+  const otherAnimal = otherAnimalNames.find((label) => subject === normalize(label) || namesOtherAnimal(rawQuestion, label));
+  const lookingForFeed = choosing || /\b(co (cam|thuc an|san pham)|san pham cho|nuoi)\b/.test(question);
+  const checkAvailability = !codes.length && !asksForDetails.test(question) && !/\b(thuoc|vac xin)\b/.test(question);
+  const otherAnimalFeed = otherAnimal && products.some((item) => item.category === "thuc-an" &&
+    (otherAnimal === "chim" ? birdNames : [otherAnimal]).some((label) => namesOtherAnimal([item.name, item.group_name, item.summary].join(" "), label)));
+  const missingAnimal = checkAvailability && otherAnimal && !otherAnimalFeed &&
+    (subject === normalize(otherAnimal) || lookingForFeed) ? otherAnimal :
+    checkAvailability && animal && !animalFeed.length && (namesAnimal || lookingForFeed) ? animals[animal].toLocaleLowerCase("vi") : undefined;
   return {
     context,
     matchedAnimal,
@@ -94,7 +117,8 @@ function catalogueHints(question: string, previous: string, products: Product[])
     directCodes: canUseDirectAnswers && codeQuestion ? codes : [],
     directFeed: !asksForDetails.test(question) && !codes.length && !previousCodes.length &&
       (stageReply || (canUseDirectAnswers && choosing)) ? stageFeed : [],
-    clarifyBird: /^(chim|chim canh)$/.test(subject),
+    missingAnimal,
+    clarifyBird: !missingAnimal && /^(chim|chim canh)$/.test(subject),
     clarifyAnimal: namesAnimal && animalFeed.length ? animal : undefined,
   };
 }
@@ -111,10 +135,11 @@ function catalogueAnswer(items: Product[], suggestion: boolean) {
 
 export async function chatSources(question: string, previousQuestion = "") {
   const products = await listProducts();
-  const hints = catalogueHints(normalize(question), normalize(previousQuestion), products);
+  const hints = catalogueHints(question, normalize(previousQuestion), products);
+  const missingFeed = hints.missingAnimal ? missingFeedReply(hints.missingAnimal) : undefined;
   if (hints.clarifyBird) return {
     direct: { answer: "Bạn đang nuôi loài chim nào, ví dụ chim cút hay bồ câu? Cho mình biết thêm loài và độ tuổi để mình tra thông tin phù hợp nhé.", sources: [], needsContact: false },
-    resources: [], sources: [],
+    resources: [], sources: [], missingFeed,
   };
   if (hints.clarifyAnimal) {
     const animal = hints.clarifyAnimal;
@@ -122,14 +147,15 @@ export async function chatSources(question: string, previousQuestion = "") {
     return {
       direct: { answer: `Bạn cho mình biết ${label} được bao nhiêu ngày tuổi hoặc đang ở giai đoạn nào nhé. Mình sẽ dựa vào đó để gợi ý thức ăn.`,
         sources: [{ title: `Xem thức ăn cho ${label}`, href: catalogUrl({ danhmuc: "thuc-an", vatnuoi: animal }) }], needsContact: false },
-      resources: [], sources: [],
+      resources: [], sources: [], missingFeed,
     };
   }
   const query = new Set(tokens(hints.context));
   const [about, contact, documents] = await Promise.all([
     readSection("about-story"), readSection("contact-details"), findAIDocumentExcerpts(query),
   ]);
-  const direct = !documents.length && (hints.directCodes.length ? catalogueAnswer(hints.directCodes, false)
+  const direct = !documents.length && (missingFeed ? { answer: missingFeed, sources: [], needsContact: true }
+    : hints.directCodes.length ? catalogueAnswer(hints.directCodes, false)
     : hints.directFeed.length ? catalogueAnswer(hints.directFeed, true) : null);
   const catalogue = products.map((item) => {
     const title = `${item.code} – ${item.name}`;
@@ -153,5 +179,5 @@ export async function chatSources(question: string, previousQuestion = "") {
     ...documents.map((document) => ({ ...document, kind: "document" as const })),
   ];
   const sources: ChatSource[] = resources.map(({ title, href }) => ({ title, href }));
-  return { direct, sources, resources: resources.map((resource, i) => ({ number: i + 1, ...resource })) };
+  return { direct, missingFeed, sources, resources: resources.map((resource, i) => ({ number: i + 1, ...resource })) };
 }
