@@ -134,7 +134,6 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
       <input id="ai-chat-question" value={input} onChange={(event) => setInput(event.target.value)} maxLength={1000} placeholder="Nhập câu hỏi của bạn…" />
       <button className="button" type="submit" aria-label="Gửi câu hỏi" disabled={pending || !input.trim()}><Send size={18} aria-hidden="true" /></button>
     </form>
-    <small className="ai-chat-privacy">Chat dùng AI để hỗ trợ tra cứu. Bạn nhập thông tin liên hệ trong form tư vấn. <Link href="/chinh-sach-bao-mat">Bảo mật</Link></small>
     {children}
   </div>;
 }

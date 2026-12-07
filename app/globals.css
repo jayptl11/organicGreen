@@ -337,8 +337,6 @@ select option { background: var(--paper); color: var(--forest); }
 .ai-chat-consult-back:hover { background: var(--leaf); }
 .ai-chat-consult-back:disabled { cursor: wait; opacity: .6; }
 .ai-chat-consult-error { padding: 8px 10px; border-radius: 9px; background: #fff1ed; color: #8b3022; font-size: .8rem; }
-.ai-chat-privacy { flex: 0 0 auto; margin-top: 6px; color: var(--dim); font-size: .73rem; line-height: 1.35; }
-.ai-chat-privacy a { text-decoration: underline; }
 .ai-chat-compose { display: flex; flex: 0 0 auto; gap: 6px; margin-top: 8px; }
 .ai-chat-compose input { flex: 1 1 auto; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; font-size: 1rem; }
 .ai-chat-compose .button { flex: 0 0 44px; min-height: 44px; padding: 0; }
