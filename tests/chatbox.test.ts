@@ -49,6 +49,7 @@ describe("Vietnamese chat questions", () => {
     expect(chatQuestion("nên dùng loại nào", ["gà", "ok"], demoProducts).species?.key).toBe("ga");
     expect(chatQuestion("vịt con", ["gà con", "10 ngày"], demoProducts).species?.key).toBe("ngan-vit");
     expect(chatQuestion("thế giá bao nhiêu?", ["1101S", "ok"], demoProducts).codes.map(({ code }) => code)).toEqual(["1101S"]);
+    expect(chatQuestion("thành phần", ["1101S"], demoProducts).codes.map(({ code }) => code)).toEqual(["1101S"]);
     expect(chatQuestion("gà hay vịt", [], demoProducts).names).toHaveLength(2);
   });
 

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { casualChatReply, chatSources } from "@/lib/ai-chat";
 import { chatReplySchema, groundedReply, hasCurrentPriceEvidence, parseModelReply, type ChatReply } from "@/lib/ai-chat-evidence";
+import { answerWithFollowUp } from "@/lib/ai-chat-follow-up";
 import { chatBuckets, maskChatIdentifiers, readChatInput, signChatReply, trustedChatHistory } from "@/lib/ai-chat-session";
 import { AIProviderError, askAI } from "@/lib/ai-provider";
 import { acceptChatRequest, decryptAIKey, readAISettings, recordUnanswered, takeChatModelRequest, usageWindows, type UnansweredReason } from "@/lib/ai-store";
@@ -13,8 +14,8 @@ const fallback = "Mình chưa tìm được nguồn đủ rõ để trả lời 
 const unavailable = "Chat đang gián đoạn. Bạn có thể liên hệ Organic Green để được tư vấn.";
 const clarifications = {
   animal: "Bạn đang nuôi con gì để mình tra thức ăn phù hợp?",
-  stage: "Bạn cho mình biết tuổi, cân nặng hoặc giai đoạn nuôi nhé.",
-  code: "Bạn cho mình biết mã hoặc tên sản phẩm để mình tra đúng thông tin nhé.",
+  stage: "Vật nuôi của bạn bao nhiêu tuổi hoặc đang ở giai đoạn nào?",
+  code: "Bạn đang quan tâm đến tên hoặc mã sản phẩm nào?",
   question: "Bạn muốn tìm thức ăn theo vật nuôi hay hỏi thông tin về một sản phẩm cụ thể?",
 };
 
@@ -42,8 +43,9 @@ export async function POST(request: Request) {
     if (!session) response.cookies.set(cookie, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 86400, path: "/api/chat" });
     return response;
   };
-  const reply = ({ answer, sources, needsContact }: ChatReply) => {
-    const text = answer.slice(0, 1800).trim();
+  const reply = (message: ChatReply, hints?: Parameters<typeof answerWithFollowUp>[1]) => {
+    const { sources, needsContact } = message;
+    const text = answerWithFollowUp(message, hints);
     return json({ answer: text, sources, needsContact, proof: signChatReply(token, question, text) });
   };
   const remember = async (reason: UnansweredReason) => {
@@ -65,13 +67,13 @@ export async function POST(request: Request) {
     const { direct, hints, missingFeed, resources } = await chatSources(maskChatIdentifiers(question), earlier);
     if (direct) {
       if (direct.needsContact) await remember(missingFeed ? "missing_feed" : "missing_data");
-      return reply(direct);
+      return reply(direct, hints);
     }
     const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
     if (hints.intent === "price" && hints.codes.length === 1 && !hasCurrentPriceEvidence(hints, resources, today)) {
       await remember("missing_data");
       return reply({ answer: `Mình chưa tìm thấy giá bán đang áp dụng cho ${hints.codes[0].code}. Bạn có thể liên hệ đội tư vấn Organic Green để nhận báo giá.`,
-        sources: [], needsContact: true });
+        sources: [], needsContact: true }, hints);
     }
     const providerMessages = trustedChatHistory(token, messages);
     if (hints.normalized !== maskChatIdentifiers(question)) {
@@ -94,6 +96,7 @@ export async function POST(request: Request) {
         'Ví dụ khi có nguồn: {"status":"answered","answer":"Câu trả lời","field":"question","evidence":[{"id":1,"quote":"đoạn trích nguyên văn"}]}. ' +
         'Ví dụ khi thiếu mã: {"status":"clarify","answer":"","field":"code","evidence":[]}. Các giá trị field là animal, stage, code hoặc question. ' +
         "Với answered, nêu tối đa 3 nguồn phù hợp. Quote phải nguyên văn và đủ để chứng minh kết luận, nhất là con số, đơn vị, mã sản phẩm và thời điểm. Khi trích mã hoặc giá trị, giữ cả cụm chữ giải thích ý nghĩa của nó. " +
+        "Trong answer, trả lời nội dung có dẫn chứng. Máy chủ sẽ thêm một câu hỏi gợi ý sau phần trả lời. " +
         "Nếu thiếu một chi tiết thực sự cần của khách, dùng clarify và chọn field. Nếu thiếu nguồn hoặc nguồn mâu thuẫn, dùng contact. Khi clarify hoặc contact, để answer rỗng và evidence rỗng. " +
         "Tra theo nội dung khách hỏi. Khi đoạn trích ghi rõ câu trả lời, trả lời thẳng nội dung và dẫn đoạn đó. Tên tài liệu dùng để hiển thị nguồn tham khảo. " +
         "Hiểu lời nhắn ngắn, từ viết tắt và lỗi gõ dựa trên ngữ cảnh. Nếu còn nhiều cách hiểu ảnh hưởng đến kết quả, hỏi lại chi tiết đó. Tôn trọng tên loài, giống nuôi, mã và giai đoạn. Dùng Tổng quan danh mục khi khách hỏi các nhóm đang bán. " +
@@ -116,15 +119,15 @@ export async function POST(request: Request) {
       parsed = await readReply({ ...aiRequest, jsonSchema: undefined, timeout: remaining });
     }
     if (parsed?.status === "clarify" && !missingFeed) {
-      return reply({ answer: clarifications[parsed.field], sources: [], needsContact: false });
+      return reply({ answer: clarifications[parsed.field], sources: [], needsContact: false }, hints);
     }
     if (parsed?.status === "answered") {
       const checked = groundedReply(parsed, hints, resources, today);
-      if (checked) return reply(checked);
+      if (checked) return reply(checked, hints);
       log("bad_evidence");
     } else if (!parsed) log("invalid_reply");
     await remember(missingFeed ? "missing_feed" : parsed?.status === "answered" ? "bad_evidence" : parsed ? "missing_data" : "invalid_reply");
-    return reply({ answer: missingFeed ?? fallback, sources: [], needsContact: true });
+    return reply({ answer: missingFeed ?? fallback, sources: [], needsContact: true }, hints);
   } catch (error) {
     log(error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "unavailable",
       error instanceof AIProviderError ? error.status : undefined);

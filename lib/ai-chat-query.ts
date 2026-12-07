@@ -80,7 +80,7 @@ export function chatIntent(text: string): ChatIntent {
     /(?:^| )(?:giá|gia)(?: |$)/.test(raw.replace(/(?:^| )(?:giá|gia) (?:cầm|cam|súc|suc|đình|dinh|công|cong|trị|tri|tăng|tang)(?= |$)/g, " "))) return "price";
   if (hasPhrase(raw, "liều") || /\b(lieu (dung|luong|bao nhieu)|cach dung|cach su dung|cach tron|tron (the nao|voi gi|bao nhieu)|cho an (may lan|bao nhieu)|moi ngay (may lan|bao nhieu))\b/.test(key)) return "directions";
   if (/\b(cai (app|ung dung|organic green)|cai dat|tai (app|ung dung|organic green)|man hinh chinh|android|iphone|ipad|ios|safari)\b/.test(key) || key === "tai ve") return "website";
-  if (/\b(lien he|so dien thoai|hotline|zalo|messenger|dia chi|email|ma so thue|mua o dau)\b/.test(key)) return "contact";
+  if (/\b(lien he|so dien thoai|goi dien|hotline|zalo|messenger|dia chi|email|ma so thue|mua o dau)\b/.test(key) || key === "dien thoai") return "contact";
   if (/\b(gioi thieu|thanh lap|lich su|su menh|tam nhin|slogan|khau hieu|thanh vien|chuoi lien ket|cong ty la ai|ai sang lap|nha may nam thanh)\b/.test(key)) return "company";
   if (/\b(benh|trieu chung|gia thi truong|thi truong|ngan ngua|bao cao|bai viet|tai lieu|nhat ky|cong dong|bao mat|luu tru)\b/.test(key)) return "knowledge";
   return /\bo dau\b/.test(key) ? "contact" : "product";
@@ -159,7 +159,7 @@ export function chatQuestion(input: string, previous: string[], products: Produc
   const codeMatch = matchedProductCodes(input, products);
   const prior = recentTopic(previous.map(normalizeTyping), products);
   const age = numberWithUnit.test(question.trim()) || /^\d+\s*(ngay|tuan|thang|kg|gam|tuoi)( tuoi)?$/.test(key);
-  const follows = !names.length && !codeMatch.items.length && (age || /^(moi no|con |the |vay |no |loai nay|san pham nay|gia |bao nhieu|cho an|cach dung|lieu|bao quan|nen dung|nen chon|an gi|dung loai)/.test(key) ||
+  const follows = !names.length && !codeMatch.items.length && (age || /^(moi no|con |the |vay |no |loai nay|san pham nay|gia |bao nhieu|cho an|cach dung|lieu|bao quan|thanh phan|ham luong|do am|quy cach|giai doan|nen dung|nen chon|an gi|dung loai)/.test(key) ||
     Boolean(prior.species && stageMatches(question, feedFor(prior.species, products), prior.species).length));
   const species = names.length === 1 ? names[0] : follows ? prior.species : undefined;
   const codes = codeMatch.items.length ? codeMatch.items : follows ? prior.codes : [];

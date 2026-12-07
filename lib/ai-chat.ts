@@ -30,14 +30,14 @@ export function casualChatReply(question: string) {
     .replace(/(?: (ban|shop|ad|anh|chi|em|minh|rat|nhieu|nhiu|lam|qua|nhe|nha|nho|a|da|voi|nhen))+$/, "");
 
   if (/^(xin )?(cam on|thank you|thanks|tks|thx)( ban)?( (vi )?da (tu van|ho tro|giup))?$/.test(message)) {
-    return "Rất vui được hỗ trợ bạn. Cần gì thêm, cứ nhắn mình nhé!";
+    return "Rất vui được hỗ trợ bạn. Bạn còn câu nào muốn mình giải đáp không?";
   }
   if (/^(xin chao|chao|hello|hi|hey|ban oi|chao buoi (sang|trua|chieu|toi))$/.test(message)) {
     return "Chào bạn! Bạn muốn tìm thức ăn cho vật nuôi nào, hay đang quan tâm một mã sản phẩm?";
   }
-  if (/^(tam biet|bye|bye bye|hen gap lai)$/.test(message)) return "Hẹn gặp lại bạn nhé!";
+  if (/^(tam biet|bye|bye bye|hen gap lai)$/.test(message)) return "Hẹn gặp lại bạn nhé! Bạn còn cần mình hỗ trợ gì trước khi kết thúc cuộc chat không?";
   if (/^(ok|oke|oki|okay|vang|da|duoc roi|dc roi|ro roi|(minh |toi )?hieu roi)$/.test(message) || (!message && /[👍🙏]/u.test(question))) {
-    return "Được nhé. Bạn cứ nhắn mình khi cần thêm thông tin nha!";
+    return "Được nhé. Bạn muốn hỏi thêm thông tin gì?";
   }
   if (/^(ban la ai|ban (co the )?(lam|giup( duoc)?) (gi|j))$/.test(message)) {
     return "Mình là trợ lý Organic Green. Mình có thể giúp bạn tra mã sản phẩm, tìm thức ăn theo giai đoạn nuôi và tìm cách liên hệ với đội tư vấn.";
@@ -49,7 +49,7 @@ function catalogueAnswer(items: Product[], suggestion: boolean): ChatReply {
   const descriptions = matches.map((item) => `• ${item.code} – ${item.name}.`).join("\n");
   const remaining = items.length > matches.length ? `\nCòn ${items.length - matches.length} mã khác. Bạn có thể nhập mã hoặc giai đoạn rõ hơn.` : "";
   const answer = suggestion
-    ? `Danh mục có các sản phẩm sau cho giai đoạn bạn hỏi:\n${descriptions}${remaining}\nBạn cho mình biết giống và tuổi hoặc cân nặng để tư vấn sát hơn nhé.`
+    ? `Danh mục có các sản phẩm sau cho giai đoạn bạn hỏi:\n${descriptions}${remaining}\nVật nuôi của bạn hiện bao nhiêu ngày tuổi hoặc nặng khoảng bao nhiêu?`
     : matches.length === 1 ? `${matches[0].code} là ${matches[0].name.charAt(0).toLocaleLowerCase("vi") + matches[0].name.slice(1)}.`
     : `Mình tìm thấy các mã sau:\n${descriptions}${remaining}\nBạn muốn hỏi mã nào?`;
   return { answer, sources: matches.map((item) => ({ title: `${item.code} – ${item.name}`, href: `/san-pham/${item.slug}` })), needsContact: false };
@@ -71,11 +71,11 @@ export async function chatSources(question: string, previous: string[]) {
   }
   if (hints.clarifyAnimal && hints.species && !hints.documentRequest) {
     const { key, label } = hints.species;
-    return early({ answer: `Bạn cho mình biết ${label} được bao nhiêu ngày tuổi hoặc đang ở giai đoạn nào nhé.`,
+    return early({ answer: `${label.charAt(0).toLocaleUpperCase("vi") + label.slice(1)} của bạn bao nhiêu ngày tuổi hoặc đang ở giai đoạn nào?`,
       sources: [{ title: `Xem thức ăn cho ${label}`, href: catalogUrl({ danhmuc: "thuc-an", vatnuoi: key ?? "", q: key ? "" : label }) }], needsContact: false });
   }
   if (hints.species?.label === "chim" && hints.feeds.length && hints.key === "chim") {
-    return early({ answer: "Bạn đang nuôi loài chim nào? Cho mình biết thêm loài và độ tuổi nhé.", sources: [], needsContact: false });
+    return early({ answer: "Bạn đang nuôi loài chim nào?", sources: [], needsContact: false });
   }
 
   const query = tokens(hints.context);
