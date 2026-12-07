@@ -99,6 +99,11 @@ function activePrice(quote: string, today: string) {
       (dates.length === 1 && /\bgia ap dung ngay\b/.test(key) && dates[0] === today));
 }
 
+export function hasCurrentPriceEvidence(question: Question, resources: ChatResource[], today: string) {
+  return resources.some(source => [source.excerpt, ...source.excerpt.split(/\n+/)].some(quote =>
+    sourceAllowed(source, question, quote) && activePrice(quote, today)));
+}
+
 function highRiskReply(evidence: Evidence[], resources: ChatResource[], question: Question, today: string) {
   if (question.codes.length !== 1) return null;
   const price = question.intent === "price";

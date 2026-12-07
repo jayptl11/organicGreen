@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoProducts } from "@/lib/seed";
 import { chatIntent, chatQuestion, matchedProductCodes, namedSpecies, overview } from "@/lib/ai-chat-query";
-import { groundedReply, parseModelReply, type ChatResource } from "@/lib/ai-chat-evidence";
+import { groundedReply, hasCurrentPriceEvidence, parseModelReply, type ChatResource } from "@/lib/ai-chat-evidence";
 import { chatBuckets, chatReplyValid, maskChatIdentifiers, readChatInput, signChatReply, trustedChatHistory } from "@/lib/ai-chat-session";
 import { readDocumentInWorker, readDocumentText } from "@/lib/ai-document-text";
 
@@ -94,6 +94,13 @@ describe("shared source and quantity checks", () => {
       [...sources, { number: 6, kind: "document", title: "Bảng giá khác", excerpt: note.replace("20.000", "50.000") }])).toBeNull();
     expect(check("1101S cho ăn mấy lần?", "Cho ăn 2 lần mỗi ngày.", 5, sources[4].excerpt)?.answer).toContain("2 lần");
     expect(check("1101S cho ăn mấy lần?", "Cho ăn 20 lần mỗi ngày.", 5, sources[4].excerpt)).toBeNull();
+  });
+
+  it("can skip the model when an exact SKU has no date-valid price source", () => {
+    const question = chatQuestion("Giá bán 1101S hôm nay bao nhiêu tiền?", [], demoProducts);
+    expect(hasCurrentPriceEvidence(question, sources.slice(0, 3), "2026-12-07")).toBe(false);
+    expect(hasCurrentPriceEvidence(question, sources, "2027-01-01")).toBe(false);
+    expect(hasCurrentPriceEvidence(question, sources, "2026-12-07")).toBe(true);
   });
 
   it("handles malformed and incomplete provider responses", () => {
