@@ -25,6 +25,7 @@ export function localAIStore() {
       primary key(subject_kind,subject_id,revision));
     create table if not exists documents(id text primary key,title text not null,file_name text not null,
       enabled integer not null default 1,created_at text not null,created_by text not null,passages text not null);
+    create table if not exists unanswered(id integer primary key,question text not null,reason text not null,created_at text not null);
   `);
   localState.organicGreenAIStore = db;
   return db;
@@ -120,20 +121,64 @@ export async function aiUsageToday() {
   return { chat: Number(data?.find((row) => row.bucket === "chat")?.requests ?? 0), moderation: Number(data?.find((row) => row.bucket === "moderation")?.requests ?? 0) };
 }
 
-export async function takeChatRequest(session: string, revision: number) {
+export async function acceptChatRequest(session: string, ip: string, revision: number) {
   if (localDemo()) {
     const current = await readAISettings();
     if (!current || current.revision !== revision || !current.chat_enabled) return false;
     const { day, session: start } = usageWindows();
     return localAITransaction((db) => {
-      if (localUsage(db, "chat", day) >= current.chat_daily_limit || localUsage(db, session, start) >= 10) return false;
-      localIncrement(db, "chat", day);
+      if (localUsage(db, session, start) >= 10 || localUsage(db, ip, start) >= 30) return false;
       localIncrement(db, session, start);
+      localIncrement(db, ip, start);
       db.prepare("delete from usage where window_start < ?").run(day - 86400 * 7);
       return true;
     });
   }
-  const { data, error } = await serviceDatabase().rpc("og_ai_take_chat", { p_session: session, p_revision: revision });
+  const { data, error } = await serviceDatabase().rpc("og_ai_accept_chat", { p_session: session, p_ip: ip, p_revision: revision });
   if (error) throw error;
   return data === true;
+}
+
+export async function takeChatModelRequest(revision: number) {
+  if (localDemo()) {
+    const current = await readAISettings();
+    if (!current || current.revision !== revision || !current.chat_enabled) return false;
+    const { day } = usageWindows();
+    return localAITransaction((db) => {
+      if (localUsage(db, "chat", day) >= current.chat_daily_limit) return false;
+      localIncrement(db, "chat", day);
+      return true;
+    });
+  }
+  const { data, error } = await serviceDatabase().rpc("og_ai_take_model", { p_revision: revision });
+  if (error) throw error;
+  return data === true;
+}
+
+export type UnansweredReason = "missing_data" | "missing_feed" | "bad_evidence" | "invalid_reply" | "unavailable";
+type Unanswered = { id: string | number; question: string; reason: UnansweredReason; created_at: string };
+const unansweredCutoff = () => new Date(Date.now() - 30 * 86400_000).toISOString();
+
+export async function recordUnanswered(question: string, reason: UnansweredReason) {
+  if (localDemo()) {
+    const db = localAIStore();
+    db.prepare("delete from unanswered where created_at < ?").run(unansweredCutoff());
+    db.prepare("insert into unanswered(question,reason,created_at) values(?,?,?)").run(question, reason, new Date().toISOString());
+    return;
+  }
+  const { error } = await serviceDatabase().from("og_ai_unanswered").insert({ question, reason });
+  if (error) throw error;
+}
+
+export async function listUnanswered(): Promise<Unanswered[]> {
+  const cutoff = unansweredCutoff();
+  if (localDemo()) {
+    const db = localAIStore();
+    db.prepare("delete from unanswered where created_at < ?").run(cutoff);
+    return db.prepare("select id,question,reason,created_at from unanswered order by created_at desc limit 50").all() as Unanswered[];
+  }
+  const { data, error } = await serviceDatabase().from("og_ai_unanswered").select("id,question,reason,created_at")
+    .gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
+  if (error) throw error;
+  return data;
 }

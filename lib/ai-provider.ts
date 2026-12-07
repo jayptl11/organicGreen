@@ -6,7 +6,7 @@ import type { AIConfiguration, ChatMessage } from "./ai-config";
 
 export type AIMedia = { mime: string; data: Buffer };
 type Provider = Pick<AIConfiguration, "provider" | "model" | "base_url">;
-type AIRequest = { system: string; messages: ChatMessage[]; media?: AIMedia[]; maxTokens?: number; timeout?: number };
+type AIRequest = { system: string; messages: ChatMessage[]; media?: AIMedia[]; maxTokens?: number; timeout?: number; jsonSchema?: object };
 const gemini = "https://generativelanguage.googleapis.com";
 
 export class AIProviderError extends Error {
@@ -130,7 +130,8 @@ async function askGemini(model: string, key: string, input: AIRequest, signal: A
       body: JSON.stringify({ systemInstruction: { parts: [{ text: input.system }] }, contents: input.messages.map((message, index) => ({
         role: message.role === "assistant" ? "model" : "user",
         parts: index === input.messages.length - 1 ? [...media, { text: message.content }] : [{ text: message.content }],
-      })), generationConfig: { maxOutputTokens: input.maxTokens ?? 600 } }),
+      })), generationConfig: { maxOutputTokens: input.maxTokens ?? 600,
+        ...(input.jsonSchema ? { responseMimeType: "application/json", responseJsonSchema: input.jsonSchema } : {}) } }),
     });
     const result = await response.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
     return result.candidates?.[0]?.content?.parts?.filter((part) => !part.thought).map((part) => part.text || "").join("\n").trim() || "";
@@ -152,7 +153,8 @@ export async function askAI(config: Provider, key: string, input: AIRequest) {
       content: index === input.messages.length - 1 && media.length ? [...media, { type: "text", text: message.content }] : message.content }));
     const response = await checkedFetch("https://api.anthropic.com/v1/messages", {
       method: "POST", signal, headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: config.model, system: input.system, max_tokens: input.maxTokens ?? 600, messages }),
+      body: JSON.stringify({ model: config.model, system: input.system, max_tokens: input.maxTokens ?? 600, messages,
+        ...(input.jsonSchema ? { output_config: { format: { type: "json_schema", schema: input.jsonSchema } } } : {}) }),
     });
     const result = await response.json() as { content?: { type: string; text?: string }[] };
     text = result.content?.filter((part) => part.type === "text").map((part) => part.text || "").join("\n").trim() || "";
@@ -162,8 +164,10 @@ export async function askAI(config: Provider, key: string, input: AIRequest) {
       content: index === input.messages.length - 1 && media.length ? [{ type: "text", text: message.content }, ...media] : message.content }))];
     const deepSeek = config.provider === "deepseek";
     const endpoint = deepSeek ? "https://api.deepseek.com/chat/completions" : "https://api.openai.com/v1/chat/completions";
+    const responseFormat = input.jsonSchema && (deepSeek ? { type: "json_object" } : config.provider === "openai" ?
+      { type: "json_schema", json_schema: { name: "organic_green_chat", strict: true, schema: input.jsonSchema } } : undefined);
     const body = { model: config.model, messages, [config.provider === "openai" ? "max_completion_tokens" : "max_tokens"]: input.maxTokens ?? 600,
-      ...(deepSeek ? { thinking: { type: "disabled" } } : {}) };
+      ...(deepSeek ? { thinking: { type: "disabled" } } : {}), ...(responseFormat ? { response_format: responseFormat } : {}) };
     const result = (config.provider === "compatible" ? await sendCustom(config.base_url, key, body, signal) :
       await (await checkedFetch(endpoint, { method: "POST", signal,
         headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(body) })).json()) as

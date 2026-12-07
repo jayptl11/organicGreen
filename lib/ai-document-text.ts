@@ -1,4 +1,6 @@
 import { aiDocumentMaxBytes, aiDocumentSizeError } from "./ai-config";
+import { join } from "node:path";
+import { Worker } from "node:worker_threads";
 
 const documentTypes = {
   pdf: "application/pdf",
@@ -13,33 +15,45 @@ export function aiDocumentType(name: string) {
 
 export class InvalidAIDocument extends Error {}
 
+const workerErrors: Record<string, string> = {
+  zip_limit: "Tệp Word bung ra quá lớn. Tối đa 32 MB và 2.000 mục sau giải nén.",
+  pdf_pages: "PDF có tối đa 150 trang. Hãy chia tài liệu thành các tệp nhỏ hơn.",
+  text_limit: "Tài liệu chứa quá nhiều chữ. Hãy chia thành các tệp nhỏ hơn.",
+};
+const badFormat = "Chưa đọc được tệp. Hãy kiểm tra đúng định dạng, dùng TXT mã hóa UTF-8 hoặc bỏ mật khẩu của tài liệu.";
+
+export async function readDocumentInWorker(data: Uint8Array, extension: "pdf" | "docx", timeoutMs = 15_000) {
+  const worker = new Worker(join(process.cwd(), "scripts", "ai-document-worker.cjs"), {
+    workerData: { bytes: data, extension }, resourceLimits: { maxOldGenerationSizeMb: 160 },
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      timer = setTimeout(() => reject(new InvalidAIDocument("Đọc tài liệu quá thời gian. Hãy chia tệp thành các phần nhỏ hơn.")), timeoutMs);
+      worker.once("message", (result: { text?: string; error?: string }) => {
+        if (typeof result.text === "string") resolve(result.text);
+        else reject(new InvalidAIDocument(workerErrors[result.error || ""] ?? badFormat));
+      });
+      worker.once("error", () => reject(new InvalidAIDocument(badFormat)));
+      worker.once("exit", () => reject(new InvalidAIDocument(badFormat)));
+    });
+  } finally {
+    clearTimeout(timer);
+    await worker.terminate();
+  }
+}
+
 export async function readDocumentText(file: File) {
   const type = aiDocumentType(file.name);
   if (!type) throw new InvalidAIDocument("Chọn tệp PDF, Word (.docx) hoặc TXT.");
   if (!file.size || file.size >= aiDocumentMaxBytes) throw new InvalidAIDocument(aiDocumentSizeError);
-  const data = Buffer.from(await file.arrayBuffer());
+  const data = new Uint8Array(await file.arrayBuffer());
   let text: string;
   try {
-    if (type.extension === "pdf") {
-      if (!data.subarray(0, 1024).includes("%PDF-")) throw new Error();
-      const { extractText, getDocumentProxy } = await import("unpdf");
-      const pdf = await getDocumentProxy(new Uint8Array(data));
-      try {
-        if (pdf.numPages > 150) throw new InvalidAIDocument("PDF có tối đa 150 trang. Hãy chia tài liệu thành các tệp nhỏ hơn.");
-        text = (await extractText(pdf, { mergePages: true })).text;
-      } finally {
-        await pdf.loadingTask.destroy();
-      }
-    } else if (type.extension === "docx") {
-      if (data.readUInt32LE(0) !== 0x04034b50) throw new Error();
-      const { extractRawText } = await import("mammoth");
-      text = (await extractRawText({ buffer: data })).value;
-    } else {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(data);
-    }
+    text = type.extension === "txt" ? new TextDecoder("utf-8", { fatal: true }).decode(data) : await readDocumentInWorker(data, type.extension);
   } catch (error) {
     if (error instanceof InvalidAIDocument) throw error;
-    throw new InvalidAIDocument("Chưa đọc được tệp. Hãy kiểm tra đúng định dạng, dùng TXT mã hóa UTF-8 hoặc bỏ mật khẩu của tài liệu.");
+    throw new InvalidAIDocument(badFormat);
   }
   text = text.replace(/\r\n?/g, "\n").replace(/[\t \f]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
   if (!/[\p{L}\p{N}]/u.test(text) || /[\x00-\x08\x0B-\x1F\x7F]/.test(text)) {

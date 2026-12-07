@@ -4,7 +4,7 @@ export const moderationModes = { off: "Tắt", suggest: "Chỉ ghi đề xuất"
 
 export type AIProvider = keyof typeof aiProviders;
 export type ModerationMode = keyof typeof moderationModes;
-export type AICapabilities = { images: boolean; video: boolean };
+export type AICapabilities = { images: boolean; video: boolean; chatJSON?: boolean };
 export type AIConfiguration = {
   provider: AIProvider; model: string; base_url: string;
   capabilities: AICapabilities; chat_enabled: boolean; moderation_mode: ModerationMode;

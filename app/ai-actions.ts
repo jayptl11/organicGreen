@@ -14,6 +14,7 @@ import { scheduleAIReview } from "@/lib/ai-moderation";
 import { uuid } from "@/lib/data";
 import { field } from "@/lib/validation";
 import { serviceDatabase } from "@/lib/supabase";
+import { chatReplySchema, parseModelReply } from "@/lib/ai-chat-evidence";
 
 export type AIConfigFeedback = { error?: string; message?: string; saved?: boolean };
 const aiDocumentBucket = "og-ai-document-uploads";
@@ -48,6 +49,16 @@ async function verifyConnection(values: AIConfiguration, key: string) {
     const data = await readFile(join(process.cwd(), "public", "assets", "home", "organic-green-30s.mp4"));
     await askAI(values, key, { ...prompt, timeout: 115000, media: [{ mime: "video/mp4", data }] });
   }
+  if (values.chat_enabled && values.provider !== "compatible") {
+    try {
+      const result = await askAI(values, key, { system: 'Respond with a JSON object exactly like {"status":"contact","answer":"","field":"question","evidence":[]}.',
+        messages: [{ role: "user", content: "Confirm the JSON format." }], maxTokens: 256, jsonSchema: chatReplySchema });
+      return parseModelReply(result)?.status === "contact";
+    } catch (error) {
+      if (!(error instanceof AIProviderError) || ![400, 422, 502].includes(error.status)) throw error;
+    }
+  }
+  return false;
 }
 
 export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {
@@ -73,14 +84,16 @@ export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Pr
     const video = provider === "gemini" && field(form, "video") === "1";
     const images = field(form, "images") === "1" && (provider !== "deepseek" || model !== deepSeekModels.pro);
     const values: AIConfiguration = { provider: provider as AIProvider, model, base_url: base,
-      capabilities: { images: video || images, video }, chat_enabled: field(form, "chat_enabled") === "1",
+      capabilities: { images: video || images, video, chatJSON: current?.capabilities.chatJSON }, chat_enabled: field(form, "chat_enabled") === "1",
       moderation_mode: mode as ModerationMode, chat_daily_limit: chatLimit, moderation_daily_limit: moderationLimit };
     const providerChanged = !current || current.provider !== provider || current.base_url !== base;
     if (!apiKey && providerChanged) return { error: "Nhập API key cho nhà cung cấp đang chọn." };
     const strictChange = providerChanged || current?.model !== model || current?.capabilities.images !== values.capabilities.images ||
       current?.capabilities.video !== video || Boolean(apiKey);
     const encryptedKey = apiKey ? (intent === "save" ? encryptAIKey(apiKey) : "") : current?.encrypted_key || "";
-    if (strictChange || intent === "test") await verifyConnection(values, apiKey || decryptAIKey(encryptedKey));
+    if (strictChange || intent === "test" || (values.chat_enabled && current?.capabilities.chatJSON === undefined)) {
+      values.capabilities.chatJSON = await verifyConnection(values, apiKey || decryptAIKey(encryptedKey));
+    }
     if (intent === "test") return { message: "Kết nối thành công với các khả năng đã chọn." };
     await writeAISettings(values, encryptedKey, revision, admin.userId);
     revalidatePath("/", "layout");

@@ -1,13 +1,19 @@
 import type { NextConfig } from "next";
 import articles from "./content/nam-thanh-articles.json";
 
+// The worker loads these packages from disk outside the Next.js module bundle.
+const documentWorkerPackages = ["unpdf", "mammoth", "yauzl", "@xmldom/xmldom", "argparse", "base64-js", "core-util-is",
+  "dingbat-to-unicode", "duck", "immediate", "inherits", "jszip", "lie", "lop", "option", "pako", "pend",
+  "process-nextick-args", "setimmediate", "underscore", "util-deprecate", "xmlbuilder"];
+
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   agentRules: false,
-  serverExternalPackages: ["exceljs", "unpdf"],
+  serverExternalPackages: ["exceljs", "unpdf", "mammoth", "yauzl"],
   outputFileTracingIncludes: {
-    "/quan-tri/ai": ["./public/assets/organic-green.png", "./public/assets/home/organic-green-30s.mp4"],
+    "/quan-tri/ai": ["./public/assets/organic-green.png", "./public/assets/home/organic-green-30s.mp4", "./scripts/ai-document-worker.cjs",
+      ...documentWorkerPackages.map((name) => `./node_modules/${name}/**/*`)],
   },
   async redirects() {
     return [

@@ -1,0 +1,167 @@
+import { animals, catalogUrl, dupeKey, type Animal, type Product } from "./catalog";
+import type { ChatSource } from "./ai-config";
+
+export const chatWords = (text: string) => text.normalize("NFKC").toLocaleLowerCase("vi").replace(/[^\p{L}\p{N}+]+/gu, " ").trim();
+export const chatKey = (text: string) => dupeKey(chatWords(text)).replace(/\bj\b/g, "gi");
+export const hasPhrase = (text: string, phrase: string) => Boolean(phrase) && ` ${text} `.includes(` ${phrase} `);
+
+const speciesNames = {
+  heo: ["heo", "lợn"], ga: ["gà"], "ngan-vit": ["ngan", "vịt"], "trau-bo": ["trâu", "bò"],
+} satisfies Partial<Record<Animal, string[]>>;
+const birds = ["bồ câu", "cút", "vẹt", "chim yến", "chim cảnh", "chim"];
+const otherSpecies = [...birds, "chó", "mèo", "thỏ", "dê", "cừu", "cá", "tôm", "dúi", "ếch", "ngựa"];
+const literalAnimals = Object.values(speciesNames).flat();
+const exactOnly = new Set(["cho", "ca", "de", "meo", "tom", "cuu", "tho"]);
+const spelling = new Map([["gaf", "gà"], ["vitj", "vịt"], ["lonj", "lợn"], ["traau", "trâu"]]);
+const limits = /^(con|bao|lit|kg|g|gam|tan|ngay|tuan|thang|nam|tuoi|lan|phan|dong|vnd|k)$/;
+const numberWithUnit = /^\d+(?:[.,]\d+)?\s*(?:ngày|tuần|tháng|kg|g|gam|tuổi)(?:\s+tuổi)?$/iu;
+const codeIntent = /\b(ma|danh cho|dung cho|giai doan nao|la gi|cho con gi|cho vat nuoi nao)\b/;
+const choiceIntent = /\b(nen|an gi|thuc an|cam|san pham|phu hop|giai doan|nuoi|cho an)\b/;
+const youngStages: Partial<Record<Animal, string[]>> = {
+  heo: ["tap an", "heo con", "lon con"], ga: ["ga con", "ga um"],
+  "ngan-vit": ["ngan vit con", "vit ngan con", "vit con", "ngan con"],
+};
+
+type Species = { key?: Animal; label: string };
+export type ChatIntent = "catalogue" | "product" | "price" | "directions" | "contact" | "company" | "knowledge";
+
+function subjectOf(key: string) {
+  return key.replace(/^(?:(?:nha )?(?:toi|minh|em|anh|chi) )?(?:dang )?nuoi /, "")
+    .replace(/^(da |con )+/, "").replace(/ (a|nhe|nha)$/, "");
+}
+
+function normalizeAnimalWords(raw: string) {
+  const words = chatWords(raw).split(" ");
+  return words.map((word, i) => {
+    if (word === "bo" && ["sung", "cau", "qua"].includes(words[i + 1])) return word;
+    if (word === "ngan" && ["ngua", "chan", "hang"].includes(words[i + 1])) return "ngăn";
+    if (word === "lon" && literalAnimals.some((name) => chatKey(name) === chatKey(words[i - 1] ?? ""))) return word;
+    if (/[^a-z]/.test(word) || exactOnly.has(word)) return word;
+    const corrected = spelling.get(word);
+    if (corrected) return corrected;
+    const candidates = literalAnimals.filter((name) => chatKey(name) === word || chatKey(name) === word.replace(/([a-z])\1$/, "$1"));
+    return candidates.length === 1 ? candidates[0] : word;
+  }).join(" ");
+}
+
+export function namedSpecies(text: string): Species[] {
+  const words = normalizeAnimalWords(text);
+  const other = otherSpecies.find((name) => hasPhrase(words, name) || (birds.includes(name) && hasPhrase(chatKey(text), `chim ${chatKey(name)}`)) ||
+    (name.includes(" ") && hasPhrase(chatKey(text), chatKey(name))) ||
+    subjectOf(chatKey(text)) === chatKey(name));
+  // Keep the whole species name together, especially "bồ câu" and "chim cút".
+  const livestockWords = words.replace(/\bbo cau\b/g, "bồ câu");
+  const livestock: Species[] = Object.entries(speciesNames).flatMap(([key, names]) =>
+    names.some(name => hasPhrase(livestockWords, name)) ? [{ key: key as Animal, label: animals[key as Animal].toLocaleLowerCase("vi") }] : []);
+  return other ? [...livestock, { label: other }] : livestock;
+}
+
+export function chatIntent(text: string): ChatIntent {
+  const raw = chatWords(text);
+  const key = chatKey(text);
+  const catalogueQuestion = /\b(?:(?:hien |dang |hien tai )?co (?:nhung )?(?:con|vat nuoi|loai vat nuoi) gi|(?:ban|co|thuc an|cam|san pham) (?:.* )?cho (?:con|vat nuoi|nhung loai) (?:gi|nao)|(?:xem|tat ca|cac loai|tong quan) danh muc)\b/;
+  if (!/\d/.test(key) && (catalogueQuestion.test(key) || /^(?:ben minh )?(?:hien (?:tai )?)?(?:co|ban) (?:(?:san pham|loai cam|loai thuc an|cam|thuc an) )?gi(?: (?:a|nhe|nha))?$/.test(key))) return "catalogue";
+  if (/\b(bao nhieu tien|gia ban|don gia|gia hien tai)\b/.test(key) ||
+    /(?:^| )(?:giá|gia)(?: |$)/.test(raw.replace(/(?:^| )(?:giá|gia) (?:cầm|cam|súc|suc|đình|dinh|công|cong|trị|tri|tăng|tang)(?= |$)/g, " "))) return "price";
+  if (hasPhrase(raw, "liều") || /\b(lieu (dung|luong|bao nhieu)|cach dung|cach su dung|cach tron|tron (the nao|voi gi|bao nhieu)|cho an (may lan|bao nhieu)|moi ngay (may lan|bao nhieu))\b/.test(key)) return "directions";
+  if (/\b(lien he|so dien thoai|hotline|zalo|messenger|dia chi|email|o dau|mua o dau)\b/.test(key)) return "contact";
+  if (/\b(gioi thieu|thanh lap|lich su|su menh|cong ty la ai|ai sang lap|nha may nam thanh)\b/.test(key)) return "company";
+  return /\b(benh|trieu chung|gia thi truong|thi truong|ngan ngua|bao cao|bai viet|tai lieu)\b/.test(key) ? "knowledge" : "product";
+}
+
+export function matchedProductCodes(text: string, products: Product[]) {
+  const key = chatKey(text);
+  const raw = text.trim().normalize("NFKC");
+  const words = key.split(" ");
+  const isQuantity = (word: string, index: number) => /^\d+$/.test(word) && (limits.test(words[index + 1] ?? "") || raw.includes(`${word}%`));
+  const exact = products.filter(({ code }) => {
+    const productCode = chatKey(code);
+    return hasPhrase(key, productCode) && (!/^\d+$/.test(productCode) || words.some((word, index) => word === productCode && !isQuantity(word, index)));
+  });
+  if (exact.length) return { exact: true, items: exact };
+  const candidates = words.filter((word, i) => /\d/.test(word) && word.length >= 3 && !isQuantity(word, i) &&
+    (words.length === 1 || words[i - 1] === "ma" || (i === 0 && codeIntent.test(key))) && !/[.,]%?$/.test(raw.split(/\s+/)[i] ?? ""));
+  const items = products.filter(({ code }) => candidates.some((part) => chatKey(code).replaceAll(" ", "").startsWith(part)));
+  return { exact: false, items };
+}
+
+export function publicFeed(products: Product[]) {
+  return products.filter((item) => item.category === "thuc-an" && item.status === "published" && !item.deleted_at);
+}
+
+export function overview(products: Product[]) {
+  const groups = new Map<Animal, number>();
+  for (const item of publicFeed(products)) {
+    const key = item.animal ?? "khac";
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  }
+  const sources: ChatSource[] = [...groups].map(([key, count]) => ({ title: `${animals[key]} · ${count} mã`,
+    href: catalogUrl({ danhmuc: "thuc-an", vatnuoi: key === "khac" ? "" : key }) }));
+  const answer = sources.length ? `Organic Green hiện có thức ăn cho các nhóm sau:\n${sources.map(({ title }) => `• ${title}`).join("\n")}\nBạn đang nuôi con nào?` :
+    "Danh mục công khai hiện chưa có sản phẩm thức ăn. Bạn có thể liên hệ Organic Green để hỏi thêm.";
+  return { answer, sources, needsContact: !sources.length };
+}
+
+function feedFor(species: Species, products: Product[]) {
+  return publicFeed(products).filter((item) => {
+    if (species.key) return item.animal === species.key;
+    const fields = chatWords([item.name, item.group_name, item.summary].join(" "));
+    return (species.label === "chim" ? birds : [species.label]).some(label => hasPhrase(fields, label));
+  });
+}
+
+function stageKey(text: string) {
+  return chatKey(normalizeAnimalWords(text)).replace(/\bconn\b/g, "con");
+}
+
+function stageMatches(text: string, items: Product[], species?: Species) {
+  const key = stageKey(text);
+  const exact = items.filter(item => hasPhrase(key, chatKey(item.stage ?? "")));
+  if (exact.length) return exact;
+  const young = species?.key ? youngStages[species.key] ?? [] : [];
+  return /\b(heo|lon|ga|ngan|vit) con\b|\bmoi no\b/.test(key) ? items.filter(item => young.includes(chatKey(item.stage ?? ""))) : [];
+}
+
+function recentTopic(previous: string[], products: Product[]) {
+  let phrases: string[] = [];
+  for (const text of previous.slice(-5).reverse()) {
+    const species = namedSpecies(text);
+    const codes = matchedProductCodes(text, products).items;
+    phrases = [text, ...phrases];
+    if (species.length || codes.length) return { species: species.length === 1 ? species[0] : undefined, codes, phrases };
+  }
+  return { species: undefined, codes: [], phrases: [] };
+}
+
+export function chatQuestion(question: string, previous: string[], products: Product[]) {
+  const key = chatKey(question);
+  const intent = chatIntent(question);
+  const names = namedSpecies(question);
+  const codeMatch = matchedProductCodes(question, products);
+  const prior = recentTopic(previous, products);
+  const age = numberWithUnit.test(question.trim()) || /^\d+\s*(ngay|tuan|thang|kg|gam|tuoi)( tuoi)?$/.test(key);
+  const follows = !names.length && !codeMatch.items.length && (age || /^(moi no|con |the |vay |no |loai nay|san pham nay|gia |bao nhieu|cho an|cach dung|lieu|bao quan|nen dung|nen chon|an gi|dung loai)/.test(key) ||
+    Boolean(prior.species && stageMatches(question, feedFor(prior.species, products), prior.species).length));
+  const species = names.length === 1 ? names[0] : follows ? prior.species : undefined;
+  const codes = codeMatch.items.length ? codeMatch.items : follows ? prior.codes : [];
+  const feeds = species ? feedFor(species, products) : [];
+  const stageFeed = stageMatches(question, feeds, species);
+  const contextualStages = stageFeed.length || !follows ? stageFeed : prior.phrases.slice().reverse()
+    .map(text => stageMatches(text, feeds, species)).find(items => items.length) ?? [];
+  const simpleCode = codeMatch.items.length > 0 && (codeIntent.test(key) || codeMatch.items.some(item => key === chatKey(item.code)) || key.split(" ").length === 1);
+  const requestsFact = /\b(thanh phan|ham luong|so sanh|bao quan|hay hon|phan phoi|khuyen mai|bao nhieu)\b/.test(key) || /\b\d+\s*(?:ngay|tuan|thang|kg|gam|tuoi)\b/.test(key);
+  const stageReply = stageFeed.some(item => chatKey(item.stage ?? "") === key) || /^(?:moi no|ga con|lon con|heo con|vit con|ngan con)$/.test(stageKey(question));
+  const subject = subjectOf(stageKey(question));
+  const bareSpecies = names.length === 1 && (literalAnimals.some(name => chatKey(name) === subject) || subject === chatKey(names[0].label));
+  const requestedFeed = names.length === 1 && (bareSpecies || choiceIntent.test(key));
+  const asksToChoose = /\b(an gi|nen an|nen dung|nen chon|cam nao|thuc an nao|san pham nao)\b/.test(key);
+  const documentRequest = /\b(tai lieu|huong dan noi bo|file)\b/.test(key);
+  return { intent, key, species, names, codes, feeds, stageFeed: contextualStages, documentRequest, follows,
+    context: follows ? [question, ...prior.phrases].join("\n") : question,
+    directCodes: intent === "product" && !requestsFact && simpleCode ? codeMatch.items : [],
+    directFeed: intent === "product" && !codes.length && (stageReply || (!requestsFact && choiceIntent.test(key))) ? stageFeed : [],
+    missingAnimal: intent === "product" && requestedFeed && !codes.length && !feeds.length ? species?.label : undefined,
+    clarifyAnimal: intent === "product" && species && feeds.length > 0 && !codes.length && !stageFeed.length &&
+      !requestsFact && (bareSpecies || asksToChoose || (!age && /\b\d+\s+con\b/.test(key))),
+  };
+}

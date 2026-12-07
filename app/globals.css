@@ -314,12 +314,23 @@ select option { background: var(--paper); color: var(--forest); }
 .ai-chat-contact-links { padding: 7px 9px; border: 1px solid var(--line); border-radius: 11px; }
 .ai-chat-contact-phones { width: 100%; color: var(--action); }
 .ai-chat-contact-links a { color: var(--action); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.ai-chat-request-button { padding: 0; border: 0; background: none; color: var(--action); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.ai-chat-consult { display: grid; width: 100%; min-width: 0; gap: 7px; padding-top: 6px; }
+.ai-chat-consult-view { max-height: min(63dvh, 400px); overflow-y: auto; overscroll-behavior: contain; }
+.ai-chat-consult > label:not(.trap) { display: grid; gap: 3px; font-weight: 600; }
+.ai-chat-consult input, .ai-chat-consult textarea { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; }
+.ai-chat-consult-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.ai-chat-consult-actions .button { min-height: 34px; padding: 4px 10px; font-size: .79rem; }
+.ai-chat-privacy { flex: 0 0 auto; margin-top: 6px; color: var(--dim); font-size: .73rem; line-height: 1.35; }
+.ai-chat-privacy a { text-decoration: underline; }
 .ai-chat-compose { display: flex; flex: 0 0 auto; gap: 6px; margin-top: 8px; }
 .ai-chat-compose input { flex: 1 1 auto; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; font-size: 1rem; }
 .ai-chat-compose .button { flex: 0 0 44px; min-height: 44px; padding: 0; }
 .ai-settings-panel { max-width: 920px; }
 .ai-settings-panel > .dim { margin-bottom: 4px; }
 .ai-settings-panel > form { margin-top: 14px; }
+.ai-unanswered-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.ai-unanswered-list li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .ai-settings-group { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 .ai-settings-group legend { padding-inline: 5px; font-weight: 700; }
 .ai-document-fields { align-items: start; }

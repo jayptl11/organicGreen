@@ -1,17 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { AIDocument } from "./ai-config";
 import { localAIStore } from "./ai-store";
-import { dupeKey } from "./catalog";
+import { chatKey, hasPhrase } from "./ai-chat-query";
 import { localDemo, supabaseConnection } from "./config";
 import { serviceDatabase } from "./supabase";
 
 type Passage = { excerpt: string; terms: string[] };
 type SearchResult = Pick<Passage, "excerpt"> & { title: string };
 const fields = "id,title,file_name,enabled,created_at";
-const stopWords = new Set(["cua", "cho", "toi", "ban", "minh", "ve", "voi", "the", "nao", "duoc", "gi", "va", "la", "co", "mot", "bao", "nhieu"]);
+const stopWords = new Set(["cua", "cho", "toi", "ban", "minh", "ve", "voi", "the", "nao", "duoc", "gi", "va", "la", "co", "mot", "bao", "nhieu",
+  "nay", "hien", "tai", "can", "nen", "dung", "loai", "con", "san", "pham", "thuc", "an", "muon", "giup", "nha", "noi"]);
 
 export function aiSearchTokens(text: string) {
-  return dupeKey(text).split(/[^a-z0-9]+/g).filter((word) => word.length > 1 && !stopWords.has(word));
+  return chatKey(text).split(/[^a-z0-9]+/g).filter((word) => word.length > 1 && !stopWords.has(word));
 }
 
 function documentPassages(title: string, text: string) {
@@ -73,21 +74,27 @@ export async function changeAIDocument(id: string, intent: "enable" | "disable" 
   return Boolean(data);
 }
 
-export async function findAIDocumentExcerpts(query: Set<string>): Promise<SearchResult[]> {
+export async function findAIDocumentExcerpts(query: Set<string>, question: string, codes: string[]): Promise<SearchResult[]> {
   const terms = [...query].slice(0, 50);
-  if (!terms.length) return [];
+  const key = chatKey(question);
+  const codeKeys = codes.map(chatKey);
+  if (!terms.length && !codeKeys.length) return [];
   if (localDemo()) {
     const selectedTerms = new Set(terms);
     const rows = localAIStore().prepare("select title,passages from documents where enabled=1 order by created_at desc").all();
     return rows.flatMap((row) => {
-      const matches = (JSON.parse(String(row.passages)) as Passage[]).map(({ excerpt, terms }) => ({
-        excerpt, score: terms.filter((word) => selectedTerms.has(word)).length,
-      }));
+      const title = String(row.title);
+      const named = hasPhrase(key, chatKey(title));
+      const matches = (JSON.parse(String(row.passages)) as Passage[]).flatMap(({ excerpt, terms }) => {
+        const lexical = terms.filter((word) => selectedTerms.has(word)).length;
+        const code = codeKeys.some((value) => hasPhrase(chatKey(excerpt), value) || hasPhrase(chatKey(title), value));
+        return named || code || lexical >= 2 ? [{ excerpt, score: lexical + (named ? 30 : 0) + (code ? 50 : 0) }] : [];
+      });
       const best = matches.sort((a, b) => b.score - a.score)[0];
-      return best?.score ? [{ title: String(row.title), ...best }] : [];
+      return best ? [{ title, ...best }] : [];
     }).sort((a, b) => b.score - a.score).slice(0, 3).map(({ title, excerpt }) => ({ title, excerpt }));
   }
-  const { data, error } = await serviceDatabase().rpc("og_ai_find_document_excerpts", { p_terms: terms });
+  const { data, error } = await serviceDatabase().rpc("og_ai_find_chat_excerpts", { p_terms: terms, p_question: key, p_codes: codeKeys });
   if (missingDocuments(error?.code) || error?.code === "PGRST202" || error?.code === "42883") return [];
   if (error) throw error;
   return data as SearchResult[];
