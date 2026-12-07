@@ -21,7 +21,8 @@ describe("public website sources for chat", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(readSections).mockImplementation(async keys => Object.fromEntries(keys.map(key => [key,
-      resolveSiteContent(key, key === "contact-details" ? { content: { taxCode: "0123456789" }, revision: 3 } : undefined),
+      resolveSiteContent(key, key === "contact-details" ? { content: { taxCode: "0123456789", phone: "024 0000 0123",
+        backupPhone: "0980 000 001", email: "tuvan@example.invalid" }, revision: 3 } : undefined),
     ])) as Awaited<ReturnType<typeof readSections>>);
     vi.mocked(communityFeed).mockResolvedValue([]);
     vi.mocked(findAIDocumentExcerpts).mockResolvedValue([]);
@@ -47,11 +48,27 @@ describe("public website sources for chat", () => {
   });
 
   it("uses the public contact settings for the current tax code", async () => {
-    const { resources, hints } = await chatSources("Mã số thuế của công ty là gì?", []);
-    const contact = resources.find(source => source.kind === "contact")!;
-    expect(groundedReply({ status: "answered", answer: "Mã số thuế là 0123456789.",
-      evidence: [{ id: contact.number, quote: "Mã số thuế 0123456789" }] }, hints, resources, "2026-12-07"))
-      .toMatchObject({ sources: [{ href: "/lien-he#nhan-tu-van" }], needsContact: false });
+    const { direct } = await chatSources("Mã số thuế của công ty là gì?", []);
+    expect(direct).toMatchObject({ answer: "Mã số thuế Organic Green: 0123456789.",
+      sources: [{ href: "/lien-he#nhan-tu-van" }], needsContact: false });
+  });
+
+  it.each(["tôi xin sdt để liên hệ\\", "Cho em xin số liên hệ", "Số nào để gọi tư vấn vậy?"])("answers %s with public telephone links", async (input) => {
+    const { direct } = await chatSources(input, []);
+    expect(direct?.answer).toContain("024 0000 0123 hoặc 0980 000 001");
+    expect(direct?.sources.map(source => source.href)).toEqual(["tel:02400000123", "tel:0980000001", "/lien-he#nhan-tu-van"]);
+    expect(direct?.needsContact).toBe(false);
+    expect(findAIDocumentExcerpts).not.toHaveBeenCalled();
+  });
+
+  it("provides the requested contact channels and links", async () => {
+    const { direct } = await chatSources("Cho xem email với Zalo", []);
+    expect(direct?.answer).toContain("tuvan@example.invalid");
+    expect(direct?.answer).not.toContain("Hotline");
+    expect(direct?.sources).toEqual(expect.arrayContaining([
+      expect.objectContaining({ href: "mailto:tuvan@example.invalid" }), expect.objectContaining({ title: "Nhắn Zalo" }),
+    ]));
+    expect((await chatSources("Hotline gọi ngoài giờ được không?", [])).direct).toBeNull();
   });
 
   it("searches all of an article and keeps uploaded documents available", async () => {

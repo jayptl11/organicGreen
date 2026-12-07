@@ -1,5 +1,5 @@
 import privacy from "@/content/nam-thanh-privacy.json";
-import type { ChatResource } from "./ai-chat-evidence";
+import type { ChatReply, ChatResource } from "./ai-chat-evidence";
 import { aiSearchTokens, type chatQuestion } from "./ai-chat-query";
 import { maskChatIdentifiers } from "./ai-chat-session";
 import { postExcerpt, postLabel, postPath, topics } from "./community";
@@ -7,6 +7,7 @@ import { communityFeed } from "./community-data";
 import { installGuides, installStepsText, installTip } from "./install-guide";
 import { legacyArticlePath, legacyArticles } from "./legacy-articles";
 import { readSections } from "./site-content-data";
+import { contactDisplay, contentLink } from "./site-content";
 
 type Source = Omit<ChatResource, "number">;
 type Question = ReturnType<typeof chatQuestion>;
@@ -40,6 +41,54 @@ const archivedPrivacy = passages({ kind: "archive", title: "Chính sách bảo m
 const installSources = installGuides.map(({ id, platform, browser, steps }) => ({ kind: "website" as const,
   title: `Cài Organic Green trên ${platform}`, href: `/tai-ve#${id}-heading`,
   excerpt: [browser, ...installStepsText(steps), installTip].join("\n") }));
+
+const publicContactPage = { title: "Thông tin liên hệ Organic Green", href: "/lien-he#nhan-tu-van" };
+
+export async function publicContactAnswer(question: Question): Promise<ChatReply | null> {
+  if (question.intent !== "contact") return null;
+
+  const key = question.key;
+  if (/\b(gio lam viec|gio mo cua|may gio|ngoai gio|cuoi tuan)\b/.test(key)) return null;
+  if (/\b(gui yeu cau tu van|form tu van|de lai so dien thoai)\b/.test(key)) {
+    return { answer: "Bạn mở form Gửi yêu cầu tư vấn, điền họ tên và số điện thoại để đội tư vấn gọi lại cho bạn.",
+      sources: [{ ...publicContactPage, title: "Mở form gửi yêu cầu tư vấn" }], needsContact: false };
+  }
+  const wantsPhone = /\b(so dien thoai|hotline|so lien he|so tu van|goi dien|so nao (de )?goi)\b/.test(key) || key === "dien thoai";
+  const wantsZalo = /\bzalo\b/.test(key);
+  const wantsMessenger = /\bmessenger\b/.test(key);
+  const wantsEmail = /\b(email|e mail)\b/.test(key);
+  const wantsAddress = /\bdia chi\b/.test(key) || /\b(?:organic green|cong ty) o dau\b/.test(key);
+  const wantsTaxCode = /\bma so thue\b/.test(key);
+  const specific = wantsPhone || wantsZalo || wantsMessenger || wantsEmail || wantsAddress || wantsTaxCode;
+  if (!specific && !/\blien he\b/.test(key)) return null;
+
+  const { "contact-details": { values } } = await readSections(["contact-details"]);
+  const contact = contactDisplay(values);
+  const hasZalo = contentLink(contact.zalo);
+  const hasMessenger = contentLink(contact.messenger);
+  const phones = [
+    { title: `Gọi ${contact.phone}`, href: contact.phoneHref, number: contact.phone },
+    { title: `Gọi ${contact.backupPhone}`, href: contact.backupPhoneHref, number: contact.backupPhone },
+  ].filter(({ href }) => href !== null);
+  const lines = [
+    (wantsPhone || !specific) && phones.length > 0 && `Hotline tư vấn Organic Green: ${phones.map(({ number }) => number).join(" hoặc ")}.`,
+    (wantsEmail || !specific) && contact.emailHref && `Email Organic Green: ${contact.email}.`,
+    (wantsZalo || !specific) && hasZalo && "Bạn có thể nhắn đội tư vấn qua Zalo Organic Green.",
+    (wantsMessenger || !specific) && hasMessenger && "Bạn có thể nhắn đội tư vấn qua Messenger Organic Green.",
+    wantsAddress && contact.address && `Địa chỉ Organic Green: ${contact.address}.`,
+    wantsTaxCode && contact.taxCode && `Mã số thuế Organic Green: ${contact.taxCode}.`,
+  ].filter(Boolean);
+  if (!lines.length) return null;
+
+  const sources = [
+    ...(wantsPhone || !specific ? phones.flatMap(({ title, href }) => href ? [{ title, href }] : []) : []),
+    ...((wantsZalo || !specific) && hasZalo ? [{ title: "Nhắn Zalo", href: contact.zalo }] : []),
+    ...((wantsMessenger || !specific) && hasMessenger ? [{ title: "Nhắn Messenger", href: contact.messenger }] : []),
+    ...((wantsEmail || !specific) && contact.emailHref ? [{ title: "Gửi email", href: contact.emailHref }] : []),
+    publicContactPage,
+  ];
+  return { answer: lines.join("\n"), sources, needsContact: false };
+}
 
 export function publicInstallAnswer(question: Question) {
   if (question.intent !== "website" || !/\b(cai|tai|them|man hinh chinh|huong dan)\b/.test(question.key)) return null;
@@ -85,7 +134,7 @@ export async function chatPublicSources(question: Question, query: Set<string>):
     { kind: "company", title: "Nam Thành và Organic Green — các mốc phát triển", href: "/#gioi-thieu-trang-chu",
       excerpt: [intro.description, `${about.year1} — ${about.milestone1}`, `${about.year2} — ${about.milestone2}`].filter(Boolean).join("\n") },
   ];
-  const contactSource: Source = { kind: "contact", title: "Thông tin liên hệ Organic Green", href: "/lien-he#nhan-tu-van",
+  const contactSource: Source = { kind: "contact", ...publicContactPage,
     excerpt: [contact.company, contact.taxCode && `Mã số thuế ${contact.taxCode}`, contact.address && `Địa chỉ: ${contact.address}`,
       contact.phone && `Hotline: ${contact.phone}`, contact.backupPhone && `Hotline thứ hai: ${contact.backupPhone}`,
       contact.email && `Email: ${contact.email}`, contact.zalo && `Zalo: ${contact.zalo}`, contact.messenger && `Messenger: ${contact.messenger}`,

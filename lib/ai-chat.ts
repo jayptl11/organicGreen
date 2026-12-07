@@ -1,7 +1,7 @@
 import { animals, catalogUrl, type Product } from "./catalog";
 import { listProducts } from "./data";
 import type { ChatResource, ChatReply } from "./ai-chat-evidence";
-import { chatPublicSources, publicInstallAnswer } from "./ai-chat-public";
+import { chatPublicSources, publicContactAnswer, publicInstallAnswer } from "./ai-chat-public";
 import { aiSearchTokens, chatKey, chatQuestion, normalizeChatGreeting, overview } from "./ai-chat-query";
 import { findAIDocumentExcerpts } from "./ai-documents";
 
@@ -66,6 +66,8 @@ export async function chatSources(question: string, previous: string[]) {
   if (hints.intent === "catalogue") return early(summary);
   const install = publicInstallAnswer(hints);
   if (install) return early(install);
+  const contact = await publicContactAnswer(hints);
+  if (contact) return early(contact);
   if (hints.names.length > 1 && hints.intent === "product" && !hints.codes.length && !hints.documentRequest) {
     return early({ answer: `Bạn muốn tìm thức ăn cho ${hints.names.map(({ label }) => label).join(" hay ")}?`, sources: [], needsContact: false });
   }
