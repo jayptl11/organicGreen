@@ -3,8 +3,8 @@ import { listProducts } from "./data";
 import { legacyArticlePath, legacyArticles } from "./legacy-articles";
 import { readSection } from "./site-content-data";
 import type { ChatResource, ChatReply } from "./ai-chat-evidence";
-import { chatKey, chatQuestion, overview } from "./ai-chat-query";
-import { aiSearchTokens, findAIDocumentExcerpts } from "./ai-documents";
+import { aiSearchTokens, chatKey, chatQuestion, overview } from "./ai-chat-query";
+import { findAIDocumentExcerpts } from "./ai-documents";
 
 const tokens = (text: string) => new Set(aiSearchTokens(text));
 const stripMarkup = (text: string) => text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();

@@ -1,5 +1,5 @@
 import type { ChatSource } from "./ai-config";
-import { chatIntent, chatKey, hasPhrase, namedSpecies, type chatQuestion } from "./ai-chat-query";
+import { aiSearchTokens, chatIntent, chatKey, hasPhrase, namedSpecies, type chatQuestion } from "./ai-chat-query";
 
 export type ChatResource = ChatSource & {
   number: number;
@@ -77,7 +77,13 @@ function productRelevant(resource: ChatResource, question: Question, quote: stri
     return (resource.kind === "product" && Boolean(species.key) && resource.animal === species.key) ||
       namedSpecies(quote).some(entry => species.key ? entry.key === species.key : entry.label === species.label);
   }
-  return resource.kind === "product" || question.documentRequest;
+  if (resource.kind === "product" || question.documentRequest) return true;
+  if (question.intent !== "product" || question.names.length) return false;
+
+  // A general question can use an approved document when its actual quote matches the topic.
+  const quoteTerms = new Set(aiSearchTokens(quote));
+  const matches = new Set(aiSearchTokens(question.key).filter(term => term !== "ma" && quoteTerms.has(term)));
+  return matches.size >= 2;
 }
 
 function sourceAllowed(source: ChatResource, question: Question, quote: string) {

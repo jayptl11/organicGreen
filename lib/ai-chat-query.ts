@@ -5,6 +5,13 @@ export const chatWords = (text: string) => text.normalize("NFKC").toLocaleLowerC
 export const chatKey = (text: string) => dupeKey(chatWords(text)).replace(/\bj\b/g, "gi");
 export const hasPhrase = (text: string, phrase: string) => Boolean(phrase) && ` ${text} `.includes(` ${phrase} `);
 
+const stopWords = new Set(["cua", "cho", "toi", "ban", "minh", "ve", "voi", "the", "nao", "duoc", "gi", "va", "la", "co", "mot", "bao", "nhieu",
+  "nay", "hien", "tai", "can", "nen", "dung", "loai", "con", "san", "pham", "thuc", "an", "muon", "giup", "nha", "noi"]);
+
+export function aiSearchTokens(text: string) {
+  return chatKey(text).split(/[^a-z0-9]+/g).filter(word => word.length > 1 && !stopWords.has(word));
+}
+
 const speciesNames = {
   heo: ["heo", "lợn"], ga: ["gà"], "ngan-vit": ["ngan", "vịt"], "trau-bo": ["trâu", "bò"],
 } satisfies Partial<Record<Animal, string[]>>;

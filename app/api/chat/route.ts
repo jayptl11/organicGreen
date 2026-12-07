@@ -87,8 +87,9 @@ export async function POST(request: Request) {
         'Trả một JSON object. Ví dụ khi thiếu nguồn: {"status":"contact","answer":"","field":"question","evidence":[]}. ' +
         'Ví dụ khi có nguồn: {"status":"answered","answer":"Câu trả lời","field":"question","evidence":[{"id":1,"quote":"đoạn trích nguyên văn"}]}. ' +
         'Ví dụ khi thiếu mã: {"status":"clarify","answer":"","field":"code","evidence":[]}. Các giá trị field là animal, stage, code hoặc question. ' +
-        "Với answered, nêu tối đa 3 nguồn phù hợp. Quote phải nguyên văn và đủ để chứng minh kết luận, nhất là con số, đơn vị, mã sản phẩm và thời điểm. " +
+        "Với answered, nêu tối đa 3 nguồn phù hợp. Quote phải nguyên văn và đủ để chứng minh kết luận, nhất là con số, đơn vị, mã sản phẩm và thời điểm. Khi trích mã hoặc giá trị, giữ cả cụm chữ giải thích ý nghĩa của nó. " +
         "Nếu thiếu một chi tiết thực sự cần của khách, dùng clarify và chọn field. Nếu thiếu nguồn hoặc nguồn mâu thuẫn, dùng contact. Khi clarify hoặc contact, để answer rỗng và evidence rỗng. " +
+        "Tra theo nội dung khách hỏi. Dùng đoạn trích tài liệu liên quan kể cả khi khách chỉ nêu thông tin cần biết mà không nhắc đến tên tài liệu. " +
         "Từ j và gi trong câu hỏi đều là gì. Tôn trọng tên loài, giống nuôi, mã và giai đoạn. Dùng Tổng quan danh mục khi khách hỏi các nhóm đang bán. " +
         "Giá hiện tại cần mã, đơn vị tiền tệ và khoảng thời gian còn hiệu lực. Liều và cách dùng cần hướng dẫn cho đúng mã. Các bài thị trường chỉ mô tả thời điểm đăng. " +
         "Mục Giới thiệu và Liên hệ chỉ dùng cho thông tin doanh nghiệp và liên hệ. Hướng hỏi nhận diện từ máy chủ: " + hints.intent + ". DỮ LIỆU: " + JSON.stringify(resources),

@@ -1,20 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { AIDocument } from "./ai-config";
 import { localAIStore } from "./ai-store";
-import { chatKey, hasPhrase } from "./ai-chat-query";
+import { aiSearchTokens, chatKey, hasPhrase } from "./ai-chat-query";
 import { localDemo, supabaseConnection } from "./config";
 import { serviceDatabase } from "./supabase";
 
 type Passage = { excerpt: string; terms: string[] };
 type SearchResult = Pick<Passage, "excerpt"> & { title: string };
 const fields = "id,title,file_name,enabled,created_at";
-const stopWords = new Set(["cua", "cho", "toi", "ban", "minh", "ve", "voi", "the", "nao", "duoc", "gi", "va", "la", "co", "mot", "bao", "nhieu",
-  "nay", "hien", "tai", "can", "nen", "dung", "loai", "con", "san", "pham", "thuc", "an", "muon", "giup", "nha", "noi"]);
-
-export function aiSearchTokens(text: string) {
-  return chatKey(text).split(/[^a-z0-9]+/g).filter((word) => word.length > 1 && !stopWords.has(word));
-}
-
 function documentPassages(title: string, text: string) {
   const passages: Passage[] = [];
   const titleTerms = aiSearchTokens(title);

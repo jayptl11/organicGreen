@@ -16,9 +16,10 @@ vi.mock("@/lib/ai-store", () => ({
 
 const question = "Trong tài liệu Sổ QA 0726, mã đánh dấu là gì?";
 const excerpt = "Mã đánh dấu trong sổ thử nghiệm là QAWORKER.";
-const send = () => POST(new Request("https://qa.example.invalid/api/chat", {
+const document = { number: 1, kind: "document", title: "Sổ QA 0726", excerpt } as const;
+const send = (content = question) => POST(new Request("https://qa.example.invalid/api/chat", {
   method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ messages: [{ role: "user", content: question }] }),
+  body: JSON.stringify({ messages: [{ role: "user", content }] }),
 }));
 
 describe("DeepSeek replies on the chat route", () => {
@@ -27,9 +28,41 @@ describe("DeepSeek replies on the chat route", () => {
     vi.stubEnv("OG_AI_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     vi.mocked(recordUnanswered).mockResolvedValue(undefined);
     vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(question, [], []), missingFeed: undefined,
-      resources: [{ number: 1, kind: "document", title: "Sổ QA 0726", excerpt }] });
+      resources: [document] });
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it.each(["QA 0726, mã đánh dấu là gì?", "Mã đánh dấu là gì vậy?", "ma danh dau la j?"])(
+    "answers a customer asking %s without naming a document", async (input) => {
+      vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined,
+        resources: [document] });
+      vi.mocked(takeChatModelRequest).mockResolvedValue(true);
+      vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Mã đánh dấu là QAWORKER.",
+        evidence: [{ id: 1, quote: excerpt }] }));
+      expect(await (await send(input)).json()).toMatchObject({ answer: "Mã đánh dấu là QAWORKER.",
+        sources: [{ title: "Sổ QA 0726" }], needsContact: false });
+    });
+
+  it("rejects a passage unrelated to the customer's question, even if the lookup matched words in its title", async () => {
+    const input = "QA 0726 có được đổi bao rách không?";
+    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined,
+      resources: [document] });
+    vi.mocked(takeChatModelRequest).mockResolvedValue(true);
+    vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Bên mình có đổi bao rách.",
+      evidence: [{ id: 1, quote: excerpt }] }));
+    expect(await (await send(input)).json()).toMatchObject({ needsContact: true, sources: [] });
+  });
+
+  it("answers an ordinary support question based on the relevant passage", async () => {
+    const input = "Bao bị rách lúc giao thì em làm sao?";
+    const support = "Nếu bao bị rách lúc giao, hãy chụp ảnh bao và liên hệ đội tư vấn.";
+    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined,
+      resources: [{ number: 1, kind: "document", title: "Hỗ trợ khi giao hàng", excerpt: support }] });
+    vi.mocked(takeChatModelRequest).mockResolvedValue(true);
+    vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Bạn chụp ảnh bao rách rồi liên hệ đội tư vấn nhé.",
+      evidence: [{ id: 1, quote: support }] }));
+    expect(await (await send(input)).json()).toMatchObject({ needsContact: false, sources: [{ title: "Hỗ trợ khi giao hàng" }] });
+  });
 
   it("retries an empty structured reply in plain mode and still checks evidence", async () => {
     vi.mocked(takeChatModelRequest).mockResolvedValue(true);
