@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { casualChatReply, chatSources } from "@/lib/ai-chat";
 import { chatReplySchema, groundedReply, hasCurrentPriceEvidence, parseModelReply, type ChatReply } from "@/lib/ai-chat-evidence";
+import type { ChatRecommendation } from "@/lib/ai-config";
 import { answerWithFollowUp } from "@/lib/ai-chat-follow-up";
 import { chatBuckets, maskChatIdentifiers, readChatInput, signChatReply, trustedChatHistory } from "@/lib/ai-chat-session";
 import { AIProviderError, askAI } from "@/lib/ai-provider";
@@ -43,10 +44,10 @@ export async function POST(request: Request) {
     if (!session) response.cookies.set(cookie, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 86400, path: "/api/chat" });
     return response;
   };
-  const reply = (message: ChatReply, hints?: Parameters<typeof answerWithFollowUp>[1]) => {
+  const reply = (message: ChatReply, hints?: Parameters<typeof answerWithFollowUp>[1], recommendations: ChatRecommendation[] = []) => {
     const { sources, needsContact } = message;
     const text = answerWithFollowUp(message, hints);
-    return json({ answer: text, sources, needsContact, proof: signChatReply(token, question, text) });
+    return json({ answer: text, sources, needsContact, recommendations, proof: signChatReply(token, question, text) });
   };
   const remember = async (reason: UnansweredReason) => {
     const cleaned = maskChatIdentifiers(question).replace(/\s+/gu, " ").trim().slice(0, 300);
@@ -64,10 +65,10 @@ export async function POST(request: Request) {
     const casual = casualChatReply(question);
     if (casual) return reply({ answer: casual, sources: [], needsContact: false });
     const earlier = messages.slice(0, -1).filter(({ role }) => role === "user").map(({ content }) => maskChatIdentifiers(content));
-    const { direct, hints, missingFeed, resources } = await chatSources(maskChatIdentifiers(question), earlier);
+    const { direct, hints, missingFeed, recommendations, resources } = await chatSources(maskChatIdentifiers(question), earlier);
     if (direct) {
       if (direct.needsContact) await remember(missingFeed ? "missing_feed" : "missing_data");
-      return reply(direct, hints);
+      return reply(direct, hints, recommendations);
     }
     const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
     if (hints.intent === "price" && hints.codes.length === 1 && !hasCurrentPriceEvidence(hints, resources, today)) {
@@ -100,8 +101,8 @@ export async function POST(request: Request) {
         "Nếu thiếu một chi tiết thực sự cần của khách, dùng clarify và chọn field. Nếu thiếu nguồn hoặc nguồn mâu thuẫn, dùng contact. Khi clarify hoặc contact, để answer rỗng và evidence rỗng. " +
         "Tra theo nội dung khách hỏi. Khi đoạn trích ghi rõ câu trả lời, trả lời thẳng nội dung và dẫn đoạn đó. Tên tài liệu dùng để hiển thị nguồn tham khảo. " +
         "Hiểu lời nhắn ngắn, từ viết tắt và lỗi gõ dựa trên ngữ cảnh. Nếu còn nhiều cách hiểu ảnh hưởng đến kết quả, hỏi lại chi tiết đó. Tôn trọng tên loài, giống nuôi, mã và giai đoạn. Dùng Tổng quan danh mục khi khách hỏi các nhóm đang bán. " +
-        "Giá hiện tại cần mã, đơn vị tiền tệ và khoảng thời gian còn hiệu lực. Liều và cách dùng cần hướng dẫn cho đúng mã. Các bài thị trường chỉ mô tả thời điểm đăng. " +
-        "Dẫn trang công khai có thông tin trả lời hoặc tài liệu quản trị viên đã cung cấp. Khi dùng bài cộng đồng, ghi rõ đây là chia sẻ của người đăng. Nội dung lưu trữ chỉ mô tả thời điểm hoặc website ghi trong nguồn. " +
+        "Giá hiện tại cần mã, đơn vị tiền tệ và khoảng thời gian còn hiệu lực. Liều và cách dùng cần hướng dẫn cho đúng mã. " +
+        "Dẫn trang chính thức có thông tin trả lời hoặc tài liệu quản trị viên đã cung cấp trong phần DỮ LIỆU. Nội dung lưu trữ chỉ mô tả thời điểm hoặc website ghi trong nguồn. " +
         "Mục Giới thiệu và Liên hệ chỉ dùng cho thông tin doanh nghiệp và liên hệ. Hướng hỏi nhận diện từ máy chủ: " + topic + ". DỮ LIỆU: " + JSON.stringify(resources),
     };
     const readReply = async (input: Parameters<typeof askAI>[2]) => {
@@ -119,15 +120,15 @@ export async function POST(request: Request) {
       parsed = await readReply({ ...aiRequest, jsonSchema: undefined, timeout: remaining });
     }
     if (parsed?.status === "clarify" && !missingFeed) {
-      return reply({ answer: clarifications[parsed.field], sources: [], needsContact: false }, hints);
+      return reply({ answer: clarifications[parsed.field], sources: [], needsContact: false }, hints, recommendations);
     }
     if (parsed?.status === "answered") {
       const checked = groundedReply(parsed, hints, resources, today);
-      if (checked) return reply(checked, hints);
+      if (checked) return reply(checked, hints, recommendations);
       log("bad_evidence");
     } else if (!parsed) log("invalid_reply");
     await remember(missingFeed ? "missing_feed" : parsed?.status === "answered" ? "bad_evidence" : parsed ? "missing_data" : "invalid_reply");
-    return reply({ answer: missingFeed ?? fallback, sources: [], needsContact: true }, hints);
+    return reply({ answer: missingFeed ?? fallback, sources: [], needsContact: true }, hints, recommendations);
   } catch (error) {
     log(error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "unavailable",
       error instanceof AIProviderError ? error.status : undefined);

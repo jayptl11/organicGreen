@@ -3,7 +3,7 @@ import { aiSearchTokens, chatIntent, chatKey, hasPhrase, namedSpecies, type chat
 
 export type ChatResource = ChatSource & {
   number: number;
-  kind: "catalogue" | "product" | "document" | "archive" | "company" | "contact" | "website" | "community";
+  kind: "catalogue" | "product" | "document" | "company" | "contact" | "website";
   excerpt: string;
   code?: string;
   animal?: string | null;
@@ -91,21 +91,19 @@ function productRelevant(resource: ChatResource, question: Question, quote: stri
 }
 
 function sourceAllowed(source: ChatResource, question: Question, quote: string) {
+  if (source.href && /^\/(kien-thuc|cong-dong)(?:[/?#]|$)/.test(source.href)) return false;
   switch (question.intent) {
     case "catalogue": return source.kind === "catalogue";
     case "contact": return source.kind === "contact";
     case "company": return source.kind === "company";
     case "website": return source.kind === "website";
     case "knowledge":
-      if (source.kind === "archive" || source.kind === "community") {
-        return !question.codes.length && passageMatchesQuestion(question, source.excerpt, quote);
-      }
       return question.codes.length || question.species ? productRelevant(source, question, quote) :
         source.kind === "website" || source.kind === "document" || source.kind === "product";
     case "product":
       if (productRelevant(source, question, quote)) return true;
       return !question.codes.length && !question.names.length && !question.species &&
-        (source.kind === "website" || source.kind === "company" || source.kind === "archive" || source.kind === "community") &&
+        (source.kind === "website" || source.kind === "company") &&
         passageMatchesQuestion(question, source.excerpt, quote);
     default: return productRelevant(source, question, quote);
   }

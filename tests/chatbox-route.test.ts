@@ -30,14 +30,14 @@ describe("DeepSeek replies on the chat route", () => {
     vi.resetAllMocks();
     vi.stubEnv("OG_AI_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     vi.mocked(recordUnanswered).mockResolvedValue(undefined);
-    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(question, [], []), missingFeed: undefined,
+    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(question, [], []), missingFeed: undefined, recommendations: [],
       resources: [document] });
   });
   afterEach(() => vi.unstubAllEnvs());
 
   it.each(["QA 0726, mã đánh dấu là gì?", "Mã đánh dấu là gì vậy?", "ma danh dau la j?"])(
     "answers a customer asking %s without naming a document", async (input) => {
-      vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined,
+      vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined, recommendations: [],
         resources: [document] });
       vi.mocked(takeChatModelRequest).mockResolvedValue(true);
       vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Mã đánh dấu là QAWORKER.",
@@ -49,7 +49,7 @@ describe("DeepSeek replies on the chat route", () => {
   it("accepts a short quote backed by its sentence and a reference printed in the source title", async () => {
     const input = "QA 0726, mã đánh dấu là gì?";
     const answer = "Mã đánh dấu QA 0726 là QAWORKER.";
-    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined,
+    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined, recommendations: [],
       resources: [document] });
     vi.mocked(takeChatModelRequest).mockResolvedValue(true);
     vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer,
@@ -60,7 +60,7 @@ describe("DeepSeek replies on the chat route", () => {
 
   it("rejects a passage unrelated to the customer's question, even if the lookup matched words in its title", async () => {
     const input = "QA 0726 có được đổi bao rách không?";
-    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined,
+    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined, recommendations: [],
       resources: [document] });
     vi.mocked(takeChatModelRequest).mockResolvedValue(true);
     vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Bên mình có đổi bao rách.",
@@ -71,12 +71,15 @@ describe("DeepSeek replies on the chat route", () => {
   it("answers an ordinary support question based on the relevant passage", async () => {
     const input = "Bao bị rách lúc giao thì em làm sao?";
     const support = "Nếu bao bị rách lúc giao, hãy chụp ảnh bao và liên hệ đội tư vấn.";
-    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined,
+    const recommendations = [{ title: "Nhật ký nhận bao cám bị rách", href: "/cong-dong/bai-viet/nhan-bao", section: "community" as const }];
+    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], []), missingFeed: undefined, recommendations,
       resources: [{ number: 1, kind: "document", title: "Hỗ trợ khi giao hàng", excerpt: support }] });
     vi.mocked(takeChatModelRequest).mockResolvedValue(true);
     vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Bạn chụp ảnh bao rách rồi liên hệ đội tư vấn nhé.",
       evidence: [{ id: 1, quote: support }] }));
-    expect(await (await send(input)).json()).toMatchObject({ needsContact: false, sources: [{ title: "Hỗ trợ khi giao hàng" }] });
+    expect(await (await send(input)).json()).toMatchObject({ needsContact: false, sources: [{ title: "Hỗ trợ khi giao hàng" }], recommendations });
+    expect(vi.mocked(askAI).mock.calls[0][2].system).not.toContain(recommendations[0].title);
+    expect(vi.mocked(askAI).mock.calls[0][2].system).not.toContain(recommendations[0].href);
   });
 
   it("retries an empty structured reply in plain mode and still checks evidence", async () => {
@@ -114,7 +117,7 @@ describe("DeepSeek replies on the chat route", () => {
     const input = "Cài Organic Green trên Android như thế nào?";
     const direct = { answer: "Mở Organic Green bằng Chrome.", needsContact: false,
       sources: [{ title: "Hướng dẫn Android", href: "/tai-ve#android-heading" }] };
-    vi.mocked(chatSources).mockResolvedValue({ direct, hints: chatQuestion(input, [], []), missingFeed: undefined, resources: [] });
+    vi.mocked(chatSources).mockResolvedValue({ direct, hints: chatQuestion(input, [], []), missingFeed: undefined, resources: [], recommendations: [] });
     const response = await send(input);
     const { answer, proof } = await response.json();
     expect(answer).toBe(`${direct.answer}\n\nBạn đang vướng ở bước nào khi cài trên Android?`);
@@ -131,7 +134,7 @@ describe("DeepSeek replies on the chat route", () => {
 
   it("suggests a contact channel when the current price is missing", async () => {
     const input = "Giá 1101S hôm nay bao nhiêu?";
-    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], demoProducts), missingFeed: undefined, resources: [] });
+    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], demoProducts), missingFeed: undefined, resources: [], recommendations: [] });
     expect(await (await send(input)).json()).toMatchObject({ answer: expect.stringMatching(/Bạn muốn đội tư vấn hỗ trợ qua điện thoại, Zalo hay Messenger\?$/),
       needsContact: true });
     expect(askAI).not.toHaveBeenCalled();

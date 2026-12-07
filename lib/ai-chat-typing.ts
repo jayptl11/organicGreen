@@ -3,7 +3,7 @@ import { dupeKey, type Product } from "./catalog";
 const shorthand = new Map([
   ["j", "gì"], ["ji", "gì"], ["ko", "không"], ["kh", "không"], ["hk", "không"], ["hok", "không"], ["khum", "không"],
   ["hông", "không"], ["hổng", "không"],
-  ["dc", "được"], ["bn", "bao nhiêu"], ["bnh", "bao nhiêu"], ["sp", "sản phẩm"], ["sdt", "số điện thoại"], ["vs", "với"],
+  ["dc", "được"], ["bn", "bao nhiêu"], ["bnh", "bao nhiêu"], ["sp", "sản phẩm"], ["sdt", "số điện thoại"], ["dt", "điện thoại"], ["vs", "với"],
 ]);
 
 const topicWords = [

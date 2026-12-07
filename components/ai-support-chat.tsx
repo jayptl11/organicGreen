@@ -4,9 +4,9 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, CircleCheck, Phone, Send } from "lucide-react";
 import { Fragment, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { requestConsultation } from "@/app/actions";
-import type { ChatMessage, ChatPhone, ChatSource } from "@/lib/ai-config";
+import type { ChatMessage, ChatPhone, ChatRecommendation, ChatSource } from "@/lib/ai-config";
 
-type Message = ChatMessage & { sources?: ChatSource[]; needsContact?: boolean; proof?: string };
+type Message = ChatMessage & { sources?: ChatSource[]; recommendations?: ChatRecommendation[]; needsContact?: boolean; proof?: string };
 
 function ChatConsultation({ submission, onClose }: { submission: string; onClose: () => void }) {
   const [result, action, pending] = useActionState(requestConsultation, {});
@@ -82,9 +82,11 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
       const history = [...messages.slice(-10), { role: "user" as const, content }];
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history.map(({ role, content: text, proof }) => ({ role, content: text, proof })) }) });
-      const data = await response.json().catch(() => ({})) as { answer?: string; sources?: ChatSource[]; error?: string; needsContact?: boolean; proof?: string };
+      const data = await response.json().catch(() => ({})) as { answer?: string; sources?: ChatSource[]; recommendations?: ChatRecommendation[];
+        error?: string; needsContact?: boolean; proof?: string };
       if (!response.ok || !data.answer) throw new Error(data.error || "Chưa nhận được phản hồi.");
-      const reply: Message = { role: "assistant", content: data.answer, sources: data.sources, needsContact: data.needsContact, proof: data.proof };
+      const reply: Message = { role: "assistant", content: data.answer, sources: data.sources, recommendations: data.recommendations,
+        needsContact: data.needsContact, proof: data.proof };
       setMessages(current => [...current, { role: "user" as const, content }, reply].slice(-24));
       setOutgoingMessage("");
     } catch (failure) {
@@ -119,6 +121,13 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
           {message.sources?.length ? <ul aria-label="Nguồn tham khảo">{message.sources.map((source, index) => <li key={index}>
             {source.href ? <Link href={source.href}>{source.title}</Link> : <span>Tài liệu · {source.title}</span>}
           </li>)}</ul> : null}
+          {message.recommendations?.length ? <div className="ai-chat-recommendations">
+            <strong>Bài viết liên quan</strong>
+            <ul aria-label="Bài viết liên quan">{message.recommendations.map(({ title, href, section }) => <li key={href}>
+              <small>{section === "knowledge" ? "Kiến thức" : "Cộng đồng"}</small>
+              <Link href={href}>{title}</Link>
+            </li>)}</ul>
+          </div> : null}
         </div>
         {message.needsContact && contactLinks}
       </Fragment>)}

@@ -53,12 +53,14 @@ describe("public website sources for chat", () => {
       sources: [{ href: "/lien-he#nhan-tu-van" }], needsContact: false });
   });
 
-  it.each(["tôi xin sdt để liên hệ\\", "Cho em xin số liên hệ", "Số nào để gọi tư vấn vậy?"])("answers %s with public telephone links", async (input) => {
-    const { direct } = await chatSources(input, []);
+  it.each(["xin số đt", "tôi xin sdt để liên hệ\\", "Cho em xin số liên hệ", "Số nào để gọi tư vấn vậy?"])("answers %s with public telephone links", async (input) => {
+    const { direct, recommendations } = await chatSources(input, []);
     expect(direct?.answer).toContain("024 0000 0123 hoặc 0980 000 001");
     expect(direct?.sources.map(source => source.href)).toEqual(["tel:02400000123", "tel:0980000001", "/lien-he#nhan-tu-van"]);
     expect(direct?.needsContact).toBe(false);
     expect(findAIDocumentExcerpts).not.toHaveBeenCalled();
+    expect(recommendations).toEqual([]);
+    expect(communityFeed).not.toHaveBeenCalled();
   });
 
   it("provides the requested contact channels and links", async () => {
@@ -71,25 +73,31 @@ describe("public website sources for chat", () => {
     expect((await chatSources("Hotline gọi ngoài giờ được không?", [])).direct).toBeNull();
   });
 
-  it("searches all of an article and keeps uploaded documents available", async () => {
-    vi.mocked(findAIDocumentExcerpts).mockResolvedValue([{ title: "Tài liệu thiết bị", excerpt: "Sàng phân loại hạt cần được vệ sinh định kỳ." }]);
-    const { resources, hints } = await chatSources("Bài viết nào nói về sàng phân loại hạt?", []);
-    const article = resources.find(source => source.href === "/kien-thuc/thiet-bi-kho")!;
-    const quote = "Sàng phân loại hạt có lưới thép và dùng động cơ điện.";
-    expect(article.excerpt).toContain(quote);
-    expect(resources).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "document", title: "Tài liệu thiết bị" })]));
-    expect(groundedReply({ status: "answered", answer: quote, evidence: [{ id: article.number, quote }] }, hints, resources,
-      "2026-12-07")?.sources[0].href).toBe("/kien-thuc/thiet-bi-kho");
+  it("suggests a relevant article and only grounds answers in an approved document", async () => {
+    const quote = "Sàng phân loại hạt dùng lưới nhựa.";
+    vi.mocked(findAIDocumentExcerpts).mockResolvedValue([{ title: "Tài liệu thiết bị", excerpt: quote }]);
+    const { resources, hints, recommendations } = await chatSources("Sàng phân loại hạt dùng loại lưới gì?", []);
+    const doc = resources.find(source => source.kind === "document")!;
+    expect(recommendations).toEqual([expect.objectContaining({ href: "/kien-thuc/thiet-bi-kho", section: "knowledge" })]);
+    expect(JSON.stringify(resources)).not.toContain("lưới thép");
+    expect(groundedReply({ status: "answered", answer: quote, evidence: [{ id: doc.number, quote }] }, hints, resources,
+      "2026-12-07")?.sources[0].title).toBe("Tài liệu thiết bị");
+    expect(groundedReply({ status: "answered", answer: quote, evidence: [{ id: doc.number, quote }] }, hints,
+      [{ ...doc, href: "/kien-thuc/thiet-bi-kho" }], "2026-12-07")).toBeNull();
   });
 
-  it("uses the approved public feed and masks contact data in community excerpts", async () => {
+  it("lists related articles directly when a visitor asks which article to read", async () => {
+    const { direct, recommendations } = await chatSources("Bài viết nào nói về sàng phân loại hạt?", []);
+    expect(direct).toMatchObject({ sources: [], needsContact: false });
+    expect(recommendations[0]?.href).toBe("/kien-thuc/thiet-bi-kho");
+  });
+
+  it("uses the approved public feed to recommend links without sharing post text with AI", async () => {
     vi.mocked(communityFeed).mockResolvedValue([{ id: "public-post", slug: "phoi-rom", author_name: "Tác giả mẫu", likes: 0, pinned: false,
       published_at: "2026-12-01", content: { title: "Kinh nghiệm phơi rơm", topic: "kinh-nghiem", body: "Phơi rơm ở sân thoáng. Email mẫu qa@example.invalid.", images: [], video: null } }]);
-    const { resources } = await chatSources("Cộng đồng chia sẻ kinh nghiệm phơi rơm ở đâu?", []);
-    const post = resources.find(source => source.kind === "community");
+    const { resources, recommendations } = await chatSources("Cộng đồng chia sẻ kinh nghiệm phơi rơm ở đâu?", []);
     expect(communityFeed).toHaveBeenCalledWith({ limit: 24 });
-    expect(post).toMatchObject({ href: "/cong-dong/bai-viet/phoi-rom", excerpt: expect.stringContaining("[email]") });
-    expect(post?.excerpt).not.toContain("qa@example.invalid");
-    expect(post?.excerpt).not.toContain("Tác giả mẫu");
+    expect(recommendations).toEqual([{ section: "community", title: "Kinh nghiệm phơi rơm", href: "/cong-dong/bai-viet/phoi-rom" }]);
+    expect(JSON.stringify(resources)).not.toMatch(/qa@example.invalid|Tác giả mẫu|Phơi rơm ở sân thoáng/);
   });
 });

@@ -310,6 +310,9 @@ select option { background: var(--paper); color: var(--forest); }
 .floating-chat-body .ai-chat-message.user p { margin-left: auto; background: #f0f2ef; border-radius: 13px 4px 13px 13px; }
 .ai-chat-message ul { margin: 4px 0 5px; padding-left: 22px; color: var(--action); font-size: .78rem; }
 .ai-chat-message a { text-decoration: underline; }
+.ai-chat-recommendations { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 11px; color: var(--forest); }
+.ai-chat-recommendations ul { display: grid; gap: 6px; margin: 5px 0 0; padding: 0; list-style: none; }
+.ai-chat-recommendations small { display: block; color: var(--dim); font-size: .73rem; }
 .ai-chat-contact-links, .ai-chat-contact-phones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .ai-chat-contact-links { padding: 7px 9px; border: 1px solid var(--line); border-radius: 11px; }
 .ai-chat-contact-phones { width: 100%; color: var(--action); }

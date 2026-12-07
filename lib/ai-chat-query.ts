@@ -80,7 +80,7 @@ export function chatIntent(text: string): ChatIntent {
     /(?:^| )(?:giá|gia)(?: |$)/.test(raw.replace(/(?:^| )(?:giá|gia) (?:cầm|cam|súc|suc|đình|dinh|công|cong|trị|tri|tăng|tang)(?= |$)/g, " "))) return "price";
   if (hasPhrase(raw, "liều") || /\b(lieu (dung|luong|bao nhieu)|cach dung|cach su dung|cach tron|tron (the nao|voi gi|bao nhieu)|cho an (may lan|bao nhieu)|moi ngay (may lan|bao nhieu))\b/.test(key)) return "directions";
   if (/\b(cai (app|ung dung|organic green)|cai dat|tai (app|ung dung|organic green)|man hinh chinh|android|iphone|ipad|ios|safari)\b/.test(key) || key === "tai ve") return "website";
-  if (/\b(lien he|so dien thoai|so lien he|so tu van|so nao (de )?goi|goi dien|hotline|zalo|messenger|dia chi|e ?mail|ma so thue|mua o dau|gui yeu cau tu van|form tu van)\b/.test(key) || key === "dien thoai") return "contact";
+  if (/\b(lien he|so dien thoai|xin dien thoai|so lien he|so tu van|so nao (de )?goi|goi dien|hotline|zalo|messenger|dia chi|e ?mail|ma so thue|mua o dau|gui yeu cau tu van|form tu van)\b/.test(key) || key === "dien thoai") return "contact";
   if (/\b(gioi thieu|thanh lap|lich su|su menh|tam nhin|slogan|khau hieu|thanh vien|chuoi lien ket|cong ty la ai|ai sang lap|nha may nam thanh)\b/.test(key)) return "company";
   if (/\b(benh|trieu chung|gia thi truong|thi truong|ngan ngua|bao cao|bai viet|tai lieu|nhat ky|cong dong|bao mat|luu tru)\b/.test(key)) return "knowledge";
   return /\bo dau\b/.test(key) ? "contact" : "product";

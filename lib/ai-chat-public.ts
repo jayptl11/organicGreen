@@ -1,11 +1,8 @@
 import privacy from "@/content/nam-thanh-privacy.json";
 import type { ChatReply, ChatResource } from "./ai-chat-evidence";
 import { aiSearchTokens, type chatQuestion } from "./ai-chat-query";
-import { maskChatIdentifiers } from "./ai-chat-session";
-import { postExcerpt, postLabel, postPath, topics } from "./community";
-import { communityFeed } from "./community-data";
+import { postExcerpt } from "./community";
 import { installGuides, installStepsText, installTip } from "./install-guide";
-import { legacyArticlePath, legacyArticles } from "./legacy-articles";
 import { readSections } from "./site-content-data";
 import { contactDisplay, contentLink } from "./site-content";
 
@@ -29,12 +26,7 @@ function passages(source: Source): IndexedSource[] {
   return result;
 }
 
-const archive = legacyArticles.flatMap(item => passages({
-  title: `${item.title} (${item.date})`, href: legacyArticlePath(item.slug), kind: "archive",
-  excerpt: htmlText(item.body),
-}).map(entry => ({ ...entry, excerpt: `Bài lưu trữ, ngày đăng ${item.date}. ${entry.excerpt}` })));
-
-const archivedPrivacy = passages({ kind: "archive", title: "Chính sách bảo mật lưu trữ của website cũ",
+const archivedPrivacy = passages({ kind: "website", title: "Chính sách bảo mật lưu trữ của website cũ",
   href: "/chinh-sach-bao-mat", excerpt: htmlText(privacy.body) })
   .map(entry => ({ ...entry, excerpt: `Nội dung lưu trữ từ website cũ. ${entry.excerpt}` }));
 
@@ -53,7 +45,7 @@ export async function publicContactAnswer(question: Question): Promise<ChatReply
     return { answer: "Bạn mở form Gửi yêu cầu tư vấn, điền họ tên và số điện thoại để đội tư vấn gọi lại cho bạn.",
       sources: [{ ...publicContactPage, title: "Mở form gửi yêu cầu tư vấn" }], needsContact: false };
   }
-  const wantsPhone = /\b(so dien thoai|hotline|so lien he|so tu van|goi dien|so nao (de )?goi)\b/.test(key) || key === "dien thoai";
+  const wantsPhone = /\b(so dien thoai|xin dien thoai|hotline|so lien he|so tu van|goi dien|so nao (de )?goi)\b/.test(key) || key === "dien thoai";
   const wantsZalo = /\bzalo\b/.test(key);
   const wantsMessenger = /\bmessenger\b/.test(key);
   const wantsEmail = /\b(email|e mail)\b/.test(key);
@@ -114,11 +106,7 @@ function bestSources(sources: IndexedSource[], query: Set<string>, limit: number
 
 export async function chatPublicSources(question: Question, query: Set<string>): Promise<Source[]> {
   if (question.intent === "website") return installSources;
-  const needsCommunity = !question.codes.length && (question.intent === "knowledge" || question.intent === "product");
-  const [sections, posts] = await Promise.all([
-    readSections(["about-hero", "about-story", "home-intro", "home-journey", "home-cta", "contact-details"]),
-    needsCommunity ? communityFeed({ limit: 24 }).catch(() => []) : [],
-  ]);
+  const sections = await readSections(["about-hero", "about-story", "home-intro", "home-journey", "home-cta", "contact-details"]);
   const { values: about } = sections["about-story"];
   const { values: contact } = sections["contact-details"];
   const { values: intro } = sections["home-intro"];
@@ -148,10 +136,8 @@ export async function chatPublicSources(question: Question, query: Set<string>):
     return best.length ? best : company;
   }
 
-  const community = posts.flatMap(post => passages({ kind: "community", title: maskChatIdentifiers(postLabel(post.content)),
-    href: postPath(post.slug), excerpt: maskChatIdentifiers(`${topics[post.content.topic]}\n${post.content.body}`) }));
   const pages = [...company, ...home, { kind: "website" as const, title: help.title, href: "/lien-he#nhan-tu-van", excerpt: help.description },
     ...installSources].map(indexed);
   const privacySources = /\b(bao mat|luu tru|web cu|website cu)\b/.test(question.key) ? archivedPrivacy : [];
-  return bestSources([...pages, ...archive, ...privacySources, ...community], query, 5);
+  return bestSources([...pages, ...privacySources], query, 5);
 }
