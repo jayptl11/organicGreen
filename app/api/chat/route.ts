@@ -74,6 +74,10 @@ export async function POST(request: Request) {
         sources: [], needsContact: true });
     }
     const providerMessages = trustedChatHistory(token, messages);
+    if (hints.normalized !== maskChatIdentifiers(question)) {
+      const latest = providerMessages.at(-1)!;
+      latest.content += `\nBản đọc sau khi sửa cách gõ để tham khảo: ${hints.normalized}`;
+    }
     const key = decryptAIKey(settings.encrypted_key);
     if (!await takeChatModelRequest(settings.revision)) {
       return json({ error: "Chat AI đã hết lượt hôm nay. Bạn có thể liên hệ đội tư vấn Organic Green.", needsContact: true },
@@ -92,7 +96,7 @@ export async function POST(request: Request) {
         "Với answered, nêu tối đa 3 nguồn phù hợp. Quote phải nguyên văn và đủ để chứng minh kết luận, nhất là con số, đơn vị, mã sản phẩm và thời điểm. Khi trích mã hoặc giá trị, giữ cả cụm chữ giải thích ý nghĩa của nó. " +
         "Nếu thiếu một chi tiết thực sự cần của khách, dùng clarify và chọn field. Nếu thiếu nguồn hoặc nguồn mâu thuẫn, dùng contact. Khi clarify hoặc contact, để answer rỗng và evidence rỗng. " +
         "Tra theo nội dung khách hỏi. Khi đoạn trích ghi rõ câu trả lời, trả lời thẳng nội dung và dẫn đoạn đó. Tên tài liệu dùng để hiển thị nguồn tham khảo. " +
-        "Từ j và gi trong câu hỏi đều là gì. Tôn trọng tên loài, giống nuôi, mã và giai đoạn. Dùng Tổng quan danh mục khi khách hỏi các nhóm đang bán. " +
+        "Hiểu lời nhắn ngắn, từ viết tắt và lỗi gõ dựa trên ngữ cảnh. Nếu còn nhiều cách hiểu ảnh hưởng đến kết quả, hỏi lại chi tiết đó. Tôn trọng tên loài, giống nuôi, mã và giai đoạn. Dùng Tổng quan danh mục khi khách hỏi các nhóm đang bán. " +
         "Giá hiện tại cần mã, đơn vị tiền tệ và khoảng thời gian còn hiệu lực. Liều và cách dùng cần hướng dẫn cho đúng mã. Các bài thị trường chỉ mô tả thời điểm đăng. " +
         "Mục Giới thiệu và Liên hệ chỉ dùng cho thông tin doanh nghiệp và liên hệ. Hướng hỏi nhận diện từ máy chủ: " + topic + ". DỮ LIỆU: " + JSON.stringify(resources),
     };

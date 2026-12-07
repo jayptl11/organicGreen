@@ -2,7 +2,8 @@ import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoProducts } from "@/lib/seed";
-import { chatIntent, chatQuestion, matchedProductCodes, namedSpecies, overview } from "@/lib/ai-chat-query";
+import { chatIntent, chatQuestion, matchedProductCodes, namedSpecies, normalizeChatGreeting, overview } from "@/lib/ai-chat-query";
+import { chatTypingNormalizer } from "@/lib/ai-chat-typing";
 import { groundedReply, hasCurrentPriceEvidence, parseModelReply, type ChatResource } from "@/lib/ai-chat-evidence";
 import { chatBuckets, chatReplyValid, maskChatIdentifiers, readChatInput, signChatReply, trustedChatHistory } from "@/lib/ai-chat-session";
 import { readDocumentInWorker, readDocumentText } from "@/lib/ai-document-text";
@@ -75,6 +76,38 @@ describe("Vietnamese chat questions", () => {
     const withFeed = chatQuestion(input, previous, [...demoProducts, birdFeed]);
     expect(withFeed.missingAnimal).toBeUndefined();
     expect(withFeed.feeds).toContain(birdFeed);
+  });
+
+  it.each([
+    ["co thucan cho chimm co j k", "product", "thuc an cho chim co gi khong"],
+    ["Bên mình co cam cho vitj con hok?", "product", "vit con khong"],
+    ["bên mình có sp gì vậy", "catalogue", "co san pham gi"],
+    ["gias sp 1101S bnh tiền?", "price", "gia san pham 1101s bao nhieu tien"],
+    ["sđt tư vấnn là j vậy?", "contact", "so dien thoai tu van la gi"],
+    ["xin cachs dùng 1101S", "directions", "cach dung 1101s"],
+    ["tài liệuu đổi trả khi giao hagn", "knowledge", "tai lieu doi tra khi giao hang"],
+    ["baoo bị rachs thì có đc đổi k bạn?", "product", "bao bi rach thi co duoc doi khong ban"],
+    ["bao quarn cám thế nào?", "product", "bao quan cam"],
+  ] as const)("normalizes typing across the whole request: %s", (input, intent, key) => {
+    const result = chatQuestion(input, [], demoProducts);
+    expect(result.intent).toBe(intent);
+    expect(result.key).toContain(key);
+  });
+
+  it("keeps recognized codes and quantities and leaves unclear spellings alone", () => {
+    const read = chatTypingNormalizer(demoProducts, ["chim", "chó", "gà"]);
+    expect(read("1101S giá 20 k, bao 2,5 kg, mã TG99X+ và BABY")).toBe("1101S giá 20 k, bao 2,5 kg, mã TG99X+ và BABY");
+    expect(read("Cho anh hỏi zxxxh là từ gì?")).toContain("zxxxh");
+    expect(chatQuestion("báoo giá 1101S bnh?", [], demoProducts).codes.map(item => item.code)).toEqual(["1101S"]);
+  });
+
+  it("uses nearby words to disambiguate a typo and also handles casual greetings", () => {
+    const read = chatTypingNormalizer([], []);
+    expect(read("giao hagn")).toBe("giao hàng");
+    expect(read("thời hagn")).toBe("thời hạn");
+    expect(read("hagn")).toBe("hagn");
+    expect(normalizeChatGreeting("Hiii")).toBe("hi");
+    expect(normalizeChatGreeting("cảm ơnn nhé")).toBe("cảm ơn nhé");
   });
 });
 

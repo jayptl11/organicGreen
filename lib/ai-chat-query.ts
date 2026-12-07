@@ -1,5 +1,6 @@
 import { animals, catalogUrl, dupeKey, type Animal, type Product } from "./catalog";
 import type { ChatSource } from "./ai-config";
+import { chatTypingNormalizer } from "./ai-chat-typing";
 
 export const chatWords = (text: string) => text.normalize("NFKC").toLocaleLowerCase("vi").replace(/[^\p{L}\p{N}+]+/gu, " ").trim();
 export const chatKey = (text: string) => dupeKey(chatWords(text)).replace(/\bj\b/g, "gi");
@@ -19,6 +20,7 @@ const birds = ["bồ câu", "cút", "vẹt", "chim yến", "chim cảnh", "chim"
 const otherSpecies = [...birds, "chó", "mèo", "thỏ", "dê", "cừu", "cá", "tôm", "dúi", "ếch", "ngựa"];
 const literalAnimals = Object.values(speciesNames).flat();
 const knownAnimalNames = new Set([...literalAnimals, ...otherSpecies]);
+export const normalizeChatGreeting = chatTypingNormalizer([], [], stopWords);
 const exactOnly = new Set(["cho", "ca", "de", "meo", "tom", "cuu", "tho"]);
 const spelling = new Map([["gaf", "gà"], ["vitj", "vịt"], ["lonj", "lợn"], ["traau", "trâu"]]);
 const limits = /^(con|bao|lit|kg|g|gam|tan|ngay|tuan|thang|nam|tuoi|lan|phan|dong|vnd|k)$/;
@@ -73,7 +75,7 @@ export function chatIntent(text: string): ChatIntent {
   const raw = chatWords(text);
   const key = chatKey(text);
   const catalogueQuestion = /\b(?:(?:hien |dang |hien tai )?co (?:nhung )?(?:con|vat nuoi|loai vat nuoi) gi|(?:ban|co|thuc an|cam|san pham) (?:.* )?cho (?:con|vat nuoi|nhung loai) (?:gi|nao)|(?:xem|tat ca|cac loai|tong quan) danh muc)\b/;
-  if (!/\d/.test(key) && (catalogueQuestion.test(key) || /^(?:ben minh )?(?:hien (?:tai )?)?(?:co|ban) (?:(?:san pham|loai cam|loai thuc an|cam|thuc an) )?gi(?: (?:a|nhe|nha))?$/.test(key))) return "catalogue";
+  if (!/\d/.test(key) && (catalogueQuestion.test(key) || /^(?:ben minh )?(?:hien (?:tai )?)?(?:co|ban) (?:(?:san pham|loai cam|loai thuc an|cam|thuc an) )?(?:gi|nao)(?: (?:a|nhe|nha|vay|ha|nhi))?$/.test(key))) return "catalogue";
   if (/\b(bao nhieu tien|gia ban|don gia|gia hien tai)\b/.test(key) ||
     /(?:^| )(?:giá|gia)(?: |$)/.test(raw.replace(/(?:^| )(?:giá|gia) (?:cầm|cam|súc|suc|đình|dinh|công|cong|trị|tri|tăng|tang)(?= |$)/g, " "))) return "price";
   if (hasPhrase(raw, "liều") || /\b(lieu (dung|luong|bao nhieu)|cach dung|cach su dung|cach tron|tron (the nao|voi gi|bao nhieu)|cho an (may lan|bao nhieu)|moi ngay (may lan|bao nhieu))\b/.test(key)) return "directions";
@@ -146,12 +148,14 @@ function recentTopic(previous: string[], products: Product[]) {
   return { species: undefined, codes: [], phrases: [] };
 }
 
-export function chatQuestion(question: string, previous: string[], products: Product[]) {
+export function chatQuestion(input: string, previous: string[], products: Product[]) {
+  const normalizeTyping = chatTypingNormalizer(products, [...knownAnimalNames], stopWords);
+  const question = normalizeTyping(input);
   const key = chatKey(question);
   const intent = chatIntent(question);
   const names = namedSpecies(question);
-  const codeMatch = matchedProductCodes(question, products);
-  const prior = recentTopic(previous, products);
+  const codeMatch = matchedProductCodes(input, products);
+  const prior = recentTopic(previous.map(normalizeTyping), products);
   const age = numberWithUnit.test(question.trim()) || /^\d+\s*(ngay|tuan|thang|kg|gam|tuoi)( tuoi)?$/.test(key);
   const follows = !names.length && !codeMatch.items.length && (age || /^(moi no|con |the |vay |no |loai nay|san pham nay|gia |bao nhieu|cho an|cach dung|lieu|bao quan|nen dung|nen chon|an gi|dung loai)/.test(key) ||
     Boolean(prior.species && stageMatches(question, feedFor(prior.species, products), prior.species).length));
@@ -169,7 +173,7 @@ export function chatQuestion(question: string, previous: string[], products: Pro
   const requestedFeed = names.length === 1 && (bareSpecies || choiceIntent.test(key));
   const asksToChoose = /\b(an gi|nen an|nen dung|nen chon|cam nao|thuc an nao|san pham nao)\b/.test(key);
   const documentRequest = /\b(tai lieu|huong dan noi bo|file)\b/.test(key);
-  return { intent, key, species, names, codes, feeds, stageFeed: contextualStages, documentRequest, follows,
+  return { intent, key, normalized: question, species, names, codes, feeds, stageFeed: contextualStages, documentRequest, follows,
     context: (follows ? [question, ...prior.phrases] : [question]).map(normalizeAnimalWords).join("\n"),
     directCodes: intent === "product" && !requestsFact && simpleCode ? codeMatch.items : [],
     directFeed: intent === "product" && !codes.length && (stageReply || (!requestsFact && choiceIntent.test(key))) ? stageFeed : [],

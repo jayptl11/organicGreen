@@ -3,7 +3,7 @@ import { listProducts } from "./data";
 import { legacyArticlePath, legacyArticles } from "./legacy-articles";
 import { readSection } from "./site-content-data";
 import type { ChatResource, ChatReply } from "./ai-chat-evidence";
-import { aiSearchTokens, chatKey, chatQuestion, overview } from "./ai-chat-query";
+import { aiSearchTokens, chatKey, chatQuestion, normalizeChatGreeting, overview } from "./ai-chat-query";
 import { findAIDocumentExcerpts } from "./ai-documents";
 
 const tokens = (text: string) => new Set(aiSearchTokens(text));
@@ -32,7 +32,7 @@ function indexProducts(products: Product[]) {
 }
 
 export function casualChatReply(question: string) {
-  const message = chatKey(question)
+  const message = chatKey(normalizeChatGreeting(question))
     .replace(/^(da|vang|ok|oke) (?=(xin )?(cam on|thank you|thanks|tks|thx)\b)/, "")
     .replace(/(?: (ban|shop|ad|anh|chi|em|minh|rat|nhieu|nhiu|lam|qua|nhe|nha|nho|a|da|voi|nhen))+$/, "");
 
@@ -84,7 +84,7 @@ export async function chatSources(question: string, previous: string[]) {
   }
 
   const query = tokens(hints.context);
-  const documents = await findAIDocumentExcerpts(query, question, hints.codes.map(({ code }) => code));
+  const documents = await findAIDocumentExcerpts(query, hints.normalized, hints.codes.map(({ code }) => code));
   const direct = !hints.documentRequest && !documents.length && (missingFeed ? { answer: missingFeed, sources: [], needsContact: true }
     : hints.directCodes.length ? catalogueAnswer(hints.directCodes, false)
     : hints.directFeed.length ? catalogueAnswer(hints.directFeed, true) : null);
