@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { animals, type Animal } from "@/lib/catalog";
@@ -13,6 +13,13 @@ const homeAnimalCards = [
   { key: "ga", label: "Gà", image: "/assets/khu-um.webp" },
   { key: "ngan-vit", label: "Ngan/vịt", image: "/assets/home/ngan-vit.webp" },
 ] as const;
+
+function CatalogFilterSelection({ value, children }: { value?: string; children: ReactNode }) {
+  return <span className="catalog-filter-select">
+    {children}
+    <span className="catalog-filter-selection" aria-hidden="true">{value || "Tất cả"}</span>
+  </span>;
+}
 
 export function ProductFinder({ items, category = "thuc-an", selected = {}, full = false }: {
   items: Facet[];
@@ -77,8 +84,8 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
   return <form action="/san-pham" className="catalog-filter catalog-filter-full" data-expanded={filtersOpen}>
     <input type="hidden" name="danhmuc" value={category} />
     <div className="catalog-search">
-      <label className="field">Tên hoặc mã sản phẩm
-        <input name="q" type="search" defaultValue={selected.search} placeholder="Tên hoặc mã" maxLength={160} />
+      <label className="field">Tên hoặc mã
+        <input name="q" type="search" defaultValue={selected.search} placeholder="Nhập tên hoặc mã" maxLength={160} />
       </label>
       <button className="catalog-search-submit" type="submit" aria-label="Tìm sản phẩm"><Search size={19} aria-hidden="true" /></button>
     </div>
@@ -88,26 +95,34 @@ export function ProductFinder({ items, category = "thuc-an", selected = {}, full
     </button>
     <div id="catalog-filter-options" className="catalog-filter-options">
     <label className="field">Vật nuôi
-      <select name="vatnuoi" value={animal} onChange={(event) => chooseAnimal(event.target.value)}>
-        <option value="">Tất cả vật nuôi</option>
-        {Object.entries(animals).filter(([value]) => value === animal || availableAnimals.has(value as Animal))
-          .map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-      </select>
+      <CatalogFilterSelection value={animals[animal as Animal]}>
+        <select name="vatnuoi" value={animal} onChange={(event) => chooseAnimal(event.target.value)}>
+          <option value="">Tất cả</option>
+          {Object.entries(animals).filter(([value]) => value === animal || availableAnimals.has(value as Animal))
+            .map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+        </select>
+      </CatalogFilterSelection>
     </label>
     <label className="field">Giai đoạn nuôi
-      <select name="giaidoan" value={stage} onChange={(event) => {
-        const value = event.target.value;
-        setStage(value);
-        if (group && !animalItems.some((item) => (!value || item.stage === value) && item.group === group)) setGroup("");
-      }}>
-        <option value="">Tất cả giai đoạn</option>
-        {stages.map((label) => <option value={label} key={label}>{label}</option>)}
-      </select>
+      <CatalogFilterSelection value={stages.includes(stage) ? stage : undefined}>
+        <select name="giaidoan" value={stage} onChange={(event) => {
+          const value = event.target.value;
+          setStage(value);
+          if (group && !animalItems.some((item) => (!value || item.stage === value) && item.group === group)) setGroup("");
+        }}>
+          <option value="">Tất cả</option>
+          {stages.map((label) => <option value={label} key={label}>{label}</option>)}
+        </select>
+      </CatalogFilterSelection>
     </label>
-    <label className="field">Nhóm sản phẩm<select name="nhom" value={group} onChange={(event) => setGroup(event.target.value)}>
-      <option value="">Tất cả nhóm</option>
-      {groups.map((label) => <option value={label} key={label}>{label}</option>)}
-    </select></label>
+    <label className="field">Nhóm sản phẩm
+      <CatalogFilterSelection value={groups.includes(group) ? group : undefined}>
+        <select name="nhom" value={group} onChange={(event) => setGroup(event.target.value)}>
+          <option value="">Tất cả</option>
+          {groups.map((label) => <option value={label} key={label}>{label}</option>)}
+        </select>
+      </CatalogFilterSelection>
+    </label>
     </div>
     <button className="button catalog-filter-submit" type="submit"><Search size={17} aria-hidden="true" /> Lọc sản phẩm</button>
   </form>;

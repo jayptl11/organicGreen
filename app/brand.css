@@ -191,6 +191,44 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-public-segments .chip:not(.active) { background: transparent; border-color: transparent; }
 .og-public-segments .chip:not(.active):hover { background: #fffdf1; }
 .og-catalog .catalog-filter { background: var(--og-paper); border-radius: 16px; padding: 16px; border-color: #d5dfcd; }
+.og-catalog .catalog-filter-full :is(input[type="search"], select, .catalog-filter-submit, .catalog-filter-toggle) {
+  block-size: 46px;
+  min-block-size: 46px;
+  border-radius: 11px;
+}
+.og-catalog .catalog-filter-full select { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catalog-filter-select { display: block; position: relative; min-width: 0; }
+.catalog-filter-selection { display: none; }
+@supports (appearance: base-select) {
+  .og-catalog .catalog-filter-full .catalog-filter-select select { display: block; color: transparent; }
+  .catalog-filter-select select::picker-icon { display: none; }
+  .catalog-filter-selection {
+    position: absolute;
+    inset-block: 0;
+    inset-inline: 12px 33px;
+    display: block;
+    overflow: hidden;
+    color: var(--forest);
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 46px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .catalog-filter-select::after {
+    position: absolute;
+    inset-block-start: calc(50% - 4px);
+    inset-inline-end: 12px;
+    width: 0;
+    height: 0;
+    border-inline: 5px solid transparent;
+    border-block-start: 8px solid var(--action);
+    content: "";
+    pointer-events: none;
+  }
+  .catalog-filter-select:has(select:open)::after { rotate: 180deg; }
+}
 .og-catalog .og-public-masthead-inner { padding-block: clamp(20px, 3.5vw, 48px); }
 .og-catalog .og-public-masthead-photo img { aspect-ratio: 2.55; object-position: center 55%; }
 .og-catalog .result-bar { border-bottom: 1px solid #d6decd; padding-bottom: 11px; margin-bottom: 20px; }
