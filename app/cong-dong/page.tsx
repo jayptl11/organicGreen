@@ -9,6 +9,7 @@ import { communityPageSize, topics, type Topic } from "@/lib/community";
 import { communityFeed, likesByVisitor } from "@/lib/community-data";
 import { partnerSession } from "@/lib/community-auth";
 import { param, type Query } from "@/lib/catalog";
+import { partnerRegistrationAvailable } from "@/lib/partner-applications";
 
 export const metadata: Metadata = {
   title: "Nhật ký trang trại",
@@ -36,6 +37,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
     <PublicMasthead title="Cộng đồng" crumbs={[[null, "Cộng đồng"]]}
       description="Nhật ký trang trại, hỏi đáp và kinh nghiệm từ đối tác Organic Green.">
       {!partner && <Link className="button" href="/cong-dong/dang-nhap">Đăng nhập đối tác</Link>}
+      {!partner && partnerRegistrationAvailable() && <Link className="button outline" href="/cong-dong/dang-ky">Đăng ký đối tác</Link>}
     </PublicMasthead>
     <div className="og-public-wrap community-content">
       <section className="community-feed" aria-label="Bảng tin cộng đồng">
@@ -66,7 +68,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
           <div className="profile-links"><Link className="inline-link" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
             <Link className="inline-link" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link></div></section>}
         {!partner && <section className="sidebar-panel"><h2>Tham gia cộng đồng</h2>
-          <p>Bạn có thể đọc, thích và gửi bình luận. Đối tác được Organic Green cấp tài khoản có thể gửi bài để duyệt.</p></section>}
+          <p>Bạn có thể đọc, thích và gửi bình luận. Đối tác có tài khoản đã kích hoạt có thể gửi bài để duyệt.</p></section>}
         <section className="sidebar-panel"><h2>Thức ăn chăn nuôi</h2><p>Tra cứu theo vật nuôi và giai đoạn nuôi.</p>
           <Link className="inline-link" href="/#chon-giai-phap">Tìm sản phẩm</Link></section>
       </aside>

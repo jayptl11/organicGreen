@@ -14,6 +14,7 @@ import { checkCommunityVideo } from "@/lib/community-video";
 import { uuid } from "@/lib/data";
 import { dupeKey } from "@/lib/catalog";
 import { field, imageFile } from "@/lib/validation";
+import { applyAsPartner, reviewPartnerApplication } from "@/lib/partner-applications";
 
 export type CommunityState = { error?: string; message?: string; inviteLink?: string };
 const emailAddress = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -51,6 +52,52 @@ export async function partnerLogoutAction() {
   redirect("/cong-dong");
 }
 
+export async function submitPartnerApplicationAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  const name = field(form, "name");
+  const email = field(form, "email").toLowerCase();
+  const phone = field(form, "phone").replace(/[\s().-]/g, "");
+  const farm = field(form, "farm_name");
+  if (field(form, "company_site")) return { error: "Vui lòng tải lại trang và thử lại." };
+  if (!name || name.length > 80) return { error: "Nhập họ tên từ 1 đến 80 ký tự." };
+  if (!emailAddress.test(email) || email.length > 254) return { error: "Nhập địa chỉ email hợp lệ." };
+  if (!/^\+?\d{8,15}$/.test(phone)) return { error: "Nhập số điện thoại hợp lệ." };
+  if (farm.length > 100) return { error: "Tên trang trại tối đa 100 ký tự." };
+  try {
+    if (await partnerSession()) return { error: "Bạn đã đăng nhập bằng tài khoản đối tác." };
+    await applyAsPartner({ display_name: name, email, phone, farm_name: farm });
+  } catch {
+    return { error: "Chưa gửi được đăng ký. Vui lòng thử lại sau." };
+  }
+  revalidatePath("/quan-tri/doi-tac");
+  return { message: "Đã tiếp nhận đăng ký. Nếu được duyệt, bạn sẽ nhận email hướng dẫn đặt mật khẩu." };
+}
+
+export async function reviewPartnerApplicationAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  await requireAdmin();
+  const id = field(form, "id");
+  const decision = field(form, "decision");
+  if (!uuid.test(id) || !["approved", "declined", "retry"].includes(decision)) return { error: "Yêu cầu không hợp lệ." };
+  try {
+    const application = await reviewPartnerApplication(id, decision === "declined" ? "declined" : "approved", decision === "retry");
+    if (!application) return { error: "Đăng ký đã được xử lý. Tải lại trang để xem trạng thái mới." };
+    if (decision === "declined") return { message: "Đã từ chối đăng ký." };
+    try {
+      const inviteLink = await invitePartner(application.email, application.display_name, { farmName: application.farm_name });
+      return { message: inviteLink ? "Đã duyệt đăng ký và tạo lời mời thử." : "Đã duyệt đăng ký và gửi email kích hoạt.", inviteLink };
+    } catch (error) {
+      if (reason(error) === "PARTNER_EXISTS") return { message: "Đăng ký đã duyệt. Email này đã có trong danh sách đối tác." };
+      if (reason(error) === "INVITE_PENDING") {
+        return { error: "Đã duyệt và tạo tài khoản. Thư chưa gửi được. Chọn Gửi lại lời mời ở danh sách đối tác." };
+      }
+      return { error: "Đã duyệt đăng ký. Chưa tạo được lời mời, hãy kiểm tra cấu hình email rồi thử gửi lại." };
+    }
+  } catch {
+    return { error: "Chưa lưu được quyết định. Vui lòng thử lại." };
+  } finally {
+    revalidatePath("/quan-tri/doi-tac");
+  }
+}
+
 export async function acceptInviteAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
   const token = field(form, "token");
   const type = field(form, "type");
@@ -78,7 +125,7 @@ export async function invitePartnerAction(_state: CommunityState, form: FormData
     return { error: "Nhập địa chỉ email hợp lệ và tên hiển thị tối đa 80 ký tự." };
   }
   try {
-    const inviteLink = await invitePartner(email, name, id || undefined);
+    const inviteLink = await invitePartner(email, name, { resendId: id || undefined });
     revalidatePath("/quan-tri/doi-tac");
     return { message: inviteLink ? "Đã tạo lời mời thử trên máy." : "Đã gửi thư mời.", inviteLink };
   } catch (error) {

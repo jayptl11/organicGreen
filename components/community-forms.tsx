@@ -2,11 +2,12 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { Heart, ImagePlus, Send, X } from "lucide-react";
+import Link from "next/link";
 import {
   acceptInviteAction, commentAction, commentDecisionAction, invitePartnerAction, likeAction, partnerAccessAction,
-  partnerLoginAction, postDecisionAction, submitPostAction, type CommunityState,
+  partnerLoginAction, postDecisionAction, reviewPartnerApplicationAction, submitPartnerApplicationAction, submitPostAction, type CommunityState,
 } from "@/app/community-actions";
-import { postImagePath, topics, type CommunityComment, type CommunityPost, type Partner, type PostContent } from "@/lib/community";
+import { postImagePath, topics, type CommunityComment, type CommunityPost, type Partner, type PartnerApplication, type PostContent } from "@/lib/community";
 import { CommunityVideoUpload, useObjectUrl } from "./community-video-upload";
 
 function Feedback({ state }: { state: CommunityState }) {
@@ -24,6 +25,46 @@ export function PartnerLoginForm() {
     <label className="field">Mật khẩu<input type="password" name="password" autoComplete="current-password" required maxLength={256} /></label>
     <Feedback state={state} />
     <button className="button" disabled={pending}>{pending ? "Đang đăng nhập…" : "Đăng nhập"}</button>
+  </form>;
+}
+
+export function PartnerRegistrationForm() {
+  const [state, action, pending] = useActionState(submitPartnerApplicationAction, {});
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [farmName, setFarmName] = useState("");
+  if (state.message) return <div className="form"><Feedback state={state} /></div>;
+  return <form action={action} className="form">
+    <label className="field">Họ và tên<input name="name" autoComplete="name" required maxLength={80}
+      value={name} onChange={(event) => setName(event.target.value)} /></label>
+    <label className="field">Email<input type="email" name="email" autoComplete="email" required maxLength={254}
+      value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+    <label className="field">Số điện thoại<input type="tel" name="phone" autoComplete="tel" required maxLength={24}
+      value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
+    <label className="field">Tên trang trại (không bắt buộc)<input name="farm_name" maxLength={100}
+      value={farmName} onChange={(event) => setFarmName(event.target.value)} /></label>
+    <label hidden>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label>
+    <p className="dim">Thông tin được dùng để xét đăng ký và liên hệ với bạn. <Link className="inline-link" href="/chinh-sach-bao-mat">Chính sách bảo mật</Link></p>
+    <Feedback state={state} />
+    <button className="button" disabled={pending}>{pending ? "Đang gửi…" : "Gửi đăng ký"}</button>
+  </form>;
+}
+
+export function PartnerApplicationReviewForm({ id, status, hasPartner }: Pick<PartnerApplication, "id" | "status"> & { hasPartner: boolean }) {
+  const [state, action, pending] = useActionState(reviewPartnerApplicationAction, {});
+  return <form className="form compact-form" action={action}>
+    <input type="hidden" name="id" value={id} />
+    <div className="partner-admin-actions">
+      {status === "pending" && <>
+        <button className="button" name="decision" value="approved" disabled={pending}>Duyệt và mời</button>
+        <button className="button outline" name="decision" value="declined" disabled={pending}>Từ chối</button>
+      </>}
+      {status === "approved" && !hasPartner &&
+        <button className="button outline" name="decision" value="retry" disabled={pending}>Gửi lại lời mời</button>}
+    </div>
+    {pending && <p className="dim" role="status">Đang xử lý…</p>}
+    <Feedback state={state} />
   </form>;
 }
 

@@ -6,6 +6,11 @@ export type PostContent = {
 };
 export type PartnerStatus = "invited" | "active" | "disabled";
 export type Partner = { user_id: string; email: string; display_name: string; status: PartnerStatus };
+export const applicationLabels = { pending: "Chờ duyệt", approved: "Đã duyệt", declined: "Từ chối" } as const;
+export type PartnerApplicationInput = { display_name: string; email: string; phone: string; farm_name: string };
+export type PartnerApplication = PartnerApplicationInput & {
+  id: string; status: keyof typeof applicationLabels; created_at: string;
+};
 export type ProfileFields = { display_name: string; farm_name: string; bio: string; avatar_file: string | null };
 export type PartnerProfile = Partner & ProfileFields & { profile_hidden: boolean };
 export type ReviewState = "pending" | "changes" | "approved" | "deleted";

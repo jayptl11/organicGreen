@@ -3,7 +3,8 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
-  CommentDecision, CommunityComment, CommunityPost, Partner, PartnerProfile, PostContent, PostDecision, ProfileFields, PublicComment, PublicPost, Topic,
+  CommentDecision, CommunityComment, CommunityPost, Partner, PartnerApplication, PartnerApplicationInput, PartnerProfile,
+  PostContent, PostDecision, ProfileFields, PublicComment, PublicPost, Topic,
 } from "./community";
 
 const directory = join(process.cwd(), ".local", "community");
@@ -33,6 +34,11 @@ function db() {
     create table if not exists partners (
       user_id text primary key, email text not null unique, display_name text not null,
       status text not null, password text, invite_hash text, invite_expires integer
+    );
+    create table if not exists partner_applications (
+      id text primary key, email text not null unique, display_name text not null,
+      phone text not null, farm_name text not null, status text not null default 'pending',
+      created_at text not null, reviewed_at text
     );
     create table if not exists posts (
       id text primary key, author_id text not null, slug text not null unique, approved text, pending text,
@@ -96,6 +102,24 @@ export function localPartners() {
     .map((row) => ({ ...row }) as Partner);
 }
 
+export function localApplyAsPartner(input: PartnerApplicationInput) {
+  db().prepare(`insert into partner_applications (id, email, display_name, phone, farm_name, created_at)
+    select ?, ?, ?, ?, ?, ? where not exists (select 1 from partners where email = ?)
+    on conflict (email) do nothing`)
+    .run(randomUUID(), input.email, input.display_name, input.phone, input.farm_name, now(), input.email);
+}
+
+export function localPartnerApplications() {
+  return db().prepare(`select id, display_name, email, phone, farm_name, status, created_at from partner_applications
+    order by reviewed_at is not null, created_at desc limit 100`).all() as PartnerApplication[];
+}
+
+export function localReviewPartnerApplication(id: string, status: "approved" | "declined", retry: boolean) {
+  if (retry) return db().prepare("select * from partner_applications where id = ? and status = 'approved'").get(id) as PartnerApplication | undefined;
+  return db().prepare(`update partner_applications set status = ?, reviewed_at = ? where id = ? and status = 'pending'
+    returning id, display_name, email, phone, farm_name, status, created_at`).get(status, now(), id) as PartnerApplication | undefined;
+}
+
 export function localPartner(id: string) {
   return (db().prepare("select user_id, email, display_name, status from partners where user_id = ?").get(id) as Partner | undefined) || null;
 }
@@ -120,15 +144,15 @@ export function localCommunityVideo(author: string, id: string, file: string) {
   return join(directory, "videos", author, id, file);
 }
 
-export function localInvite(email: string, name: string) {
+export function localInvite(email: string, name: string, farmName = "", resend = false) {
   const token = randomBytes(32).toString("hex");
   transaction((database) => {
     const current = database.prepare("select user_id, status from partners where email = ?").get(email);
-    if (current && current.status !== "invited") throw new Error("PARTNER_EXISTS");
+    if (current && (!resend || current.status !== "invited")) throw new Error("PARTNER_EXISTS");
     const values = [digest(token), Date.now() + 24 * 60 * 60 * 1000] as const;
     if (current) database.prepare("update partners set invite_hash = ?, invite_expires = ? where user_id = ?").run(...values, String(current.user_id));
-    else database.prepare(`insert into partners (user_id, email, display_name, status, invite_hash, invite_expires)
-      values (?, ?, ?, 'invited', ?, ?)`).run(randomUUID(), email, name, ...values);
+    else database.prepare(`insert into partners (user_id, email, display_name, farm_name, status, invite_hash, invite_expires)
+      values (?, ?, ?, ?, 'invited', ?, ?)`).run(randomUUID(), email, name, farmName, ...values);
   });
   return token;
 }

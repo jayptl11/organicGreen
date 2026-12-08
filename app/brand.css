@@ -364,6 +364,7 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-partner-access-grid .feature-photo img { height: 100%; aspect-ratio: auto; min-height: 285px; object-position: 53% center; }
 .og-partner-access-grid .detail-panel { padding: clamp(18px, 4vw, 41px); align-self: center; }
 .og-partner-access-grid h1 { font-size: clamp(2.3rem, 4.25vw, 3.8rem); margin-bottom: 10px; }
+.partner-access-links { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 22px; padding-top: 16px; border-top: 1px solid #d5e1ce; }
 .og-partner-posts .partner-posts { max-width: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); }
 .og-partner-posts .partner-posts h2 { font-size: 1.65rem; }
 .og-write .community-editor { max-width: 830px; margin-inline: auto; padding: clamp(16px, 4vw, 35px); }

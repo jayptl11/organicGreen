@@ -84,12 +84,12 @@ function inviteRedirect() {
   return redirectTo.href;
 }
 
-export async function invitePartner(email: string, displayName: string, resendId?: string) {
+export async function invitePartner(email: string, displayName: string, { resendId, farmName = "" }: { resendId?: string; farmName?: string } = {}) {
   const session = await requireAdmin();
   if (session.demo) {
     const existing = resendId ? localPartner(resendId) : null;
     if (resendId && existing?.status !== "invited") throw new Error("PARTNER_CHANGED");
-    const token = localInvite(existing?.email || email, existing?.display_name || displayName);
+    const token = localInvite(existing?.email || email, existing?.display_name || displayName, farmName, Boolean(resendId));
     return "/cong-dong/dat-mat-khau#token_hash=" + token + "&type=invite";
   }
   const db = serviceDatabase();
@@ -114,7 +114,7 @@ export async function invitePartner(email: string, displayName: string, resendId
   const { data, error } = await db.auth.admin.createUser({ email: target, email_confirm: false });
   if (error || !data.user) throw error || new Error("INVITE_FAILED");
   const saved = await db.from("community_partners").insert({
-    user_id: data.user.id, email: target, display_name: displayName, status: "invited",
+    user_id: data.user.id, email: target, display_name: displayName, farm_name: farmName, status: "invited",
   });
   if (saved.error) {
     if (["23503", "23505", "23514"].includes(saved.error.code)) {
