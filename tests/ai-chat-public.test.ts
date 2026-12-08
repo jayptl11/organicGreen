@@ -13,8 +13,14 @@ vi.mock("@/lib/site-content-data", async (original) => ({
 }));
 vi.mock("@/lib/legacy-articles", () => ({
   legacyArticlePath: (slug: string) => `/kien-thuc/${slug}`,
-  legacyArticles: [{ title: "Chọn thiết bị nhà kho", slug: "thiet-bi-kho", date: "2025-08-01",
-    body: "<p>Ghi chú lịch sử của trại. </p>".repeat(95) + "<p>Sàng phân loại hạt có lưới thép và dùng động cơ điện.</p>" }],
+  legacyArticles: [
+    { title: "Chọn thiết bị nhà kho", slug: "thiet-bi-kho", date: "2025-08-01",
+      body: "<p>Ghi chú lịch sử của trại. </p>".repeat(95) + "<p>Sàng phân loại hạt có lưới thép và dùng động cơ điện.</p>" },
+    { title: "Đoàn chủ trại Vĩnh Phúc và Tuyên Quang tham quan nhà máy", slug: "doan-tham-quan", date: "2025-08-02",
+      body: "<p>Đoàn chủ trại Vĩnh Phúc và Tuyên Quang tham quan nhà máy.</p>" },
+    { title: "Tuyển dụng nhân viên tại Vĩnh Phúc", slug: "tuyen-dung", date: "2025-08-03",
+      body: "<p>Thông báo tuyển dụng nhân viên tại Vĩnh Phúc.</p>" },
+  ],
 }));
 
 describe("public website sources for chat", () => {
@@ -90,6 +96,11 @@ describe("public website sources for chat", () => {
     const { direct, recommendations } = await chatSources("Bài viết nào nói về sàng phân loại hạt?", []);
     expect(direct).toMatchObject({ sources: [], needsContact: false });
     expect(recommendations[0]?.href).toBe("/kien-thuc/thiet-bi-kho");
+  });
+
+  it("drops weaker matches when a much more relevant article is available", async () => {
+    const { recommendations } = await chatSources("Bài viết nào nói về đoàn Vĩnh Phúc và Tuyên Quang đến tham quan?", []);
+    expect(recommendations.map(article => article.href)).toEqual(["/kien-thuc/doan-tham-quan"]);
   });
 
   it("uses the approved public feed to recommend links without sharing post text with AI", async () => {
