@@ -53,7 +53,7 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 
 describe("Organic Green conversations", () => {
-  it.each(["có các thức ăn nào cho lợn", "Có các sản phẩm nào cho lợn", "ben minh co cac loai cam nao cho lon"])(
+  it.each(["có các thức ăn nào cho lợn", "Có các sản phẩm nào cho lợn", "ben minh co cac loai cam nao cho lon", "có thức ăn cho lơn k"])(
     "lists the products for %s, then uses both age and weight to select", async question => {
       const { send } = visitor();
       const catalogue = await send(question);

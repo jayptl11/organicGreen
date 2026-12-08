@@ -19,6 +19,9 @@ describe("Vietnamese chat questions", () => {
     ["có thức ăn cho chimm cò j k", "chim"], ["có cám cho chimm canh k", "chim cảnh"], ["cám cho mèoo", "mèo"],
     ["ngann ngua benh cho ga", "ga"],
     ["Hỗ trợ ngăn chặn", ""], ["Bổ sung vitamin", ""], ["mùa mưa", ""], ["mẹo sử dụng", ""],
+    ["có thức ăn cho lơn k", "heo"], ["cám cho lọn con", "heo"], ["lơn ăn gì", "heo"],
+    ["có cám cho vỉt không", ""], ["cho thức ăn vào máy trộn lớn", ""],
+    ["nuôi trâu lớn", "trau-bo"], ["có cám cho cưu k", "cừu"],
   ])("recognizes the intended animal in %s", (input, expected) => {
     expect(namedSpecies(input).map(({ key, label }) => key ?? label).join(",")).toBe(expected);
   });

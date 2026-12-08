@@ -20,6 +20,7 @@ const birds = ["bồ câu", "cút", "vẹt", "chim yến", "chim cảnh", "chim"
 const otherSpecies = [...birds, "chó", "mèo", "thỏ", "dê", "cừu", "cá", "tôm", "dúi", "ếch", "ngựa"];
 const literalAnimals = Object.values(speciesNames).flat();
 const knownAnimalNames = new Set([...literalAnimals, ...otherSpecies]);
+const singleWordAnimals = [...knownAnimalNames].filter(name => !name.includes(" "));
 export const normalizeChatGreeting = chatTypingNormalizer([], [], stopWords);
 const exactOnly = new Set(["cho", "ca", "de", "meo", "tom", "cuu", "tho"]);
 const spelling = new Map([["gaf", "gà"], ["vitj", "vịt"], ["lonj", "lợn"], ["traau", "trâu"]]);
@@ -40,6 +41,16 @@ function subjectOf(key: string) {
     .replace(/^(da |con )+/, "").replace(/ (a|nhe|nha)$/, "");
 }
 
+function missingMarks(word: string, name: string) {
+  const typed = word.normalize("NFD");
+  let position = 0;
+  for (const character of name.normalize("NFD")) {
+    if (character === typed[position]) position++;
+    else if (!/\p{M}/u.test(character)) return false;
+  }
+  return position === typed.length;
+}
+
 function normalizeAnimalWords(raw: string) {
   const words = chatWords(raw).split(" ").map(word => {
     const shortened = word.replace(/(\p{L})\1+$/u, "$1");
@@ -49,7 +60,17 @@ function normalizeAnimalWords(raw: string) {
     if (word === "bo" && ["sung", "cau", "qua"].includes(words[i + 1])) return word;
     if (word === "ngan" && ["ngua", "chan", "hang"].includes(words[i + 1])) return "ngăn";
     if (word === "lon" && literalAnimals.some((name) => chatKey(name) === chatKey(words[i - 1] ?? ""))) return word;
-    if (/[^a-z]/.test(word) || exactOnly.has(word)) return word;
+    if (/[^a-z]/.test(word)) {
+      if (knownAnimalNames.has(word) || !/^\p{L}+$/u.test(word)) return word;
+      const before = dupeKey(words[i - 1] ?? "");
+      const after = dupeKey(words[i + 1] ?? "");
+      const animalSlot = /^(cho|nuoi|con|dan|giong)$/.test(before) ||
+        (i === 0 && /^(|a|nhe|nha|con|nai|thit|an|nang|duoc)$/.test(after));
+      if (!animalSlot) return word;
+      const candidates = singleWordAnimals.filter(name => dupeKey(name) === dupeKey(word) && missingMarks(word, name));
+      return candidates.length === 1 ? candidates[0] : word;
+    }
+    if (exactOnly.has(word)) return word;
     const corrected = spelling.get(word);
     if (corrected) return corrected;
     const shortened = word.replace(/([a-z])\1+$/, "$1");
