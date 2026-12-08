@@ -18,6 +18,7 @@ const links = [
 export function SiteNav() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [hoveredPath, setHoveredPath] = useState<string | null>(null);
   const header = useRef<HTMLElement>(null);
   const menu = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -58,7 +59,9 @@ export function SiteNav() {
         <img src="/assets/organic-green.png" alt="Organic Green" width={161} height={38} />
       </Link>
       <nav ref={menu} id="site-navigation" className={open ? "open" : ""} aria-label="Điều hướng chính">
-        {links.filter(([href]) => publicSite || (href !== "/" && href !== "/tai-ve")).map(([href, label]) => <Link key={href} href={href} onClick={() => setOpen(false)}
+        {links.filter(([href]) => publicSite || (href !== "/" && href !== "/tai-ve")).map(([href, label]) => <Link key={href} href={href}
+          prefetch={hoveredPath === href && path !== href ? true : undefined}
+          onPointerEnter={(event) => { if (event.pointerType === "mouse") setHoveredPath(href); }} onClick={() => setOpen(false)}
           aria-current={path === href || path.startsWith(href + "/") ? "page" : undefined}>{label}</Link>)}
       </nav>
       <Link className="button header-contact"

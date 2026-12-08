@@ -1,18 +1,22 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { contactDetails, localDemo } from "./config";
 import { demoSiteContent } from "./local-store";
 import { contactDisplay, sectionFields, type SectionContent, type SectionKey } from "./site-content";
 import { publicDatabase } from "./supabase";
 
 type ContentRow = { section: string; content: Record<string, unknown>; revision: number };
+export const siteContentTag = "og-site-content";
 
-const readSiteContent = cache(async (): Promise<ContentRow[]> => {
-  if (localDemo()) return demoSiteContent();
+const readPublishedContent = unstable_cache(async (): Promise<ContentRow[]> => {
   const db = publicDatabase();
   if (!db) return [];
   const { data, error } = await db.from("site_content").select("section,content,revision");
-  return error ? [] : data as ContentRow[];
-});
+  if (error) throw error;
+  return data as ContentRow[];
+}, [siteContentTag], { tags: [siteContentTag], revalidate: 60 });
+
+const readSiteContent = cache(async () => localDemo() ? demoSiteContent() : readPublishedContent().catch(() => []));
 
 export function resolveSiteContent<K extends SectionKey>(key: K, row?: Pick<ContentRow, "content" | "revision">): SectionContent<K> {
   const contacts = key === "contact-details" ? contactDetails() : null;

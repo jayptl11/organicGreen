@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { chatAvailabilityTag } from "@/lib/ai-chat-availability";
 import { requireAdmin } from "@/lib/auth";
 import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, deepSeekModels, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
 import { AIProviderError, askAI, compatibleBaseURL } from "@/lib/ai-provider";
@@ -96,6 +97,7 @@ export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Pr
     }
     if (intent === "test") return { message: "Kết nối thành công với các khả năng đã chọn." };
     await writeAISettings(values, encryptedKey, revision, admin.userId);
+    updateTag(chatAvailabilityTag);
     revalidatePath("/", "layout");
     return { message: "Đã lưu cấu hình AI.", saved: true };
   } catch (error) { return { error: apiError(error) }; }

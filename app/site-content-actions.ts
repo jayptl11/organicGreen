@@ -2,10 +2,10 @@
 
 import { randomUUID } from "node:crypto";
 import { stat, unlink, writeFile } from "node:fs/promises";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { demoSaveSiteContent, demoSiteContent, demoUploadPath } from "@/lib/local-store";
-import { resolveSiteContent } from "@/lib/site-content-data";
+import { resolveSiteContent, siteContentTag } from "@/lib/site-content-data";
 import { contentLimits, contentLink, editableSectionFields, siteSections, type SectionKey } from "@/lib/site-content";
 import { siteVideoBucket, siteVideoFilename, siteVideoMaxMb, siteVideoMime, validSiteVideoSize } from "@/lib/site-video";
 import { imageFile } from "@/lib/validation";
@@ -103,6 +103,7 @@ export async function saveSiteSection(key: SectionKey, revision: number, form: F
     if (!success) throw new Error(changed.error);
     uploaded.length = 0;
 
+    updateTag(siteContentTag);
     if (key === "contact-details") revalidatePath("/", "layout");
     else revalidatePath(key.startsWith("about-") ? "/gioi-thieu" : key.startsWith("home-") ? "/" : "/lien-he");
     return { values, revision: revision + 1 };

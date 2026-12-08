@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { FloatingContact } from "@/components/floating-contact";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { canIndex, publicSiteOrigin } from "@/lib/config";
-import { readAISettings } from "@/lib/ai-store";
+import { readChatAvailability } from "@/lib/ai-chat-availability";
 import { readSiteContact } from "@/lib/site-content-data";
 import "./globals.css";
 import "./brand.css";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export function generateMetadata(): Metadata {
   const description = "Organic Green và Nam Thành. Thức ăn chăn nuôi cho gia súc, gia cầm và cộng đồng đối tác trang trại.";
@@ -26,22 +27,22 @@ export function generateMetadata(): Metadata {
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="vi">
+  return <html lang="vi" data-scroll-behavior="smooth">
     <body>
       <a href="#noi-dung" className="skip-link">Đến nội dung chính</a>
       <SiteNav />
       <main id="noi-dung">{children}</main>
-      <SiteFooter />
-      <SiteContactWidget />
+      <Suspense fallback={null}><SiteFooter /></Suspense>
+      <Suspense fallback={null}><SiteContactWidget /></Suspense>
     </body>
   </html>;
 }
 
 async function SiteContactWidget() {
-  const [contact, ai] = await Promise.all([readSiteContact(), readAISettings().catch(() => null)]);
+  const [contact, chatEnabled] = await Promise.all([readSiteContact(), readChatAvailability().catch(() => false)]);
   const phones = [
     { number: contact.phone, href: contact.phoneHref },
     { number: contact.backupPhone, href: contact.backupPhoneHref },
   ].filter((phone): phone is { number: string; href: string } => Boolean(phone.href));
-  return <FloatingContact phones={phones} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={Boolean(ai?.chat_enabled)} />;
+  return <FloatingContact phones={phones} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={chatEnabled} />;
 }
