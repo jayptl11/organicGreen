@@ -1,16 +1,41 @@
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { HomeContactContent, HomeHeroContent, HomeIntroContent, HomeJourneyContent } from "@/components/home-content";
 import { PostPhotos } from "@/components/community-view";
 import { HomeProductCarousel } from "@/components/home-product-carousel";
 import { ProductFinder } from "@/components/product-finder";
 import { SiteEditor } from "@/components/site-editor";
 import { adminSession } from "@/lib/auth";
+import { partnerSession } from "@/lib/community-auth";
 import { postExcerpt, postLabel, postPath, topics, type PublicPost } from "@/lib/community";
 import { communityFeed } from "@/lib/community-data";
 import { localDemo } from "@/lib/config";
 import { listProducts } from "@/lib/data";
+import { partnerRegistrationAvailable } from "@/lib/partner-applications";
 import { readSection } from "@/lib/site-content-data";
 import "./home.css";
+
+function HomePartnerInvitation() {
+  return <section id="tro-thanh-doi-tac" className="og-home-partner og-home-section" aria-labelledby="home-partner-title">
+    <div className="og-home-wrap og-home-partner-panel">
+      <div className="og-home-partner-copy">
+        <h2 id="home-partner-title" data-home-reveal="heading">Hợp tác cùng <em>Organic Green</em></h2>
+        <p>Bạn đang tìm thức ăn phù hợp cho đàn nuôi hay muốn kết nối với những người cùng nghề? Hãy cùng Organic Green trao đổi về nhu cầu tại trại và chia sẻ kinh nghiệm chăn nuôi.</p>
+        <div className="og-home-partner-actions">
+          <Link className="button og-home-glass og-home-glass-gold" href="/cong-dong/dang-ky">
+            Đăng ký làm đối tác <ArrowRight size={18} aria-hidden="true" />
+          </Link>
+          <Link className="og-home-text-link" href="/cong-dong">Khám phá Cộng đồng</Link>
+        </div>
+      </div>
+      <figure className="og-home-partner-photo" data-home-reveal="photo">
+        <img src="/assets/nam-thanh/381d5867b857241e.webp" alt="Nhóm khách tham quan chụp ảnh cùng đại diện Nam Thành Feed"
+          width={768} height={533} loading="lazy" />
+        <figcaption>Đoàn chủ trang trại Vĩnh Phúc và Tuyên Quang đến thăm Nam Thành Feed.</figcaption>
+      </figure>
+    </div>
+  </section>;
+}
 
 function HomeJournal({ featured, more }: { featured: PublicPost; more: PublicPost[] }) {
   const isDemoStory = localDemo() && featured.content.images.includes("minh-hoa.webp");
@@ -48,10 +73,12 @@ function HomeJournal({ featured, more }: { featured: PublicPost; more: PublicPos
 }
 
 export default async function Home() {
-  const [products, [featured, ...more], admin, hero, intro, journey, contact, milestones] = await Promise.all([
+  const [products, [featured, ...more], admin, partner, hero, intro, journey, contact, milestones] = await Promise.all([
     listProducts(),
     communityFeed({ limit: 3 }).catch(() => []),
-    adminSession(), readSection("home-hero"), readSection("home-intro"), readSection("home-journey"),
+    adminSession(),
+    partnerRegistrationAvailable() ? partnerSession().catch(() => undefined) : undefined,
+    readSection("home-hero"), readSection("home-intro"), readSection("home-journey"),
     readSection("home-cta"), readSection("about-story"),
   ]);
   const feedFacets = products.filter(({ category }) => category === "thuc-an")
@@ -65,6 +92,7 @@ export default async function Home() {
       <HomeJourneyContent content={journey} products={feedProducts} />
       <HomeProductCarousel products={feedProducts} />
       <ProductFinder items={feedFacets} />
+      {!admin && partner === null && <HomePartnerInvitation />}
       {featured && <HomeJournal featured={featured} more={more} />}
       <HomeContactContent content={contact} />
     </SiteEditor>
