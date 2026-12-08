@@ -66,8 +66,12 @@ export function namedSpecies(text: string): Species[] {
     subjectOf(key) === chatKey(name));
   // Keep the whole species name together, especially "bồ câu" and "chim cút".
   const livestockWords = words.replace(/\bbo cau\b/g, "bồ câu");
-  const livestock: Species[] = Object.entries(speciesNames).flatMap(([key, names]) =>
-    names.some(name => hasPhrase(livestockWords, name)) ? [{ key: key as Animal, label: animals[key as Animal].toLocaleLowerCase("vi") }] : []);
+  const livestock: Species[] = Object.entries(speciesNames).flatMap(([key, names]) => {
+    const stated = names.filter(name => hasPhrase(livestockWords, name));
+    if (!stated.length) return [];
+    if (key === "ngan-vit" || key === "trau-bo") return stated.map(label => ({ key: key as Animal, label }));
+    return [{ key: key as Animal, label: animals[key as Animal].toLocaleLowerCase("vi") }];
+  });
   return other ? [...livestock, { label: other }] : livestock;
 }
 
@@ -119,7 +123,7 @@ export function overview(products: Product[]) {
   return { answer, sources, needsContact: !sources.length };
 }
 
-function feedFor(species: Species, products: Product[]) {
+export function feedFor(species: Species, products: Product[]) {
   return publicFeed(products).filter((item) => {
     if (species.key) return item.animal === species.key;
     const fields = chatWords([item.name, item.group_name, item.summary].join(" "));

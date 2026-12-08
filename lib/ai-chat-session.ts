@@ -1,6 +1,10 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import type { ChatMessage } from "./ai-config";
+import type { ChatConversation } from "./ai-chat-conversation";
+import { maskChatIdentifiers } from "./chat-privacy";
+
+export { maskChatIdentifiers } from "./chat-privacy";
 
 export type ChatTurn = ChatMessage & { proof?: string };
 
@@ -25,13 +29,21 @@ export function chatReplyValid(session: string, question: string, answer: string
   return timingSafeEqual(Buffer.from(proof!), Buffer.from(signChatReply(session, question, answer, issued)));
 }
 
-export function maskChatIdentifiers(input: string) {
-  return input.normalize("NFC").replace(/[\p{Cf}\u0000-\u0008\u000b-\u001f]/gu, "")
-    .replace(/(?:\b(?:https?:\/\/|www\.)|\b(?:zalo\.me|m\.me|t\.me)\/)[^\s<>]+/giu, "[đường dẫn]")
-    .replace(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/giu, "[email]")
-    .replace(/\b(?:[a-z0-9-]+\.)+(?:com|vn|net|org|io|co|me|edu)\b(?:\/[^\s<>]*)?/giu, "[đường dẫn]")
-    .replace(/\b(?:sb_secret_|sb_publishable_|sk-|ghp_|gho_)[\w-]{8,}\b|\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/gu, "[thông tin riêng]")
-    .replace(/(?<![\p{L}\p{N}])(?:\+\d(?:[ ().-]*\d){7,14}|(?:0|84)(?:[ ().-]*\d){8,10}|\d{9,15})(?![\p{L}\p{N}])/gu, "[số điện thoại]");
+export function signConversation(session: string, state: ChatConversation, now = Date.now()) {
+  const payload = Buffer.from(JSON.stringify({ expires: now + 86_400_000, state })).toString("base64url");
+  return `${payload}.${keyedDigest("og-chat-conversation-v1", `${session}.${payload}`)}`;
+}
+
+export function readConversation(session: string, token?: string, now = Date.now()): ChatConversation | undefined {
+  const match = token?.match(/^([\w-]{1,1500})\.([\w-]{43})$/);
+  if (!match) return;
+  const [, payload, signature] = match;
+  const expected = keyedDigest("og-chat-conversation-v1", `${session}.${payload}`);
+  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return;
+  try {
+    const { expires, state } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (Number.isSafeInteger(expires) && expires > now && state && typeof state === "object") return state as ChatConversation;
+  } catch { return; }
 }
 
 export function trustedChatHistory(session: string, messages: ChatTurn[]): ChatMessage[] {
@@ -57,7 +69,7 @@ export function chatBuckets(headers: Headers, session: string) {
     ip: `ip:${keyedDigest("og-ai-chat-ip-v1", ip)}` };
 }
 
-export type ChatInput = { messages: ChatTurn[] } | { status: 400 | 413; error: string };
+export type ChatInput = { messages: ChatTurn[]; conversation?: string } | { status: 400 | 413; error: string };
 const maxBodyBytes = 64 * 1024;
 
 export async function readChatInput(request: Request): Promise<ChatInput> {
@@ -76,7 +88,7 @@ export async function readChatInput(request: Request): Promise<ChatInput> {
       if (bytes > maxBodyBytes) { await reader.cancel(); return tooLarge; }
       chunks.push(chunk.value);
     }
-    const { messages } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const { messages, conversation } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!Array.isArray(messages) || messages.length < 1 || messages.length > 11 || messages.length % 2 === 0) return bad;
     const result: ChatTurn[] = [];
     for (const [index, item] of messages.entries()) {
@@ -86,7 +98,8 @@ export async function readChatInput(request: Request): Promise<ChatInput> {
         { status: 413, error: "Nhập câu hỏi tối đa 1.000 ký tự." } : tooLarge;
       result.push({ role, content: item.content.trim(), proof: typeof item.proof === "string" ? item.proof.slice(0, 60) : undefined });
     }
-    return { messages: result };
+    if (conversation !== undefined && (typeof conversation !== "string" || conversation.length > 1544)) return bad;
+    return conversation ? { messages: result, conversation } : { messages: result };
   } catch { return bad; }
   finally { reader.releaseLock(); }
 }

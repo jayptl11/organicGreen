@@ -1,0 +1,137 @@
+import { catalogUrl, dupeKey, labelFor, type Product } from "./catalog";
+import { chatKey, feedFor } from "./ai-chat-query";
+import type { ChatConversation, ChatField } from "./ai-chat-conversation";
+import type { ChatReply } from "./ai-chat-evidence";
+
+type Bound = { value: number; strict: boolean };
+type Range = { min?: Bound; max?: Bound };
+const number = "(\\d+(?:[.,]\\d+)?)";
+const ageUnit = "(?:ngay(?: tuoi)?|tuan(?: tuoi)?|thang(?: tuoi)?)";
+const qualifier = "(?:den|toi|[-–—])";
+
+function labelRange(text: string, unit: string, leading: string, convert: (amount: string, unitText: string) => number | undefined) {
+  const range: Range = {};
+  const put = (side: keyof Range, amount: string, unitText: string, strict = false) => {
+    const value = convert(amount, unitText);
+    if (value === undefined) return;
+    const previous = range[side];
+    if (!previous || (side === "min" ? value > previous.value : value < previous.value) || (value === previous.value && strict)) {
+      range[side] = { value, strict };
+    }
+  };
+  // A shared trailing unit applies to both ends only within the same measurement.
+  const between = new RegExp(`(?<![a-z0-9.,/])(?:${leading})?${number}\\s*(${unit})?\\s*${qualifier}\\s*(?:${leading})?${number}\\s*(${unit})(?![a-z0-9])`, "g");
+  for (const [, lower, lowerUnit, upper, upperUnit] of text.matchAll(between)) {
+    put("min", lower, lowerUnit ?? upperUnit);
+    put("max", upper, upperUnit);
+  }
+  const single = new RegExp(`\\b(tu|tren|duoi|den(?: khi dat)?|toi|it nhat|toi da)\\s+(?:${leading})?${number}\\s*(${unit})(?![a-z0-9])`, "g");
+  for (const [, qualifier, amount, unitText] of text.matchAll(single)) {
+    put(/^(tu|tren|it nhat)$/.test(qualifier) ? "min" : "max", amount, unitText, qualifier === "tren" || qualifier === "duoi");
+  }
+  return range.min || range.max ? range : undefined;
+}
+
+const numeric = (text: string) => Number(text.replace(",", "."));
+
+function quantitiesOnLabel(item: Product) {
+  const label = dupeKey([item.name, item.stage, item.summary, item.details?.split(/\r?\n\s*\r?\n/)[0]].filter(Boolean).join("\n"));
+  const eligibility = label.split(/\n|[;!]|\.\s+/).filter(part => !/\b(?:quy cach|bao gom|khoi luong tinh|bao bi|dong bao|protein|nang luong|chi tieu)\b/.test(part)).join("\n");
+  return {
+    day: labelRange(eligibility, ageUnit, "ngay\\s+", (value, unit) => unit.startsWith("thang") ? undefined :
+      numeric(value) * (unit.startsWith("tuan") ? 7 : 1)),
+    month: labelRange(eligibility, ageUnit, "thang\\s+", (value, unit) => unit.startsWith("thang") ? numeric(value) : undefined),
+    weight: labelRange(eligibility, "kg|gam|g", "khoi luong\\s+", (value, unit) => unit === "kg" ? numeric(value) : numeric(value) / 1000),
+  };
+}
+
+function within(range: Range, value: number) {
+  return (!range.min || (range.min.strict ? value > range.min.value : value >= range.min.value)) &&
+    (!range.max || (range.max.strict ? value < range.max.value : value <= range.max.value));
+}
+
+function catalogueLink(species: NonNullable<ChatConversation["species"]>) {
+  return { title: `Xem toàn bộ thức ăn cho ${species.label}`, href: catalogUrl({ danhmuc: "thuc-an", vatnuoi: species.key ?? "", q: species.key ? "" : species.label }) };
+}
+
+export function askChatField(field: ChatField, state: ChatConversation) {
+  const animal = state.species ? `Đàn ${state.species.label}` : "Vật nuôi";
+  const subject = `${animal} của bạn`;
+  switch (field) {
+    case "animal": return "Bạn đang nuôi con gì để mình tra thức ăn phù hợp?";
+    case "age": return `${subject} bao nhiêu ngày tuổi?`;
+    case "weight": return `${subject} hiện nặng khoảng bao nhiêu kg mỗi con?`;
+    case "stage": return `${subject} đang ở giai đoạn nuôi nào?`;
+    case "code": return "Bạn muốn hỏi mã nào trong danh sách, hoặc có thể gửi mã trên bao cho mình?";
+  }
+}
+
+export function feedAnswer(state: ChatConversation, products: Product[], browse: boolean): ChatReply | null {
+  if (!state.species) {
+    state.pending = "animal";
+    return { answer: askChatField("animal", state), sources: [], needsContact: false };
+  }
+  const { species, age, weight, stage } = state;
+  const feeds = feedFor(species, products);
+  const catalog = catalogueLink(species);
+  if (!feeds.length) return null;
+
+  const representatives = new Map<string, Product>();
+  for (const product of feeds) {
+    const key = chatKey(product.stage || product.name);
+    if (!representatives.has(key)) representatives.set(key, product);
+  }
+  const byStage = [...representatives.values()];
+  if (browse || (!age && weight === undefined && !stage)) {
+    const items = byStage.slice(0, 3);
+    state.offered = items.map(item => item.code);
+    const question = browse ? null : "age";
+    state.pending = question ?? undefined;
+    const lines = items.map(item => `• ${item.code} – ${item.stage || item.name}.`);
+    return { answer: [`Organic Green hiện có ${feeds.length} mã thức ăn cho ${species.label}. Một số mã theo từng giai đoạn:`, ...lines,
+      ...(question ? ["", askChatField(question, state)] : [])].join("\n"),
+    sources: [...items.map(item => ({ title: labelFor(item), href: `/san-pham/${item.slug}` })), catalog], needsContact: false };
+  }
+
+  const candidates = feeds.flatMap(item => {
+    const label = quantitiesOnLabel(item);
+    const itemStage = chatKey(item.stage ?? "");
+    const ageRange = age && label[age.unit];
+    const knownAge = Boolean(age && ageRange);
+    const knownWeight = weight !== undefined && Boolean(label.weight);
+    const broadStage = stage && /^(?:ga|heo|lon|ngan|vit) con$/.test(stage);
+    const matchesStage = Boolean(stage && itemStage && hasStage(itemStage, stage));
+    if ((age && ageRange && !within(ageRange, age.value)) || (weight !== undefined && label.weight && !within(label.weight, weight)) ||
+      (stage && itemStage && !matchesStage && !(broadStage && knownAge))) return [];
+    // Adult-only stages are not inferred from the age or weight of a young animal.
+    const score = Number(knownAge) * 2 + Number(knownWeight) * 2 + Number(matchesStage);
+    return score ? [{ item, label, score }] : [];
+  }).sort((first, second) => second.score - first.score);
+
+  if (!candidates.length) {
+    const field: ChatField | undefined = weight === undefined ? "weight" : !age ? "age" : !stage ? "stage" : undefined;
+    state.pending = field;
+    state.offered = undefined;
+    return { answer: `Mình chưa đối chiếu được mã phù hợp với dữ kiện của đàn ${species.label}.${field ?
+      ` ${askChatField(field, state)}` : " Bạn có thể nhờ đội tư vấn đối chiếu nhãn và giai đoạn nuôi."}`,
+    sources: [catalog], needsContact: !field };
+  }
+
+  const shown = candidates.slice(0, 3);
+  state.offered = shown.map(({ item }) => item.code);
+  const askWeight = weight === undefined && shown.some(({ label }) => label.weight);
+  const askAge = !age && shown.some(({ label }) => label.day || label.month);
+  const askStage = !stage && weight !== undefined && shown.some(({ item }) => /\bcai sua\b/.test(chatKey(item.stage ?? "")));
+  const field = askWeight ? "weight" : askAge ? "age" : askStage ? "stage" : undefined;
+  state.pending = field;
+  const facts = [species.label, age && `${age.value} ${age.unit === "day" ? "ngày" : "tháng"} tuổi`, weight !== undefined && `${weight} kg`].filter(Boolean).join(" ");
+  const lines = shown.map(({ item }) => `• ${labelFor(item)}.`);
+  return { answer: [`Với ${facts}, bạn có thể đối chiếu các mã sau theo điều kiện ghi trên nhãn:`, ...lines,
+    ...(askWeight ? ["", "Cần đối chiếu thêm giới hạn cân nặng trên nhãn để chọn mã."] : []),
+    ...(field ? ["", askChatField(field, state)] : [])].join("\n"),
+  sources: [...shown.map(({ item }) => ({ title: labelFor(item), href: `/san-pham/${item.slug}` })), catalog], needsContact: false };
+}
+
+function hasStage(label: string, requested: string) {
+  return ` ${label} `.includes(` ${requested} `) || ` ${requested} `.includes(` ${label} `);
+}

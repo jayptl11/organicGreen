@@ -310,6 +310,8 @@ select option { background: var(--paper); color: var(--forest); }
 .floating-chat-links { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .floating-chat-links .button { min-height: 40px; padding: 6px 11px; font-size: .79rem; }
 .ai-chat { display: flex; flex-direction: column; min-height: 0; }
+.ai-chat-restart { align-self: flex-end; padding: 3px 6px; margin-bottom: 4px; border: 0; background: transparent; color: var(--action); font-size: .75rem; text-decoration: underline; text-underline-offset: 3px; }
+.ai-chat-restart:disabled { opacity: .5; }
 .ai-chat-transcript { display: grid; gap: 7px; min-height: 0; max-height: min(46dvh, 320px); overflow-y: auto; overscroll-behavior: contain; font-size: .83rem; }
 .ai-chat-message { min-width: 0; overflow-wrap: anywhere; }
 .floating-chat-body .ai-chat-message p { max-width: 94%; padding: 7px 9px; font-size: inherit; white-space: pre-line; }

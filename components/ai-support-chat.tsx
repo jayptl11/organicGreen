@@ -4,9 +4,8 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, CircleCheck, Phone, Send } from "lucide-react";
 import { Fragment, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { requestConsultation } from "@/app/actions";
-import type { ChatMessage, ChatPhone, ChatRecommendation, ChatSource } from "@/lib/ai-config";
-
-type Message = ChatMessage & { sources?: ChatSource[]; recommendations?: ChatRecommendation[]; needsContact?: boolean; proof?: string };
+import type { ChatPhone, ChatRecommendation, ChatSource } from "@/lib/ai-config";
+import { clearTabChat, readTabChat, saveTabChat, type ChatDisplayMessage } from "@/lib/chat-tab-storage";
 
 function ChatConsultation({ submission, onClose }: { submission: string; onClose: () => void }) {
   const [result, action, pending] = useActionState(requestConsultation, {});
@@ -56,7 +55,8 @@ function ChatConsultation({ submission, onClose }: { submission: string; onClose
 export function AISupportChat({ open, welcome, phones, zalo, messenger, children }: {
   open: boolean; welcome: string; phones: ChatPhone[]; zalo: string; messenger: string; children: ReactNode;
 }) {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatDisplayMessage[]>([]);
+  const [restored, setRestored] = useState(false);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
   const [outgoingMessage, setOutgoingMessage] = useState("");
@@ -64,6 +64,20 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
   const [consultation, setConsultation] = useState<string | null>(null);
   const busy = useRef(false);
   const transcript = useRef<HTMLDivElement>(null);
+  const activeRequest = useRef<AbortController | null>(null);
+  const session = useRef<{ conversation?: string; expires?: number }>({});
+
+  useEffect(() => {
+    try {
+      const saved = readTabChat(window.sessionStorage);
+      if (saved) {
+        session.current = { conversation: saved.conversation, expires: saved.expires };
+        setMessages(saved.messages);
+      }
+    } catch { /* Some browsers restrict access to sessionStorage. */ }
+    setRestored(true);
+    return () => activeRequest.current?.abort();
+  }, []);
 
   useEffect(() => {
     if (open && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
@@ -72,31 +86,55 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = input.trim();
-    if (!content || busy.current) return;
+    if (!content || !restored || busy.current) return;
     busy.current = true;
+    const controller = new AbortController();
+    activeRequest.current = controller;
     setPending(true);
     setOutgoingMessage(content);
     setInput("");
     setError("");
     try {
-      const history = [...messages.slice(-10), { role: "user" as const, content }];
+      const expired = Boolean(session.current.expires && session.current.expires <= Date.now());
+      if (expired) resetConversation();
+      const previous = expired ? [] : messages;
+      const history = [...previous.slice(-10), { role: "user" as const, content }];
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history.map(({ role, content: text, proof }) => ({ role, content: text, proof })) }) });
+        signal: controller.signal, body: JSON.stringify({ conversation: session.current.conversation,
+          messages: history.map(({ role, content: text, proof }) => ({ role, content: text, proof })) }) });
       const data = await response.json().catch(() => ({})) as { answer?: string; sources?: ChatSource[]; recommendations?: ChatRecommendation[];
-        error?: string; needsContact?: boolean; proof?: string };
+        error?: string; needsContact?: boolean; proof?: string; conversation?: string; contextReset?: boolean };
       if (!response.ok || !data.answer) throw new Error(data.error || "Chưa nhận được phản hồi.");
+      if (controller.signal.aborted) return;
       const recommendations = data.recommendations?.filter(({ href }) => href.startsWith("/cong-dong/bai-viet/"));
-      const reply: Message = { role: "assistant", content: data.answer, sources: data.sources, recommendations,
+      const reply: ChatDisplayMessage = { role: "assistant", content: data.answer, sources: data.sources, recommendations,
         needsContact: data.needsContact, proof: data.proof };
-      setMessages(current => [...current, { role: "user" as const, content }, reply].slice(-24));
+      const next = [...(data.contextReset ? [] : previous), { role: "user" as const, content }, reply].slice(-24);
+      setMessages(next);
+      if (data.conversation) {
+        session.current = { conversation: data.conversation, expires: data.contextReset ? undefined : session.current.expires };
+        try { session.current.expires = saveTabChat(window.sessionStorage, next, data.conversation, session.current.expires); }
+        catch { /* The current tab can keep chatting in memory. */ }
+      }
       setOutgoingMessage("");
     } catch (failure) {
+      if (controller.signal.aborted) return;
       setInput(current => current.trim() ? current : content);
       setError(failure instanceof Error && failure.message !== "Failed to fetch" ? failure.message : "Chat đang gián đoạn. Bạn có thể gửi yêu cầu tư vấn.");
     } finally {
+      activeRequest.current = null;
       busy.current = false;
-      setPending(false);
+      if (!controller.signal.aborted) {
+        setPending(false);
+        setOutgoingMessage("");
+      }
     }
+  }
+
+  function resetConversation() {
+    session.current = {};
+    setMessages([]);
+    try { clearTabChat(window.sessionStorage); } catch { /* Ignore restricted storage. */ }
   }
 
   const contactLinks = <div className="ai-chat-contact-links" role="group" aria-label="Liên hệ tư vấn">
@@ -114,6 +152,9 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
   </div>;
 
   return <div className="ai-chat">
+    {messages.length > 0 && <button className="ai-chat-restart" type="button" disabled={pending} onClick={() => {
+      resetConversation(); setInput(""); setError("");
+    }}>Bắt đầu lại</button>}
     <div className="ai-chat-transcript" ref={transcript} role="log" aria-label="Hội thoại tư vấn">
       <p>{welcome}</p>
       {messages.map((message, index) => <Fragment key={index}>
@@ -142,7 +183,7 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
     <form className="ai-chat-compose" onSubmit={send}>
       <label className="skip-visual" htmlFor="ai-chat-question">Câu hỏi tư vấn</label>
       <input id="ai-chat-question" value={input} onChange={(event) => setInput(event.target.value)} maxLength={1000} placeholder="Nhập câu hỏi của bạn…" />
-      <button className="button" type="submit" aria-label="Gửi câu hỏi" disabled={pending || !input.trim()}><Send size={18} aria-hidden="true" /></button>
+      <button className="button" type="submit" aria-label="Gửi câu hỏi" disabled={!restored || pending || !input.trim()}><Send size={18} aria-hidden="true" /></button>
     </form>
     {children}
   </div>;

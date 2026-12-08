@@ -19,7 +19,6 @@ vi.mock("@/lib/ai-store", () => ({
 const question = "Trong tài liệu Sổ QA 0726, mã đánh dấu là gì?";
 const excerpt = "Mã đánh dấu trong sổ thử nghiệm là QAWORKER.";
 const document = { number: 1, kind: "document", title: "Sổ QA 0726", excerpt } as const;
-const documentFollowUp = "Bạn muốn mình làm rõ thêm chi tiết nào về nội dung vừa hỏi?";
 const send = (content = question) => POST(new Request("https://qa.example.invalid/api/chat", {
   method: "POST", headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ messages: [{ role: "user", content }] }),
@@ -42,7 +41,7 @@ describe("DeepSeek replies on the chat route", () => {
       vi.mocked(takeChatModelRequest).mockResolvedValue(true);
       vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer: "Mã đánh dấu là QAWORKER.",
         evidence: [{ id: 1, quote: excerpt }] }));
-      expect(await (await send(input)).json()).toMatchObject({ answer: `Mã đánh dấu là QAWORKER.\n\n${documentFollowUp}`,
+      expect(await (await send(input)).json()).toMatchObject({ answer: "Mã đánh dấu là QAWORKER.",
         sources: [{ title: "Sổ QA 0726" }], needsContact: false });
     });
 
@@ -54,7 +53,7 @@ describe("DeepSeek replies on the chat route", () => {
     vi.mocked(takeChatModelRequest).mockResolvedValue(true);
     vi.mocked(askAI).mockResolvedValue(JSON.stringify({ status: "answered", answer,
       evidence: [{ id: 1, quote: "QAWORKER" }] }));
-    expect(await (await send(input)).json()).toMatchObject({ answer: `${answer}\n\n${documentFollowUp}`,
+    expect(await (await send(input)).json()).toMatchObject({ answer,
       needsContact: false, sources: [{ title: document.title }] });
   });
 
@@ -89,7 +88,7 @@ describe("DeepSeek replies on the chat route", () => {
     }));
     const response = await send();
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ answer: `Mã đánh dấu trong Sổ QA 0726 là QAWORKER.\n\n${documentFollowUp}`,
+    expect(await response.json()).toMatchObject({ answer: "Mã đánh dấu trong Sổ QA 0726 là QAWORKER.",
       sources: [{ title: "Sổ QA 0726" }] });
     expect(vi.mocked(askAI).mock.calls[0][2].jsonSchema).toBeDefined();
     expect(vi.mocked(askAI).mock.calls[1][2].jsonSchema).toBeUndefined();
@@ -113,29 +112,32 @@ describe("DeepSeek replies on the chat route", () => {
     expect(recordUnanswered).toHaveBeenCalledWith(question, "bad_evidence");
   });
 
-  it("adds an installation follow-up, signs the displayed reply and skips the model", async () => {
+  it("signs the complete installation reply without an unnecessary follow-up", async () => {
     const input = "Cài Organic Green trên Android như thế nào?";
     const direct = { answer: "Mở Organic Green bằng Chrome.", needsContact: false,
       sources: [{ title: "Hướng dẫn Android", href: "/tai-ve#android-heading" }] };
     vi.mocked(chatSources).mockResolvedValue({ direct, hints: chatQuestion(input, [], []), missingFeed: undefined, resources: [], recommendations: [] });
     const response = await send(input);
     const { answer, proof } = await response.json();
-    expect(answer).toBe(`${direct.answer}\n\nBạn đang vướng ở bước nào khi cài trên Android?`);
+    expect(answer).toBe(direct.answer);
     const session = response.headers.get("set-cookie")?.match(/og_ai_session=([^;]+)/)?.[1];
     expect(session && chatReplyValid(session, input, answer, proof)).toBe(true);
     expect(askAI).not.toHaveBeenCalled();
   });
 
   it("uses the model's clarification as the only question in the reply", async () => {
+    const input = "Gà nên dùng giai đoạn nào?";
+    vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], demoProducts), missingFeed: undefined,
+      recommendations: [], resources: [] });
     vi.mocked(takeChatModelRequest).mockResolvedValue(true);
     vi.mocked(askAI).mockResolvedValue('{"status":"clarify","field":"stage"}');
-    expect(await (await send()).json()).toMatchObject({ answer: "Vật nuôi của bạn bao nhiêu tuổi hoặc đang ở giai đoạn nào?" });
+    expect(await (await send(input)).json()).toMatchObject({ answer: "Đàn gà của bạn bao nhiêu ngày tuổi?" });
   });
 
   it("suggests a contact channel when the current price is missing", async () => {
     const input = "Giá 1101S hôm nay bao nhiêu?";
     vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(input, [], demoProducts), missingFeed: undefined, resources: [], recommendations: [] });
-    expect(await (await send(input)).json()).toMatchObject({ answer: expect.stringMatching(/Bạn muốn đội tư vấn hỗ trợ qua điện thoại, Zalo hay Messenger\?$/),
+    expect(await (await send(input)).json()).toMatchObject({ answer: expect.stringMatching(/chưa tìm thấy giá bán đang áp dụng cho 1101S/),
       needsContact: true });
     expect(askAI).not.toHaveBeenCalled();
   });

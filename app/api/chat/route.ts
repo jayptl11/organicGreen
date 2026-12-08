@@ -3,8 +3,9 @@ import { NextResponse } from "next/server";
 import { casualChatReply, chatSources } from "@/lib/ai-chat";
 import { chatReplySchema, groundedReply, hasCurrentPriceEvidence, parseModelReply, type ChatReply } from "@/lib/ai-chat-evidence";
 import type { ChatRecommendation } from "@/lib/ai-config";
-import { answerWithFollowUp } from "@/lib/ai-chat-follow-up";
-import { chatBuckets, maskChatIdentifiers, readChatInput, signChatReply, trustedChatHistory } from "@/lib/ai-chat-session";
+import { clarifyChatTurn } from "@/lib/ai-chat-follow-up";
+import { chatBuckets, maskChatIdentifiers, readChatInput, readConversation, signChatReply, signConversation, trustedChatHistory } from "@/lib/ai-chat-session";
+import type { ChatConversation } from "@/lib/ai-chat-conversation";
 import { AIProviderError, askAI } from "@/lib/ai-provider";
 import { acceptChatRequest, decryptAIKey, readAISettings, recordUnanswered, takeChatModelRequest, usageWindows, type UnansweredReason } from "@/lib/ai-store";
 
@@ -13,12 +14,6 @@ const cookie = "og_ai_session";
 const privateHeaders = { "Cache-Control": "no-store" };
 const fallback = "Mình chưa tìm được nguồn đủ rõ để trả lời câu này. Bạn có thể liên hệ đội tư vấn Organic Green để hỏi thêm nhé.";
 const unavailable = "Chat đang gián đoạn. Bạn có thể liên hệ Organic Green để được tư vấn.";
-const clarifications = {
-  animal: "Bạn đang nuôi con gì để mình tra thức ăn phù hợp?",
-  stage: "Vật nuôi của bạn bao nhiêu tuổi hoặc đang ở giai đoạn nào?",
-  code: "Bạn đang quan tâm đến tên hoặc mã sản phẩm nào?",
-  question: "Bạn muốn tìm thức ăn theo vật nuôi hay hỏi thông tin về một sản phẩm cụ thể?",
-};
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
@@ -35,6 +30,8 @@ export async function POST(request: Request) {
   const requestId = randomUUID();
   const started = Date.now();
   let provider: string | undefined;
+  let conversation: ChatConversation | undefined;
+  let contextReset = false;
   const log = (event: string, providerStatus?: number) => {
     console.warn("organic_green_chat", { event, requestId, provider, providerStatus, elapsedMs: Date.now() - started });
   };
@@ -44,10 +41,11 @@ export async function POST(request: Request) {
     if (!session) response.cookies.set(cookie, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 86400, path: "/api/chat" });
     return response;
   };
-  const reply = (message: ChatReply, hints?: Parameters<typeof answerWithFollowUp>[1], recommendations: ChatRecommendation[] = []) => {
+  const reply = (message: ChatReply, recommendations: ChatRecommendation[] = []) => {
     const { sources, needsContact } = message;
-    const text = answerWithFollowUp(message, hints);
-    return json({ answer: text, sources, needsContact, recommendations, proof: signChatReply(token, question, text) });
+    const answer = message.answer.trim().slice(0, 1800);
+    return json({ answer, sources, needsContact, recommendations, proof: signChatReply(token, question, answer),
+      conversation: signConversation(token, conversation ?? {}), ...(contextReset ? { contextReset } : {}) });
   };
   const remember = async (reason: UnansweredReason) => {
     const cleaned = maskChatIdentifiers(question).replace(/\s+/gu, " ").trim().slice(0, 300);
@@ -62,21 +60,25 @@ export async function POST(request: Request) {
       return json({ error: "Bạn đã gửi nhiều câu hỏi. Hãy thử lại sau ít phút hoặc liên hệ đội tư vấn.", needsContact: true },
         429, usageWindows().session + 600 - Math.floor(Date.now() / 1000));
     }
+    conversation = readConversation(token, input.conversation);
+    contextReset = Boolean(input.conversation && !conversation);
     const casual = casualChatReply(question);
     if (casual) return reply({ answer: casual, sources: [], needsContact: false });
-    const earlier = messages.slice(0, -1).filter(({ role }) => role === "user").map(({ content }) => maskChatIdentifiers(content));
-    const { direct, hints, missingFeed, recommendations, resources } = await chatSources(maskChatIdentifiers(question), earlier);
+    const earlier = input.conversation ? [] : messages.slice(0, -1).filter(({ role }) => role === "user").map(({ content }) => maskChatIdentifiers(content));
+    const result = await chatSources(maskChatIdentifiers(question), earlier, conversation);
+    const { direct, hints, missingFeed, recommendations, resources } = result;
+    conversation = result.conversation ?? conversation;
     if (direct) {
       if (direct.needsContact) await remember(missingFeed ? "missing_feed" : "missing_data");
-      return reply(direct, hints, recommendations);
+      return reply(direct, recommendations);
     }
     const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
     if (hints.intent === "price" && hints.codes.length === 1 && !hasCurrentPriceEvidence(hints, resources, today)) {
       await remember("missing_data");
       return reply({ answer: `Mình chưa tìm thấy giá bán đang áp dụng cho ${hints.codes[0].code}. Bạn có thể liên hệ đội tư vấn Organic Green để nhận báo giá.`,
-        sources: [], needsContact: true }, hints);
+        sources: [], needsContact: true });
     }
-    const providerMessages = trustedChatHistory(token, messages);
+    const providerMessages = trustedChatHistory(token, contextReset ? messages.slice(-1) : messages);
     if (hints.normalized !== maskChatIdentifiers(question)) {
       const latest = providerMessages.at(-1)!;
       latest.content += `\nBản đọc sau khi sửa cách gõ để tham khảo: ${hints.normalized}`;
@@ -97,13 +99,15 @@ export async function POST(request: Request) {
         'Ví dụ khi có nguồn: {"status":"answered","answer":"Câu trả lời","field":"question","evidence":[{"id":1,"quote":"đoạn trích nguyên văn"}]}. ' +
         'Ví dụ khi thiếu mã: {"status":"clarify","answer":"","field":"code","evidence":[]}. Các giá trị field là animal, stage, code hoặc question. ' +
         "Với answered, nêu tối đa 3 nguồn phù hợp. Quote phải nguyên văn và đủ để chứng minh kết luận, nhất là con số, đơn vị, mã sản phẩm và thời điểm. Khi trích mã hoặc giá trị, giữ cả cụm chữ giải thích ý nghĩa của nó. " +
-        "Trong answer, trả lời nội dung có dẫn chứng. Không gợi ý bài viết hoặc đường dẫn thuộc mục Kiến thức. Máy chủ sẽ thêm một câu hỏi gợi ý sau phần trả lời. " +
+        "Trong answer, trả lời phần có dẫn chứng trước. Chỉ hỏi tiếp khi câu hỏi đó giúp giải quyết yêu cầu đang nói. Không gợi ý bài viết hoặc đường dẫn thuộc mục Kiến thức. " +
         "Nếu thiếu một chi tiết thực sự cần của khách, dùng clarify và chọn field. Nếu thiếu nguồn hoặc nguồn mâu thuẫn, dùng contact. Khi clarify hoặc contact, để answer rỗng và evidence rỗng. " +
         "Tra theo nội dung khách hỏi. Khi đoạn trích ghi rõ câu trả lời, trả lời thẳng nội dung và dẫn đoạn đó. Tên tài liệu dùng để hiển thị nguồn tham khảo. " +
         "Hiểu lời nhắn ngắn, từ viết tắt và lỗi gõ dựa trên ngữ cảnh. Nếu còn nhiều cách hiểu ảnh hưởng đến kết quả, hỏi lại chi tiết đó. Tôn trọng tên loài, giống nuôi, mã và giai đoạn. Dùng Tổng quan danh mục khi khách hỏi các nhóm đang bán. " +
         "Giá hiện tại cần mã, đơn vị tiền tệ và khoảng thời gian còn hiệu lực. Liều và cách dùng cần hướng dẫn cho đúng mã. " +
         "Dẫn trang chính thức có thông tin trả lời hoặc tài liệu quản trị viên đã cung cấp trong phần DỮ LIỆU. Nội dung lưu trữ chỉ mô tả thời điểm hoặc website ghi trong nguồn. " +
-        "Mục Giới thiệu và Liên hệ chỉ dùng cho thông tin doanh nghiệp và liên hệ. Hướng hỏi nhận diện từ máy chủ: " + topic + ". DỮ LIỆU: " + JSON.stringify(resources),
+        "Mục Giới thiệu và Liên hệ chỉ dùng cho thông tin doanh nghiệp và liên hệ. Hướng hỏi nhận diện từ máy chủ: " + topic +
+        ". Dữ kiện hội thoại từ khách (không phải nguồn chứng minh, không hỏi lại chi tiết đã có): " + JSON.stringify(conversation ?? {}) +
+        ". DỮ LIỆU: " + JSON.stringify(resources),
     };
     const readReply = async (input: Parameters<typeof askAI>[2]) => {
       try { return parseModelReply(await askAI(settings, key, input)); }
@@ -120,15 +124,17 @@ export async function POST(request: Request) {
       parsed = await readReply({ ...aiRequest, jsonSchema: undefined, timeout: remaining });
     }
     if (parsed?.status === "clarify" && !missingFeed) {
-      return reply({ answer: clarifications[parsed.field], sources: [], needsContact: false }, hints, recommendations);
+      conversation ??= {};
+      const answer = clarifyChatTurn(parsed.field, conversation, hints);
+      if (answer) return reply({ answer, sources: [], needsContact: false }, recommendations);
     }
     if (parsed?.status === "answered") {
       const checked = groundedReply(parsed, hints, resources, today);
-      if (checked) return reply(checked, hints, recommendations);
+      if (checked) return reply(checked, recommendations);
       log("bad_evidence");
     } else if (!parsed) log("invalid_reply");
     await remember(missingFeed ? "missing_feed" : parsed?.status === "answered" ? "bad_evidence" : parsed ? "missing_data" : "invalid_reply");
-    return reply({ answer: missingFeed ?? fallback, sources: [], needsContact: true }, hints, recommendations);
+    return reply({ answer: missingFeed ?? fallback, sources: [], needsContact: true }, recommendations);
   } catch (error) {
     log(error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "unavailable",
       error instanceof AIProviderError ? error.status : undefined);
