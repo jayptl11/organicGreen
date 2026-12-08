@@ -167,7 +167,7 @@
 .og-home-story-progress { height: 2px; margin: 9px 13px 0; max-width: 654px; border-radius: 2px; overflow: hidden; background: var(--line); }
 .og-home-story-progress span { display: block; width: 100%; height: 100%; background: var(--action); transform: scaleX(0); transform-origin: left; }
 .og-home-journey[data-animate="true"] .og-home-story-photo img { transition: opacity 800ms ease; }
-.og-home-journey[data-animate="true"] :is(.og-home-story-copy, .og-home-story-pack) { animation: og-home-rise 430ms ease both; }
+.og-home-journey[data-animate="true"] .og-home-story-copy { animation: og-home-rise 430ms ease both; }
 .og-home-story-progress span { animation: og-home-chapter-progress linear both; }
 .og-home-story-detail { margin-top: 11px; min-height: 5.2em; max-width: 650px; }
 @media (max-width: 500px) {
@@ -186,9 +186,9 @@
 .og-home-spotlight-pack { padding: clamp(16px, 2.8vw, 35px); min-width: 0; border: 1px solid #fcfff6; border-radius: 38px; background: radial-gradient(ellipse at 50% 42%, #fffffb 9%, #edf5e2 67%, #dbe9d3 100%); }
 .og-home-spotlight .og-pack-gallery-view { height: clamp(230px, 32vw, 375px); }
 .og-home-spotlight .og-pack-gallery-actions { min-height: 52px; }
-@media (prefers-reduced-motion: no-preference) {
-  .og-home-spotlight-grid { animation: og-home-rise 350ms ease both; }
-}
+.og-home-cycle-controls { display: flex; align-items: center; width: fit-content; gap: 8px; margin-top: 16px; }
+.og-home-cycle-controls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
+.og-home-cycle-position { min-width: 47px; color: var(--action); font: 700 .78rem/1 var(--home-ui); text-align: center; font-variant-numeric: tabular-nums; }
 
 .og-home-visually-hidden, .og-home-animal input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .og-home-animals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -230,6 +230,8 @@
 .og-home-finder-options :is(select, .button):focus-visible { outline-color: var(--action); }
 .og-home-finder-count { margin-top: 10px; }
 .og-home-finder-preview {
+  display: grid;
+  grid-template-rows: 1fr auto;
   min-width: 0;
   border-radius: 22px;
   overflow: hidden;
@@ -237,7 +239,8 @@
   background: radial-gradient(ellipse at 76% 28%, #fcffe8 0%, #e0ecd2 43%, #cddbc2 100%);
   box-shadow: inset 0 1px #fffdf7, 0 8px 24px #1b312612;
 }
-.og-home-finder-product { min-height: 330px; height: 100%; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); }
+.og-home-finder-preview .og-home-cycle-controls { margin: 0 clamp(16px, 2.5vw, 34px) 14px; }
+.og-home-finder-product { min-height: 330px; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); }
 .og-home-finder-product-copy { padding: clamp(16px, 2.5vw, 34px); align-self: center; overflow-wrap: anywhere; }
 .og-home-finder-product h3 { font-size: clamp(1.42rem, 2.35vw, 2.35rem); margin-block: 8px 13px; }
 .og-home-finder-product-copy:only-child { grid-column: 1 / -1; }
@@ -267,7 +270,10 @@
   .og-home-finder-pack > img { max-height: 157px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .og-home-finder-product { animation: og-home-rise 360ms ease both; }
+  .og-home-spotlight-product, .og-home-finder-product-copy,
+  .og-home-journey[data-animate="true"] .og-home-story-product-link { animation: og-home-product-copy-in 450ms cubic-bezier(.22,.68,.25,1) both; }
+  .og-home-spotlight-pack .og-pack-gallery, .og-home-finder-pack,
+  .og-home-journey[data-animate="true"] .og-home-story-pack { animation: og-home-pack-in 520ms cubic-bezier(.22,.68,.25,1) both; }
 }
 
 .og-home-partner { padding-block: clamp(34px, 4.4vw, 64px); background: var(--paper); scroll-margin-top: 92px; }
@@ -376,6 +382,14 @@
 
 @keyframes og-home-rise {
   from { opacity: .35; transform: translateY(9px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes og-home-product-copy-in {
+  from { opacity: .25; transform: translateY(9px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes og-home-pack-in {
+  from { opacity: .18; transform: translateX(18px) scale(.96); }
   to { opacity: 1; transform: none; }
 }
 @keyframes og-home-logo-in {

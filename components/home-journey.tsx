@@ -52,7 +52,7 @@ export function HomeJourney({ title, chapters, editing, products }: {
   const autoplay = !editing && !paused;
   const canAdvance = autoplay && inView && pageVisible && !productHovered && !keyboardFocus;
   const advancing = canAdvance && !hovering;
-  const productIndex = useProductCycle(products.length, canAdvance && active === 2, 3500);
+  const { index: productIndex } = useProductCycle(products.length, canAdvance && active === 2, 2900);
   const product = active === 2 ? products[productIndex] : undefined;
   const [image] = productImages(product);
   const productHover = {
@@ -96,7 +96,7 @@ export function HomeJourney({ title, chapters, editing, products }: {
       </div>
       <div className="og-home-story-detail" aria-live={autoplay ? "off" : "polite"}>
         <p key={active} className="og-home-story-copy">{chapter.copy}</p>
-        {product && <Link className="og-home-story-product-link" href={`/san-pham/${product.slug}`} {...productHover}>
+        {product && <Link key={product.slug} className="og-home-story-product-link" href={`/san-pham/${product.slug}`} {...productHover}>
           <strong>{product.code}</strong> · {product.name}
         </Link>}
         {active === 2 && <ul className="og-home-category-links">
