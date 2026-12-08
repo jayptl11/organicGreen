@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
 import { HomeContactContent, HomeHeroContent, HomeIntroContent, HomeJourneyContent } from "@/components/home-content";
 import { PostPhotos } from "@/components/community-view";
@@ -10,8 +11,9 @@ import { partnerSession } from "@/lib/community-auth";
 import { postExcerpt, postLabel, postPath, topics, type PublicPost } from "@/lib/community";
 import { communityFeed } from "@/lib/community-data";
 import { localDemo } from "@/lib/config";
-import { listProducts } from "@/lib/data";
 import { partnerRegistrationAvailable } from "@/lib/partner-applications";
+import { readPublicProducts } from "@/lib/public-product-cache";
+import type { SectionContent } from "@/lib/site-content";
 import { readSection } from "@/lib/site-content-data";
 import "./home.css";
 
@@ -72,28 +74,43 @@ function HomeJournal({ featured, more }: { featured: PublicPost; more: PublicPos
   </section>;
 }
 
-export default async function Home() {
-  const [products, [featured, ...more], admin, partner, hero, intro, journey, contact, milestones] = await Promise.all([
-    listProducts(),
-    communityFeed({ limit: 3 }).catch(() => []),
-    adminSession(),
-    partnerRegistrationAvailable() ? partnerSession().catch(() => undefined) : undefined,
-    readSection("home-hero"), readSection("home-intro"), readSection("home-journey"),
-    readSection("home-cta"), readSection("about-story"),
-  ]);
+async function HomeProductSections({ journey }: { journey: SectionContent<"home-journey"> }) {
+  const products = await readPublicProducts();
   const feedFacets = products.filter(({ category }) => category === "thuc-an")
     .map(({ animal, stage, group_name, code, name, slug, image_url, images }) =>
       ({ animal, stage, group: group_name, preview: { code, name, slug, image_url, images, group_name } }));
   const feedProducts = feedFacets.map(({ preview }) => preview);
+  return <>
+    <HomeJourneyContent content={journey} products={feedProducts} />
+    <HomeProductCarousel products={feedProducts} />
+    <ProductFinder items={feedFacets} />
+  </>;
+}
+
+async function HomeCommunitySections({ admin }: { admin: boolean }) {
+  const [[featured, ...more], partner] = await Promise.all([
+    communityFeed({ limit: 3 }).catch(() => []),
+    !admin && partnerRegistrationAvailable() ? partnerSession().catch(() => undefined) : undefined,
+  ]);
+  return <>
+    {!admin && partner === null && <HomePartnerInvitation />}
+    {featured && <HomeJournal featured={featured} more={more} />}
+  </>;
+}
+
+export default async function Home() {
+  const [admin, hero, intro, journey, contact, milestones] = await Promise.all([
+    adminSession(), readSection("home-hero"), readSection("home-intro"), readSection("home-journey"),
+    readSection("home-cta"), readSection("about-story"),
+  ]);
   return <div className="og-home">
     <SiteEditor admin={Boolean(admin)}>
       <HomeHeroContent content={hero} />
       <HomeIntroContent content={intro} milestones={milestones} />
-      <HomeJourneyContent content={journey} products={feedProducts} />
-      <HomeProductCarousel products={feedProducts} />
-      <ProductFinder items={feedFacets} />
-      {!admin && partner === null && <HomePartnerInvitation />}
-      {featured && <HomeJournal featured={featured} more={more} />}
+      <Suspense fallback={<div className="og-home-wrap og-home-section dim" role="status">Đang tải sản phẩm…</div>}>
+        <HomeProductSections journey={journey} />
+      </Suspense>
+      <Suspense fallback={null}><HomeCommunitySections admin={Boolean(admin)} /></Suspense>
       <HomeContactContent content={contact} />
     </SiteEditor>
   </div>;

@@ -3,11 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { animate } from "motion";
 
+function openingVideo(url: string) {
+  if (url !== "/assets/home/organic-green-30s.mp4") return url;
+  return window.matchMedia("(max-width: 700px)").matches ? "/assets/home/organic-green-30s-480p.mp4" : "/assets/home/organic-green-30s-720p.mp4";
+}
+
 export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster: string }) {
   const background = useRef<HTMLDivElement>(null);
+  const posterImage = useRef<HTMLImageElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const [onScreen, setOnScreen] = useState(true);
+  const [onScreen, setOnScreen] = useState(false);
   const [pageVisible, setPageVisible] = useState(true);
+  const [posterReady, setPosterReady] = useState(false);
+  const [source, setSource] = useState<string>();
   const [hasFrame, setHasFrame] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -24,7 +32,7 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
     if (!hero || !home) return;
 
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (!("IntersectionObserver" in window)) return;
+    if (!("IntersectionObserver" in window)) { setOnScreen(true); return; }
 
     const visible = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), { threshold: 0.05 });
     visible.observe(hero);
@@ -42,12 +50,57 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
           { duration: kind === "pack" ? 0.75 : 0.55, ease: [0.22, 0.68, 0.25, 1] });
       }
     }, { threshold: 0.16 });
-    home.querySelectorAll("[data-home-reveal]").forEach((element) => reveal.observe(element));
+    const revealed = new WeakSet<Element>();
+    function watch(element: Element) {
+      if (revealed.has(element)) return;
+      revealed.add(element);
+      reveal.observe(element);
+    }
+    home.querySelectorAll("[data-home-reveal]").forEach(watch);
+    const productHash = "#chon-giai-phap";
+    let waitingForProducts = false;
+    function checkAnchor() {
+      waitingForProducts = window.location.hash === productHash && !home?.querySelector(productHash);
+    }
+    checkAnchor();
+    window.addEventListener("hashchange", checkAnchor);
 
-    return () => { visible.disconnect(); reveal.disconnect(); };
+    // Product and community sections can arrive after the above-the-fold content.
+    const additions = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (!(node instanceof Element) || !home.contains(node)) continue;
+        if (node.matches("[data-home-reveal]")) watch(node);
+        node.querySelectorAll("[data-home-reveal]").forEach(watch);
+      }
+      if (waitingForProducts && window.location.hash === productHash) {
+        const products = home.querySelector(productHash);
+        if (products) { waitingForProducts = false; products.scrollIntoView(); }
+      }
+    });
+    additions.observe(home, { childList: true, subtree: true });
+
+    return () => {
+      additions.disconnect();
+      visible.disconnect();
+      reveal.disconnect();
+      window.removeEventListener("hashchange", checkAnchor);
+    };
   }, []);
 
-  const running = onScreen && pageVisible && !unavailable;
+  useEffect(() => {
+    if (posterImage.current?.complete) { setPosterReady(true); return; }
+    const fallback = window.setTimeout(() => setPosterReady(true), 1200);
+    return () => window.clearTimeout(fallback);
+  }, []);
+
+  const visible = onScreen && pageVisible && !unavailable;
+  useEffect(() => {
+    if (!visible || !posterReady || source || !videoUrl) return;
+    const frame = window.requestAnimationFrame(() => setSource(openingVideo(videoUrl)));
+    return () => window.cancelAnimationFrame(frame);
+  }, [visible, posterReady, source, videoUrl]);
+
+  const running = Boolean(source) && visible;
 
   useEffect(() => {
     const element = video.current;
@@ -61,9 +114,9 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
     void element.play().then(() => setHasFrame(true)).catch(() => {});
   }, [running]);
 
-  return <div className="og-home-hero-media" ref={background} aria-hidden="true"
-    style={{ backgroundImage: `url(${JSON.stringify(poster)})` }}>
-    <video ref={video} src={videoUrl} autoPlay={running} muted loop playsInline preload={running ? "auto" : "none"}
+  return <div className="og-home-hero-media" ref={background} aria-hidden="true">
+    <img ref={posterImage} src={poster} alt="" fetchPriority="high" onLoad={() => setPosterReady(true)} onError={() => setPosterReady(true)} />
+    <video ref={video} src={source} autoPlay={running} muted loop playsInline preload={running ? "auto" : "none"}
       data-ready={hasFrame && !unavailable} onPlaying={() => setHasFrame(true)}
       onCanPlay={(event) => {
         if (running && event.currentTarget.paused) void event.currentTarget.play().catch(() => {});

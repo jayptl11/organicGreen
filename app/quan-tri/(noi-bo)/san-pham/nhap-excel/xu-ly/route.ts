@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { adminSession } from "@/lib/auth";
 import { allProducts, importProducts } from "@/lib/data";
+import { publicProductTag } from "@/lib/public-product-cache";
 import { readProducts } from "@/lib/excel";
 import type { ImportResult, PreviewRow } from "@/lib/excel-columns";
 
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
       `Dòng ${row}. Mã ${product.code} đã được gỡ khỏi danh mục trước đây. Dùng mã khác để nhập sản phẩm mới.`) }, 409);
     if (phase === "apply") {
       const imported = await importProducts(checked.products.map(({ product }) => product));
+      revalidateTag(publicProductTag, { expire: 0 });
       revalidatePath("/quan-tri/san-pham");
       revalidatePath("/san-pham");
       return result({ imported });

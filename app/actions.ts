@@ -1,10 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin, signInAdmin, signOutAdmin } from "@/lib/auth";
 import { leadStatuses, productStatuses, labelFor, type LeadStatus, type ProductImageView, type ProductStatus } from "@/lib/catalog";
 import { addLead, changeLeadStatus, deleteProduct, productForAdmin, publishedProduct, saveProduct, uuid } from "@/lib/data";
+import { publicProductTag } from "@/lib/public-product-cache";
 import { field, parseProduct } from "@/lib/validation";
 import { productImageLimit, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
 
@@ -97,6 +98,7 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
     return { error: detail.message?.startsWith("Ảnh") || detail.message?.startsWith("Chọn ảnh")
       ? detail.message : "Chưa lưu được sản phẩm. Vui lòng thử lại." };
   }
+  updateTag(publicProductTag);
   redirect("/quan-tri/san-pham?da-luu=1");
 }
 
@@ -115,6 +117,7 @@ export async function deleteProductAction(_state: ActionResult, form: FormData):
     return { error: "Chưa xóa được sản phẩm. Vui lòng thử lại." };
   }
 
+  updateTag(publicProductTag);
   revalidatePath("/quan-tri/san-pham");
   revalidatePath("/");
   revalidatePath("/san-pham");

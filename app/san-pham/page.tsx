@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PublicMasthead, ProductCard } from "@/components/public";
 import { CatalogFilters } from "@/components/product-finder";
 import { animals, catalogUrl, categories, dupeKey, param, type Query } from "@/lib/catalog";
-import { listProducts } from "@/lib/data";
+import { readPublicProducts } from "@/lib/public-product-cache";
 
 export const metadata: Metadata = {
   title: "Sản phẩm chăn nuôi", description: "Tra cứu sản phẩm Organic Green theo tên, mã, vật nuôi và giai đoạn nuôi.",
@@ -11,13 +11,12 @@ export const metadata: Metadata = {
 };
 
 export default async function Catalog({ searchParams }: { searchParams: Promise<Query> }) {
-  const query = await searchParams;
+  const [query, products] = await Promise.all([searchParams, readPublicProducts()]);
   const category = param(query, "danhmuc");
   const animal = param(query, "vatnuoi");
   const stage = param(query, "giaidoan");
   const group = param(query, "nhom");
   const search = param(query, "q");
-  const products = await listProducts();
   const available = products.filter((item) => !category || item.category === category);
   const matches = available.filter((item) =>
     (!animal || item.animal === animal) && (!stage || item.stage === stage) && (!group || item.group_name === group) &&

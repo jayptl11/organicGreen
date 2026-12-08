@@ -8,7 +8,8 @@ import { ProductPackGallery, ProductPicture } from "@/components/product-packagi
 import { ShareButton } from "@/components/share-button";
 import { animals, categories, labelFor } from "@/lib/catalog";
 import { publicSiteOrigin } from "@/lib/config";
-import { listProducts, publishedProduct } from "@/lib/data";
+import { publishedProduct } from "@/lib/data";
+import { readPublicProducts } from "@/lib/public-product-cache";
 import { productImages } from "@/lib/packaging";
 
 const getProduct = cache(publishedProduct);
@@ -38,7 +39,7 @@ export default async function ProductPage({ params }: Props) {
   const shareUrl = origin ? new URL("/san-pham/" + product.slug, origin).href : undefined;
   const images = productImages(product);
   const hasGallery = images.length > 1 || images.some((image) => image.view !== "photo" || image.crop);
-  const related = (await listProducts().catch(() => [])).filter((item) => item.id !== product.id && item.category === product.category
+  const related = (await readPublicProducts().catch(() => [])).filter((item) => item.id !== product.id && item.category === product.category
     && (!product.animal || item.animal === product.animal)).slice(0, 3);
   return <div className="og-public og-product">
     <div className="og-public-wrap og-public-section og-product-overview">
