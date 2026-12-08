@@ -55,14 +55,8 @@ export function SiteNav() {
       </div>
     </div>}
     <div className="wrap header-inner">
-      <Link href="/" className={publicSite ? "brand brand-farm" : "brand"} aria-label="Organic Green, trang chủ" onClick={() => setOpen(false)}>
+      <Link href="/" className={publicSite ? "brand brand-meadow-logo" : "brand"} aria-label="Organic Green, trang chủ" onClick={() => setOpen(false)}>
         <img src="/assets/organic-green.png" alt="Organic Green" width={161} height={38} />
-        {publicSite && <span className="brand-farm-scene" aria-hidden="true">
-          <span className="brand-farm-puddle" />
-          <span className="brand-farm-animal brand-farm-chickens"><span className="brand-farm-sprite" /></span>
-          <span className="brand-farm-animal brand-farm-piglets"><span className="brand-farm-sprite" /></span>
-          <span className="brand-farm-animal brand-farm-ducklings"><span className="brand-farm-sprite" /></span>
-        </span>}
       </Link>
       <nav ref={menu} id="site-navigation" className={open ? "open" : ""} aria-label="Điều hướng chính">
         {links.filter(([href]) => publicSite || (href !== "/" && href !== "/tai-ve")).map(([href, label]) => <Link key={href} href={href}
@@ -79,5 +73,10 @@ export function SiteNav() {
         {open ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
       </button>
     </div>
+    {publicSite && <span className="brand-meadow" aria-hidden="true">
+      <span className="brand-meadow-animal brand-meadow-rooster"><span className="brand-meadow-sprite" /></span>
+      <span className="brand-meadow-animal brand-meadow-piglet"><span className="brand-meadow-sprite" /></span>
+      <span className="brand-meadow-animal brand-meadow-ducks"><span className="brand-meadow-sprite" /></span>
+    </span>}
   </header>;
 }
