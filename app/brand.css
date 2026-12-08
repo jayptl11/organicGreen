@@ -73,44 +73,113 @@ body:has(.masthead-public) .header-inner { height: 76px; }
 .og-masthead-top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; font-size: .83rem; }
 .og-masthead-top a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
-.brand-farm { position: relative; display: inline-flex; align-items: flex-start; height: 74px; padding-top: 2px; }
+.brand-farm { position: relative; isolation: isolate; display: inline-flex; align-items: flex-start; height: 74px; padding-top: 2px; }
 .brand-farm > img { position: relative; z-index: 2; }
-.brand-farm-scene { position: absolute; inset: 0 -3px; pointer-events: none; }
-.brand-farm-scene::before {
+.brand-farm-scene { --farm-lap: 6.9s; position: absolute; inset: 0 -13px; overflow: clip; pointer-events: none; }
+.brand-farm-puddle {
   position: absolute;
-  inset: auto 3% 0;
-  height: 9px;
-  border-radius: 49% 51% 47% 53% / 46% 55% 45% 54%;
-  background: radial-gradient(ellipse, #78989861 7%, #b6d3ca50 49%, transparent 75%);
+  inset: auto 7% 3px;
+  height: 39%;
+  border-radius: 49% 51% 45% 55% / 55% 47% 53% 45%;
+  background: radial-gradient(ellipse at 56% 29%, #f4fff9dc, transparent 53%), linear-gradient(4deg, #90b1aebf, #d2e5d6cc 74%);
+  box-shadow: inset 0 0 0 1px #bad2c0, inset 0 -2px 2px #8cae9c75, 0 1px 1px #80a59537;
+}
+.brand-farm-puddle::after {
+  position: absolute;
+  inset: 22% 9% 25%;
+  border-radius: 50%;
+  border-bottom: 1px solid #f0fff6c4;
   content: "";
 }
-.brand-farm-sprite {
+.brand-farm-animal {
   position: absolute;
-  bottom: 0;
+  z-index: 3;
+  bottom: 6px;
   left: var(--farm-position);
-  width: 47px;
-  aspect-ratio: 132 / 101;
+  width: 43px;
+  aspect-ratio: 108 / 65;
   translate: -50% 0;
-  background: url('/assets/header-farm-splash.webp') 0% var(--farm-row) / 400% 300% no-repeat;
 }
-.brand-farm-chickens { --farm-position: 14%; --farm-row: 50%; --farm-delay: -.3s; --farm-duration: 2.25s; }
-.brand-farm-piglets { --farm-position: 50%; --farm-row: 0%; --farm-delay: -1.1s; --farm-duration: 2.6s; }
-.brand-farm-ducklings { --farm-position: 86%; --farm-row: 100%; --farm-delay: -1.8s; --farm-duration: 2.4s; }
+.brand-farm-sprite {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  background: url('/assets/header-farm-orbit.webp') 0% var(--farm-row) / 400% 300% no-repeat;
+}
+.brand-farm-chickens { --farm-position: 23%; --farm-row: 50%; --farm-delay: -4s; --farm-step: .54s; }
+.brand-farm-piglets { --farm-position: 50%; --farm-row: 0%; --farm-delay: -1.7s; --farm-step: .62s; }
+.brand-farm-ducklings { --farm-position: 77%; --farm-row: 100%; --farm-delay: -6.3s; --farm-step: .48s; }
 
 @media (max-width: 900px) {
   .brand-farm { height: 68px; }
-  .brand-farm-sprite { width: clamp(35px, 10vw, 43px); }
+  .brand-farm-animal { width: clamp(33px, 10vw, 40px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .brand-farm-sprite { animation: header-farm-splash var(--farm-duration) var(--farm-delay) steps(1, end) infinite; }
+  @supports (offset-path: ellipse(40% 15% at 50% 67%)) {
+    .brand-farm-animal {
+      inset: 0 auto auto 0;
+      translate: none;
+      offset-path: ellipse(40% 17% at 50% 67%);
+      offset-anchor: 50% 100%;
+      offset-rotate: 0deg;
+      animation: header-farm-orbit var(--farm-lap) var(--farm-delay) linear infinite;
+    }
+    .brand-farm-sprite {
+      animation: header-farm-steps var(--farm-step) steps(1, end) infinite,
+        header-farm-facing var(--farm-lap) var(--farm-delay) steps(1, end) infinite;
+    }
+    .brand-farm-animal::before {
+      position: absolute;
+      inset: auto auto 1px 48%;
+      z-index: 2;
+      width: 2px;
+      height: 2px;
+      border-radius: 50%;
+      box-shadow: -11px -5px #effbf5, -8px -8px #aacdc8, 7px -6px #f6fff9, 13px -3px #c4e4d8;
+      content: "";
+      animation: header-farm-droplets var(--farm-step) ease-out infinite;
+    }
+    .brand-farm-animal::after {
+      position: absolute;
+      inset: auto 15% -3px;
+      height: 6px;
+      border: 1px solid #f6fffacc;
+      border-radius: 50%;
+      content: "";
+      animation: header-farm-ripple var(--farm-step) ease-out infinite;
+    }
+  }
 }
 
-@keyframes header-farm-splash {
-  0%, 87%, 100% { background-position-x: 0%; }
-  21% { background-position-x: 33.333%; }
-  43% { background-position-x: 66.667%; }
-  61% { background-position-x: 100%; }
+/* The top half of the oval passes underneath the logo layer. */
+@keyframes header-farm-orbit {
+  0% { offset-distance: 100%; z-index: 1; }
+  49.99% { offset-distance: 50.01%; z-index: 1; }
+  50% { offset-distance: 50%; z-index: 3; }
+  100% { offset-distance: 0%; z-index: 3; }
+}
+@keyframes header-farm-facing {
+  0% { transform: scale(-.84, .84); }
+  50%, 100% { transform: none; }
+}
+@keyframes header-farm-steps {
+  0%, 100% { background-position-x: 0%; }
+  25% { background-position-x: 33.333%; }
+  50% { background-position-x: 66.667%; }
+  75% { background-position-x: 100%; }
+}
+@keyframes header-farm-droplets {
+  0%, 100% { transform: scale(.6); opacity: 0; }
+  25% { transform: translateY(-2px) scale(.85); opacity: .9; }
+  65% { transform: translateY(-4px) scale(1.15); opacity: 0; }
+}
+@keyframes header-farm-ripple {
+  0% { transform: scale(.55); opacity: .65; }
+  100% { transform: scale(1.3); opacity: 0; }
 }
 
 .og-home-glass,
