@@ -2,7 +2,7 @@ import { animals, catalogUrl, type Product } from "./catalog";
 import { listProducts } from "./data";
 import type { ChatResource, ChatReply } from "./ai-chat-evidence";
 import { chatPublicSources, publicContactAnswer, publicInstallAnswer } from "./ai-chat-public";
-import { chatArticleRecommendations } from "./ai-chat-recommendations";
+import { chatCommunityRecommendations } from "./ai-chat-recommendations";
 import { aiSearchTokens, chatKey, chatQuestion, normalizeChatGreeting, overview } from "./ai-chat-query";
 import { findAIDocumentExcerpts } from "./ai-documents";
 
@@ -64,7 +64,7 @@ export async function chatSources(question: string, previous: string[]) {
     ? `Danh mục đang công khai của Organic Green hiện chưa có sản phẩm thức ăn cho ${hints.missingAnimal}. Bạn có thể liên hệ đội tư vấn để hỏi thêm nhé.`
     : undefined;
   const query = tokens(hints.context);
-  const articles = chatArticleRecommendations(hints, query);
+  const articles = chatCommunityRecommendations(hints, query);
   const early = async (direct: ChatReply) => ({ direct, hints, missingFeed, resources: [] as ChatResource[], recommendations: await articles });
   if (hints.intent === "catalogue") return early(summary);
   const install = publicInstallAnswer(hints);

@@ -3,7 +3,6 @@ import { aiSearchTokens, type chatQuestion } from "./ai-chat-query";
 import { maskChatIdentifiers } from "./ai-chat-session";
 import { postLabel, postPath } from "./community";
 import { communityFeed } from "./community-data";
-import { legacyArticlePath, legacyArticles } from "./legacy-articles";
 
 type Question = ReturnType<typeof chatQuestion>;
 const broadTerms = new Set(["bai", "viet", "kien", "cong", "dong", "nhat", "ky", "kinh", "nghiem", "tim", "xem", "doc", "ma", "den", "noi"]);
@@ -13,11 +12,7 @@ const index = (item: ChatRecommendation, body: string) => ({
   body: new Set(aiSearchTokens(body)),
 });
 
-const knowledge = legacyArticles.map(article => index({
-  section: "knowledge", title: `${article.title} (${article.date})`, href: legacyArticlePath(article.slug),
-}, article.body.replace(/<[^>]+>/g, " ")));
-
-export async function chatArticleRecommendations(question: Question, query: Set<string>): Promise<ChatRecommendation[]> {
+export async function chatCommunityRecommendations(question: Question, query: Set<string>): Promise<ChatRecommendation[]> {
   if (!["product", "knowledge", "directions", "company"].includes(question.intent)) return [];
 
   const terms = [...query].filter(term => !broadTerms.has(term));
@@ -25,7 +20,7 @@ export async function chatArticleRecommendations(question: Question, query: Set<
   const posts = await communityFeed({ limit: 24 }).catch(() => []);
   const community = posts.map(post => index({ section: "community", title: maskChatIdentifiers(postLabel(post.content)),
     href: postPath(post.slug) }, post.content.body));
-  const ranked = [...knowledge, ...community].map(entry => {
+  const ranked = community.map(entry => {
     const titleMatches = terms.filter(term => entry.title.has(term)).length;
     const topicMatches = terms.filter(term => entry.title.has(term) || entry.body.has(term)).length;
     const matchesProduct = question.codes.some(({ code }) => entry.title.has(code.toLowerCase()));

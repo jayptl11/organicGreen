@@ -6,7 +6,6 @@ import { animate } from "motion";
 export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster: string }) {
   const background = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const [paused, setPaused] = useState(false);
   const [onScreen, setOnScreen] = useState(true);
   const [pageVisible, setPageVisible] = useState(true);
   const [hasFrame, setHasFrame] = useState(false);
@@ -48,7 +47,7 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
     return () => { visible.disconnect(); reveal.disconnect(); };
   }, []);
 
-  const running = !paused && onScreen && pageVisible && !unavailable;
+  const running = onScreen && pageVisible && !unavailable;
 
   useEffect(() => {
     const element = video.current;
@@ -62,20 +61,13 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
     void element.play().then(() => setHasFrame(true)).catch(() => {});
   }, [running]);
 
-  return <>
-    <div className="og-home-hero-media" ref={background} aria-hidden="true"
-      style={{ backgroundImage: `url(${JSON.stringify(poster)})` }}>
-      <video ref={video} src={videoUrl} autoPlay={running} muted loop playsInline preload={running ? "auto" : "none"}
-        data-ready={hasFrame && !unavailable} onPlaying={() => setHasFrame(true)}
-        onCanPlay={(event) => {
-          if (running && event.currentTarget.paused) void event.currentTarget.play().catch(() => {});
-        }}
-        onError={() => setUnavailable(true)} />
-    </div>
-    {!unavailable && <button type="button" className="og-home-glass og-home-glass-on-photo og-home-motion-button og-home-hero-motion"
-      aria-label={paused ? "Phát video" : "Tạm dừng video"}
-      data-icon={paused ? "play" : "pause"} onClick={() => setPaused(!paused)}>
-      <span aria-hidden="true" />
-    </button>}
-  </>;
+  return <div className="og-home-hero-media" ref={background} aria-hidden="true"
+    style={{ backgroundImage: `url(${JSON.stringify(poster)})` }}>
+    <video ref={video} src={videoUrl} autoPlay={running} muted loop playsInline preload={running ? "auto" : "none"}
+      data-ready={hasFrame && !unavailable} onPlaying={() => setHasFrame(true)}
+      onCanPlay={(event) => {
+        if (running && event.currentTarget.paused) void event.currentTarget.play().catch(() => {});
+      }}
+      onError={() => setUnavailable(true)} />
+  </div>;
 }

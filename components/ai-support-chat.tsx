@@ -85,7 +85,8 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
       const data = await response.json().catch(() => ({})) as { answer?: string; sources?: ChatSource[]; recommendations?: ChatRecommendation[];
         error?: string; needsContact?: boolean; proof?: string };
       if (!response.ok || !data.answer) throw new Error(data.error || "Chưa nhận được phản hồi.");
-      const reply: Message = { role: "assistant", content: data.answer, sources: data.sources, recommendations: data.recommendations,
+      const recommendations = data.recommendations?.filter(({ href }) => href.startsWith("/cong-dong/bai-viet/"));
+      const reply: Message = { role: "assistant", content: data.answer, sources: data.sources, recommendations,
         needsContact: data.needsContact, proof: data.proof };
       setMessages(current => [...current, { role: "user" as const, content }, reply].slice(-24));
       setOutgoingMessage("");
@@ -123,8 +124,8 @@ export function AISupportChat({ open, welcome, phones, zalo, messenger, children
           </li>)}</ul> : null}
           {message.recommendations?.length ? <div className="ai-chat-recommendations">
             <strong>Bài viết liên quan</strong>
-            <ul aria-label="Bài viết liên quan">{message.recommendations.map(({ title, href, section }) => <li key={href}>
-              <small>{section === "knowledge" ? "Kiến thức" : "Cộng đồng"}</small>
+            <ul aria-label="Bài viết liên quan">{message.recommendations.map(({ title, href }) => <li key={href}>
+              <small>Cộng đồng</small>
               <Link href={href}>{title}</Link>
             </li>)}</ul>
           </div> : null}

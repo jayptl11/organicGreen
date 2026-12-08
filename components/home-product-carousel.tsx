@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Product } from "@/lib/catalog";
 import { productImages } from "@/lib/packaging";
@@ -37,9 +37,8 @@ export function HomeProductCarousel({ products, finder = false }: { products: Ho
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [touchPause, setTouchPause] = useState(false);
-  const [paused, setPaused] = useState(false);
   const canRotate = products.length > 1;
-  const advancing = canRotate && visible && tabVisible && !hovered && !focused && !touchPause && !paused;
+  const advancing = canRotate && visible && tabVisible && !hovered && !focused && !touchPause;
   const { index, move } = useProductCycle(products.length, advancing);
   const product = products[index];
 
@@ -71,10 +70,6 @@ export function HomeProductCarousel({ products, finder = false }: { products: Ho
     <span className="og-home-cycle-position">{index + 1} / {products.length}</span>
     <button type="button" className="og-home-glass" aria-label="Sản phẩm tiếp theo" onClick={() => move(1)}>
       <ChevronRight size={19} aria-hidden="true" />
-    </button>
-    <button type="button" className="og-home-glass" aria-label={paused ? "Bật tự chuyển sản phẩm" : "Tạm dừng tự chuyển sản phẩm"}
-      onClick={() => setPaused(!paused)}>
-      {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
     </button>
   </div>;
   return <section ref={section} id={finder ? undefined : "san-pham-noi-bat"} data-product={product.code}

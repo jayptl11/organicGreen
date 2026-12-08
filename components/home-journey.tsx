@@ -16,11 +16,9 @@ export function HomeJourney({ title, chapters, editing, products }: {
 }) {
   const section = useRef<HTMLElement>(null);
   const [active, setActive] = useState(0);
-  const [paused, setPaused] = useState(false);
   const [inView, setInView] = useState(false);
   const [reduced, setReduced] = useState(true);
   const [pageVisible, setPageVisible] = useState(true);
-  const [hovering, setHovering] = useState(false);
   const [productHovered, setProductHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const chapter = chapters[active];
@@ -49,9 +47,8 @@ export function HomeJourney({ title, chapters, editing, products }: {
     };
   }, []);
 
-  const autoplay = !editing && !paused;
+  const autoplay = !editing;
   const canAdvance = autoplay && inView && pageVisible && !productHovered && !keyboardFocus;
-  const advancing = canAdvance && !hovering;
   const { index: productIndex } = useProductCycle(products.length, canAdvance && active === 2, 2900);
   const product = active === 2 ? products[productIndex] : undefined;
   const [image] = productImages(product);
@@ -60,10 +57,10 @@ export function HomeJourney({ title, chapters, editing, products }: {
     onPointerLeave: () => setProductHovered(false),
   };
   useEffect(() => {
-    if (!advancing) return;
+    if (!canAdvance) return;
     const timer = window.setTimeout(() => setActive((index) => (index + 1) % chapters.length), chapterDuration);
     return () => window.clearTimeout(timer);
-  }, [active, advancing, chapters.length]);
+  }, [active, canAdvance, chapters.length]);
 
   return <section ref={section} id="hanh-trinh" className="og-home-journey" aria-labelledby="home-journey-title"
     data-chapter={active} data-animate={!reduced}
@@ -76,23 +73,14 @@ export function HomeJourney({ title, chapters, editing, products }: {
     {product && image && <Link key={product.slug} className="og-home-story-pack" href={`/san-pham/${product.slug}`} {...productHover}>
       <ProductImageDisplay image={image} code={product.code} lazy />
     </Link>}
-    <div className="og-home-wrap og-home-story-content" onPointerEnter={(event) => {
-      if (event.pointerType === "mouse") setHovering(true);
-    }} onPointerLeave={() => setHovering(false)}>
-      <div className="og-home-story-heading">
-        <h2 id="home-journey-title" data-home-reveal="heading">{title}</h2>
-        {!editing && <button className="og-home-glass og-home-motion-button og-home-journey-toggle" type="button"
-          aria-label={autoplay ? "Tạm dừng tự chuyển chặng" : "Bật tự chuyển chặng"}
-          data-icon={autoplay ? "pause" : "play"} onClick={() => setPaused(!paused)}>
-          <span aria-hidden="true" />
-        </button>}
-      </div>
+    <div className="og-home-wrap og-home-story-content">
+      <h2 id="home-journey-title" className="og-home-story-heading" data-home-reveal="heading">{title}</h2>
       <div className="og-home-story-steps" role="group" aria-label="Các chặng trong hành trình">
         {chapters.map((item, index) => <button type="button" key={index} aria-pressed={index === active}
           onClick={() => setActive(index)}>{item.title}</button>)}
       </div>
       <div className="og-home-story-progress" aria-hidden="true">
-        {advancing && !reduced && <span key={active} style={{ animationDuration: chapterDuration + "ms" }} />}
+        {canAdvance && !reduced && <span key={active} style={{ animationDuration: chapterDuration + "ms" }} />}
       </div>
       <div className="og-home-story-detail" aria-live={autoplay ? "off" : "polite"}>
         <p key={active} className="og-home-story-copy">{chapter.copy}</p>

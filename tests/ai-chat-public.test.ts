@@ -18,8 +18,6 @@ vi.mock("@/lib/legacy-articles", () => ({
       body: "<p>Ghi chú lịch sử của trại. </p>".repeat(95) + "<p>Sàng phân loại hạt có lưới thép và dùng động cơ điện.</p>" },
     { title: "Đoàn chủ trại Vĩnh Phúc và Tuyên Quang tham quan nhà máy", slug: "doan-tham-quan", date: "2025-08-02",
       body: "<p>Đoàn chủ trại Vĩnh Phúc và Tuyên Quang tham quan nhà máy.</p>" },
-    { title: "Tuyển dụng nhân viên tại Vĩnh Phúc", slug: "tuyen-dung", date: "2025-08-03",
-      body: "<p>Thông báo tuyển dụng nhân viên tại Vĩnh Phúc.</p>" },
   ],
 }));
 
@@ -79,12 +77,12 @@ describe("public website sources for chat", () => {
     expect((await chatSources("Hotline gọi ngoài giờ được không?", [])).direct).toBeNull();
   });
 
-  it("suggests a relevant article and only grounds answers in an approved document", async () => {
+  it("grounds answers in an approved document and excludes a matching archive article", async () => {
     const quote = "Sàng phân loại hạt dùng lưới nhựa.";
     vi.mocked(findAIDocumentExcerpts).mockResolvedValue([{ title: "Tài liệu thiết bị", excerpt: quote }]);
     const { resources, hints, recommendations } = await chatSources("Sàng phân loại hạt dùng loại lưới gì?", []);
     const doc = resources.find(source => source.kind === "document")!;
-    expect(recommendations).toEqual([expect.objectContaining({ href: "/kien-thuc/thiet-bi-kho", section: "knowledge" })]);
+    expect(recommendations).toEqual([]);
     expect(JSON.stringify(resources)).not.toContain("lưới thép");
     expect(groundedReply({ status: "answered", answer: quote, evidence: [{ id: doc.number, quote }] }, hints, resources,
       "2026-12-07")?.sources[0].title).toBe("Tài liệu thiết bị");
@@ -92,15 +90,14 @@ describe("public website sources for chat", () => {
       [{ ...doc, href: "/kien-thuc/thiet-bi-kho" }], "2026-12-07")).toBeNull();
   });
 
-  it("lists related articles directly when a visitor asks which article to read", async () => {
-    const { direct, recommendations } = await chatSources("Bài viết nào nói về sàng phân loại hạt?", []);
-    expect(direct).toMatchObject({ sources: [], needsContact: false });
-    expect(recommendations[0]?.href).toBe("/kien-thuc/thiet-bi-kho");
-  });
-
-  it("drops weaker matches when a much more relevant article is available", async () => {
-    const { recommendations } = await chatSources("Bài viết nào nói về đoàn Vĩnh Phúc và Tuyên Quang đến tham quan?", []);
-    expect(recommendations.map(article => article.href)).toEqual(["/kien-thuc/doan-tham-quan"]);
+  it.each([
+    "Bài viết nào nói về sàng phân loại hạt?",
+    "Bài viết nào nói về đoàn Vĩnh Phúc và Tuyên Quang đến tham quan?",
+  ])("omits Knowledge suggestions even when asked for a matching article: %s", async (question) => {
+    const { direct, recommendations, resources } = await chatSources(question, []);
+    expect(direct).toBeNull();
+    expect(recommendations).toEqual([]);
+    expect(resources.every(({ href }) => !href?.startsWith("/kien-thuc"))).toBe(true);
   });
 
   it("uses the approved public feed to recommend links without sharing post text with AI", async () => {

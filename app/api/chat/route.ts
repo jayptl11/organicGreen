@@ -97,7 +97,7 @@ export async function POST(request: Request) {
         'Ví dụ khi có nguồn: {"status":"answered","answer":"Câu trả lời","field":"question","evidence":[{"id":1,"quote":"đoạn trích nguyên văn"}]}. ' +
         'Ví dụ khi thiếu mã: {"status":"clarify","answer":"","field":"code","evidence":[]}. Các giá trị field là animal, stage, code hoặc question. ' +
         "Với answered, nêu tối đa 3 nguồn phù hợp. Quote phải nguyên văn và đủ để chứng minh kết luận, nhất là con số, đơn vị, mã sản phẩm và thời điểm. Khi trích mã hoặc giá trị, giữ cả cụm chữ giải thích ý nghĩa của nó. " +
-        "Trong answer, trả lời nội dung có dẫn chứng. Máy chủ sẽ thêm một câu hỏi gợi ý sau phần trả lời. " +
+        "Trong answer, trả lời nội dung có dẫn chứng. Không gợi ý bài viết hoặc đường dẫn thuộc mục Kiến thức. Máy chủ sẽ thêm một câu hỏi gợi ý sau phần trả lời. " +
         "Nếu thiếu một chi tiết thực sự cần của khách, dùng clarify và chọn field. Nếu thiếu nguồn hoặc nguồn mâu thuẫn, dùng contact. Khi clarify hoặc contact, để answer rỗng và evidence rỗng. " +
         "Tra theo nội dung khách hỏi. Khi đoạn trích ghi rõ câu trả lời, trả lời thẳng nội dung và dẫn đoạn đó. Tên tài liệu dùng để hiển thị nguồn tham khảo. " +
         "Hiểu lời nhắn ngắn, từ viết tắt và lỗi gõ dựa trên ngữ cảnh. Nếu còn nhiều cách hiểu ảnh hưởng đến kết quả, hỏi lại chi tiết đó. Tôn trọng tên loài, giống nuôi, mã và giai đoạn. Dùng Tổng quan danh mục khi khách hỏi các nhóm đang bán. " +
