@@ -131,6 +131,14 @@ describe("Organic Green conversations", () => {
     expect(last.state).toMatchObject({ species: { key: "heo" }, age: { value: 30 }, weight: 10 });
   });
 
+  it("asks specifically about weaning when appropriate and accepts a short answer", async () => {
+    const { send } = visitor();
+    await send("Heo 30 ngày tuổi");
+    expect((await send("tầm 10 kg")).answer).toContain("còn tập ăn hay đã cai sữa rồi?");
+    const weaned = await send("rồi");
+    expect(weaned.state).toMatchObject({ stage: "sau cai sua", weight: 10, offered: ["1102S+"] });
+  });
+
   it("lists a useful shortlist when asked for alternatives to a previously selected SKU", async () => {
     const { send } = visitor();
     await send("1101S");

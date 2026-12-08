@@ -2,7 +2,7 @@ import { animals, dupeKey, type Product } from "./catalog";
 import { chatKey, hasPhrase, matchedProductCodes, type chatQuestion } from "./ai-chat-query";
 
 type Question = ReturnType<typeof chatQuestion>;
-export type ChatField = "animal" | "age" | "weight" | "stage" | "code";
+export type ChatField = "animal" | "age" | "weight" | "stage" | "weaning" | "code";
 export type ChatConversation = {
   species?: NonNullable<Question["species"]>;
   code?: string;
@@ -88,7 +88,8 @@ export function resolveChatConversation(input: string, hints: Question, previous
   if (/^(?:moi no|vua no)(?: a)?$/.test(key) && (rememberedSpecies?.key === "ga" || rememberedSpecies?.key === "ngan-vit")) {
     values.age ??= { value: 1, unit: "day" };
   }
-  const stage = stageFrom(key, products);
+  const weaningReply = saved.pending === "weaning" && !startOver && /^(?:chua|roi|cai roi)(?: a| nha)?$/.test(key);
+  const stage = weaningReply ? (key.startsWith("chua") ? "tap an" : "sau cai sua") : stageFrom(key, products);
   const ordinal = ordinalOf(key);
   const refers = ordinal !== undefined || pointer.test(key);
   const hasNewFacts = Boolean(values.age || values.weight || stage);

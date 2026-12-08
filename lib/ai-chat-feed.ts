@@ -33,6 +33,8 @@ function labelRange(text: string, unit: string, leading: string, convert: (amoun
 }
 
 const numeric = (text: string) => Number(text.replace(",", "."));
+const quantityText = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 });
+const productLink = (item: Product) => ({ title: `Xem mã ${item.code}`, href: `/san-pham/${item.slug}` });
 
 function quantitiesOnLabel(item: Product) {
   const label = dupeKey([item.name, item.stage, item.summary, item.details?.split(/\r?\n\s*\r?\n/)[0]].filter(Boolean).join("\n"));
@@ -62,6 +64,7 @@ export function askChatField(field: ChatField, state: ChatConversation) {
     case "age": return `${subject} bao nhiêu ngày tuổi?`;
     case "weight": return `${subject} hiện nặng khoảng bao nhiêu kg mỗi con?`;
     case "stage": return `${subject} đang ở giai đoạn nuôi nào?`;
+    case "weaning": return "Đàn heo của bạn còn tập ăn hay đã cai sữa rồi?";
     case "code": return "Bạn muốn hỏi mã nào trong danh sách, hoặc có thể gửi mã trên bao cho mình?";
   }
 }
@@ -90,7 +93,7 @@ export function feedAnswer(state: ChatConversation, products: Product[], browse:
     const lines = items.map(item => `• ${item.code} – ${item.stage || item.name}.`);
     return { answer: [`Organic Green hiện có ${feeds.length} mã thức ăn cho ${species.label}. Một số mã theo từng giai đoạn:`, ...lines,
       ...(question ? ["", askChatField(question, state)] : [])].join("\n"),
-    sources: [...items.map(item => ({ title: labelFor(item), href: `/san-pham/${item.slug}` })), catalog], needsContact: false };
+    sources: [...items.map(productLink), catalog], needsContact: false };
   }
 
   const candidates = feeds.flatMap(item => {
@@ -121,15 +124,16 @@ export function feedAnswer(state: ChatConversation, products: Product[], browse:
   state.offered = shown.map(({ item }) => item.code);
   const askWeight = weight === undefined && shown.some(({ label }) => label.weight);
   const askAge = !age && shown.some(({ label }) => label.day || label.month);
-  const askStage = !stage && weight !== undefined && shown.some(({ item }) => /\bcai sua\b/.test(chatKey(item.stage ?? "")));
-  const field = askWeight ? "weight" : askAge ? "age" : askStage ? "stage" : undefined;
+  const askWeaning = species.key === "heo" && !stage && weight !== undefined && shown.some(({ item }) => /\bcai sua\b/.test(chatKey(item.stage ?? "")));
+  const field = askWeight ? "weight" : askAge ? "age" : askWeaning ? "weaning" : undefined;
   state.pending = field;
-  const facts = [species.label, age && `${age.value} ${age.unit === "day" ? "ngày" : "tháng"} tuổi`, weight !== undefined && `${weight} kg`].filter(Boolean).join(" ");
+  const animal = `đàn ${species.label}${age ? ` ${quantityText.format(age.value)} ${age.unit === "day" ? "ngày" : "tháng"} tuổi` : ""}`;
+  const facts = weight === undefined ? animal : `${animal}, nặng khoảng ${quantityText.format(weight)} kg`;
   const lines = shown.map(({ item }) => `• ${labelFor(item)}.`);
   return { answer: [`Với ${facts}, bạn có thể đối chiếu các mã sau theo điều kiện ghi trên nhãn:`, ...lines,
     ...(askWeight ? ["", "Cần đối chiếu thêm giới hạn cân nặng trên nhãn để chọn mã."] : []),
     ...(field ? ["", askChatField(field, state)] : [])].join("\n"),
-  sources: [...shown.map(({ item }) => ({ title: labelFor(item), href: `/san-pham/${item.slug}` })), catalog], needsContact: false };
+  sources: [...shown.map(({ item }) => productLink(item)), catalog], needsContact: false };
 }
 
 function hasStage(label: string, requested: string) {
