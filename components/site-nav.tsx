@@ -55,8 +55,13 @@ export function SiteNav() {
       </div>
     </div>}
     <div className="wrap header-inner">
-      <Link href="/" className="brand" aria-label="Organic Green, trang chủ" onClick={() => setOpen(false)}>
+      <Link href="/" className={publicSite ? "brand brand-farm" : "brand"} aria-label="Organic Green, trang chủ" onClick={() => setOpen(false)}>
         <img src="/assets/organic-green.png" alt="Organic Green" width={161} height={38} />
+        {publicSite && <span className="brand-farm-scene" aria-hidden="true">
+          <span className="brand-farm-sprite brand-farm-chickens" />
+          <span className="brand-farm-sprite brand-farm-piglets" />
+          <span className="brand-farm-sprite brand-farm-ducklings" />
+        </span>}
       </Link>
       <nav ref={menu} id="site-navigation" className={open ? "open" : ""} aria-label="Điều hướng chính">
         {links.filter(([href]) => publicSite || (href !== "/" && href !== "/tai-ve")).map(([href, label]) => <Link key={href} href={href}
