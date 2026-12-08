@@ -66,31 +66,43 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-html:has(.masthead-public) { scroll-padding-top: 151px; }
+html:has(.masthead-public) {
+  --public-header-top: 24px;
+  --public-header-bar: 56px;
+  --public-header-grass: 20px;
+  scroll-padding-top: calc(var(--public-header-top) + var(--public-header-bar) + var(--public-header-grass) + 12px);
+}
+@media (min-width: 901px) and (max-height: 780px) {
+  html:has(.masthead-public) { --public-header-top: 22px; --public-header-bar: 52px; --public-header-grass: 17px; }
+}
 .masthead-public {
   --masthead-gradient: linear-gradient(180deg, #f4f8eb 7%, #e6efd6 57%, #bdd6a4 100%);
   isolation: isolate;
-  padding-bottom: 34px;
+  padding-bottom: var(--public-header-grass);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
-body:has(.masthead-public) .header-inner { height: 70px; }
+.masthead-public .header-inner { height: var(--public-header-bar); }
 .og-masthead-top { color: var(--forest); background: #dcecd34d; }
-.og-masthead-top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; font-size: .83rem; }
+.og-masthead-top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--public-header-top); font-size: .75rem; }
 .og-masthead-top a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 .brand-meadow-logo { position: relative; z-index: 2; }
+.masthead-public .brand-meadow-logo > img { width: clamp(124px, 11vw, 150px); }
 .masthead-public .header-inner > :is(.header-contact, .menu-toggle) { position: relative; z-index: 4; }
 .masthead-public .header-inner > nav { z-index: 4; }
 @media (min-width: 901px) {
-  .masthead-public .header-inner > nav { position: relative; }
+  .masthead-public .header-inner > nav { position: relative; gap: clamp(12px, 1.65vw, 26px); font-size: clamp(.83rem, 1.22vw, .94rem); }
+  .masthead-public .header-inner > .header-contact { min-height: 40px; padding-block: 7px; }
 }
 .brand-meadow {
   --meadow-lap: 24s;
-  --meadow-turn-margin: 38px;
+  --meadow-turn-margin: 31px;
+  --meadow-animal-width: clamp(43px, 4vw, 52px);
+  --meadow-water-line: 11px;
   position: absolute;
   inset: auto 0 0;
-  height: 88px;
+  height: calc(var(--public-header-grass) + 43px);
   overflow: clip;
   pointer-events: none;
 }
@@ -98,16 +110,16 @@ body:has(.masthead-public) .header-inner { height: 70px; }
   position: absolute;
   z-index: 2;
   inset: auto 0 0;
-  height: 42px;
+  height: calc(var(--public-header-grass) + 7px);
   background: url('/assets/header-meadow-grass.webp') center bottom / 100% 100% no-repeat;
   content: "";
 }
 .brand-meadow-animal {
   position: absolute;
   z-index: 3;
-  bottom: 13px;
+  bottom: 8px;
   left: var(--meadow-position);
-  width: var(--meadow-width, 64px);
+  width: calc(var(--meadow-animal-width) * var(--meadow-size, 1));
   aspect-ratio: 4 / 3;
   translate: -50% 0;
 }
@@ -130,12 +142,10 @@ body:has(.masthead-public) .header-inner { height: 70px; }
 }
 .brand-meadow-rooster { --meadow-position: 21%; --meadow-row: 0%; --meadow-phase: -.59; --meadow-step: .46s; --meadow-front-mid: 31%; --meadow-depth: 1px; }
 .brand-meadow-piglet { --meadow-position: 36%; --meadow-row: 50%; --meadow-phase: -.64; --meadow-step: .51s; --meadow-front-mid: 29%; }
-.brand-meadow-ducks { --meadow-position: 53%; --meadow-row: 100%; --meadow-phase: -.70; --meadow-step: .53s; --meadow-front-mid: 28%; --meadow-depth: 4px; --meadow-width: 70px; }
+.brand-meadow-ducks { --meadow-position: 53%; --meadow-row: 100%; --meadow-phase: -.70; --meadow-step: .53s; --meadow-front-mid: 28%; --meadow-depth: 2px; --meadow-size: 1.09; }
 
 @media (max-width: 900px) {
-  .brand-meadow { --meadow-lap: 11s; --meadow-turn-margin: 29px; height: 71px; }
-  .brand-meadow::before { height: 33px; }
-  .brand-meadow-animal { width: clamp(39px, 12vw, 52px); bottom: 11px; }
+  .brand-meadow { --meadow-lap: 11s; --meadow-turn-margin: 24px; --meadow-animal-width: clamp(33px, 10vw, 40px); --meadow-water-line: 10px; height: calc(var(--public-header-grass) + 33px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -143,7 +153,7 @@ body:has(.masthead-public) .header-inner { height: 70px; }
     .brand-meadow-animal {
       inset: 0 auto auto 0;
       translate: none;
-      offset-path: ellipse(calc(50% - var(--meadow-turn-margin)) 8px at 50% calc(100% - 17px + var(--meadow-depth, 0px)));
+      offset-path: ellipse(calc(50% - var(--meadow-turn-margin)) 5px at 50% calc(100% - var(--meadow-water-line) + var(--meadow-depth, 0px)));
       offset-anchor: 50% 100%;
       offset-rotate: 0deg;
       animation: header-meadow-loop var(--meadow-lap) calc(var(--meadow-lap) * var(--meadow-phase)) linear infinite;
@@ -584,9 +594,8 @@ body:has(.masthead-public) .header-contact span { display: none; }
 }
 
 @media (max-width: 900px) {
-  html:has(.masthead-public) { scroll-padding-top: 104px; }
-  .masthead-public { padding-bottom: 28px; }
-  body:has(.masthead-public) .header-inner { height: 66px; }
+  html:has(.masthead-public) { --public-header-top: 0px; --public-header-bar: 54px; --public-header-grass: 18px; }
+  .masthead-public .brand-meadow-logo > img { width: clamp(116px, 34vw, 138px); }
   .og-masthead-top { display: none; }
   .masthead-public .header-contact { border-color: #3966463d; background: linear-gradient(145deg, #ffffffc9, #e1efda); box-shadow: inset 0 1px 1px #ffffffb3; color: var(--forest); }
   .masthead-public .header-contact:hover { background: #dcebd4; }
