@@ -134,7 +134,7 @@ export function SiteNav() {
                 data-active={(!news && current) || undefined} onClick={() => setActiveGroup(expanded ? null : href)}>
                 {label}<ChevronDown size={13} aria-hidden="true" />
               </button>
-              <div className={news ? "site-nav-submenu site-nav-news-menu" : "site-nav-submenu"} id={id} hidden={!expanded}>
+              <div className="site-nav-submenu" id={id} hidden={!expanded}>
                 {groups[href].map(item => <Link key={item.href} href={item.href} prefetch={false} onClick={closeNavigation}>
                   <NavLabel label={item.label} />
                 </Link>)}

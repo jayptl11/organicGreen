@@ -174,9 +174,6 @@ h3 { line-height: 1.23; }
 }
 .header-inner nav .site-nav-submenu a { min-height: 42px; padding-inline: 12px; border-radius: 8px; }
 .header-inner nav .site-nav-submenu a:is(:hover, :focus-visible) { background: var(--leaf); color: var(--deep); }
-.header-inner nav .site-nav-news-menu { gap: 1px; padding: 4px; border: 1px solid #237638; border-radius: 10px; background: #237e3b; }
-.header-inner nav .site-nav-news-menu a { color: #fff; }
-.header-inner nav .site-nav-news-menu a:is(:hover, :focus-visible) { background: #195e2c; color: #fff; }
 .header-contact { font-size: .88rem; }
 .menu-toggle { display: none; }
 
