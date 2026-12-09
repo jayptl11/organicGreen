@@ -44,6 +44,17 @@ describe("structured product details", () => {
     expect(parsed.extra).toEqual([input.extra]);
   });
 
+  it("groups the existing 1101S copy while keeping the nutrition attribution", () => {
+    const nutrition = "Theo nhãn bao bì, độ ẩm tối đa 14%, protein thô tối thiểu 18,5%.";
+    const raw = `${nutrition}\n\nNguyên liệu gồm ngô, khô đậu, ngô đùn.`;
+    const parsed = parseProductDetails(raw);
+    expect(parsed.blocks.map(({ key, text }) => [key, text])).toEqual([
+      ["nutrition", nutrition], ["ingredients", "Ngô, khô đậu, ngô đùn."],
+    ]);
+    expect(parsed.fields.usage).toBe("");
+    expect(parsed.fields.storage).toBe("");
+  });
+
   it("parses single-newline Excel cells and omits empty blocks", () => {
     const excelText = [
       "Sản phẩm dùng cho gà giai đoạn úm.",

@@ -44,12 +44,14 @@ const matchers: Matcher[] = [
     key: "nutrition",
     defaultTitle: "Chỉ tiêu dinh dưỡng",
     explicitPrefix: /^(?:Chỉ tiêu dinh dưỡng|Chỉ tiêu trên nhãn|Thông số kỹ thuật|Quy cách\s*\/\s*Hàm lượng)\s*[:.]\s*/i,
+    legacyPrefix: /^Theo nhãn bao bì,\s*(?=độ ẩm|protein|năng lượng)/i,
+    keepLegacyPrefix: true,
   },
   {
     key: "ingredients",
     defaultTitle: "Nguyên liệu chính",
     explicitPrefix: /^(?:Nguyên liệu chính|Cấu tạo\s*\/\s*Thành phần|Thành phần)\s*[:.]\s*/i,
-    legacyPrefix: /^Nhãn liệt kê\s+/i,
+    legacyPrefix: /^(?:Nhãn liệt kê|Nguyên liệu gồm)\s+/i,
     keepLegacyPrefix: false,
   },
   {
