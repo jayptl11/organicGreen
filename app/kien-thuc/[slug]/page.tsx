@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { Breadcrumb } from "@/components/public";
+import { articleCategoryUrl } from "@/lib/article-categories";
 import { archiveDate, articleCategories, formatArticleTitle, legacyArticle, legacyArticlePath, type ArticleCategory } from "@/lib/legacy-articles";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -29,8 +30,9 @@ export default async function KnowledgeArticle({ params }: Props) {
       <Breadcrumb items={[["/kien-thuc", "Kiến thức"], [null, "Bài viết"]]} />
       <div className="legacy-article-card">
         <header>
-          <div className="filters legacy-topics">{article.categories.map((category) =>
-            <Link key={category} className="chip" href={`/kien-thuc?muc=${category}`}>{articleCategories[category as ArticleCategory]}</Link>)}
+          <div className="filters legacy-topics">{article.categories.filter((category): category is ArticleCategory =>
+            category !== "tin-tuc" && Object.hasOwn(articleCategories, category)).map((category) =>
+            <Link key={category} className="chip" href={articleCategoryUrl(category)}>{articleCategories[category]}</Link>)}
             <time className="dim" dateTime={article.date}>{archiveDate(article.date)}</time></div>
           <h1>{formatArticleTitle(article.title)}</h1>
           {article.categories.includes("thong-tin-thi-truong") && <p className="legacy-note">Bản tin thị trường lưu theo ngày đăng.</p>}

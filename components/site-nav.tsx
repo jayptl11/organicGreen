@@ -4,7 +4,7 @@ import Link, { useLinkStatus } from "next/link";
 import { ChevronDown, Menu, X } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { articleCategories, articleCategoryUrl, type ArticleCategory } from "@/lib/article-categories";
+import { articleCategories, articleCategoryUrl } from "@/lib/article-categories";
 import { catalogUrl, categories } from "@/lib/catalog";
 
 const links = [
@@ -33,15 +33,12 @@ function NavLabel({ label }: { label: string }) {
   </span>;
 }
 
-function ArticleNavLink({ category, label, onClick }: {
-  category: ArticleCategory; label: string; onClick: () => void;
-}) {
+function RecruitmentLink({ onClick }: { onClick: () => void }) {
   const path = usePathname();
   const selected = useSearchParams().get("muc");
-  const current = path === "/kien-thuc" && selected === category;
-  const active = category === "tin-tuc" && (path === "/kien-thuc" || path.startsWith("/kien-thuc/")) && selected !== "tuyen-dung";
-  return <Link className="site-nav-link" href={articleCategoryUrl(category)} prefetch={false} onClick={onClick}
-    aria-current={current ? "page" : undefined} data-active={active || undefined}><NavLabel label={label} /></Link>;
+  const current = path === "/kien-thuc" && selected === "tuyen-dung";
+  return <Link className="site-nav-link" href={articleCategoryUrl("tuyen-dung")} prefetch={false} onClick={onClick}
+    aria-current={current ? "page" : undefined}><NavLabel label={articleCategories["tuyen-dung"]} /></Link>;
 }
 
 export function SiteNav() {
@@ -132,18 +129,11 @@ export function SiteNav() {
             const expanded = activeGroup === href;
             const news = href === "/kien-thuc";
             const id = `site-submenu-${href.slice(1)}`;
-            const groupToggle = <button className="site-nav-group-toggle" type="button" aria-expanded={expanded} aria-controls={id}
-              aria-label={news ? "Chuyên mục Tin tức" : undefined}
-              data-active={(!news && current) || undefined} onClick={() => setActiveGroup(expanded ? null : href)}>
-              {!news && label}<ChevronDown size={13} aria-hidden="true" />
-            </button>;
             return <div className="site-nav-group" key={href}>
-              {news ? <div className="site-nav-split">
-                <Suspense fallback={<Link className="site-nav-link" href={articleCategoryUrl("tin-tuc")} prefetch={false} onClick={closeNavigation}>{label}</Link>}>
-                  <ArticleNavLink category="tin-tuc" label={label} onClick={closeNavigation} />
-                </Suspense>
-                {groupToggle}
-              </div> : groupToggle}
+              <button className="site-nav-group-toggle" type="button" aria-expanded={expanded} aria-controls={id}
+                data-active={(!news && current) || undefined} onClick={() => setActiveGroup(expanded ? null : href)}>
+                {label}<ChevronDown size={13} aria-hidden="true" />
+              </button>
               <div className={news ? "site-nav-submenu site-nav-news-menu" : "site-nav-submenu"} id={id} hidden={!expanded}>
                 {groups[href].map(item => <Link key={item.href} href={item.href} prefetch={false} onClick={closeNavigation}>
                   <NavLabel label={item.label} />
@@ -153,7 +143,7 @@ export function SiteNav() {
           }
           if (href === "/tuyen-dung") return <Suspense key={href}
             fallback={<Link className="site-nav-link" href={articleCategoryUrl("tuyen-dung")} prefetch={false} onClick={closeNavigation}>{label}</Link>}>
-            <ArticleNavLink category="tuyen-dung" label={label} onClick={closeNavigation} />
+            <RecruitmentLink onClick={closeNavigation} />
           </Suspense>;
           return <Link key={href} href={href} className="site-nav-link"
             prefetch={hoveredPath === href && path !== href ? true : undefined}

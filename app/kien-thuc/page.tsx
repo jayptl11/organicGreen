@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { permanentRedirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { PublicMasthead } from "@/components/public";
 import { param, type Query } from "@/lib/catalog";
@@ -17,6 +18,7 @@ const pageSize = 12;
 export default async function KnowledgePage({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
   const raw = param(query, "muc");
+  if (raw === "tin-tuc") permanentRedirect(articleCategoryUrl("kien-thuc"));
   const category: ArticleCategory = Object.hasOwn(articleCategories, raw) ? raw as ArticleCategory : "kien-thuc";
   const articles = legacyArticlesIn(category);
   const pages = Math.max(1, Math.ceil(articles.length / pageSize));
@@ -28,7 +30,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
       <p className="knowledge-result dim">{articles.length} bài viết</p>
       <div className="knowledge-grid">
         {articles.slice((page - 1) * pageSize, page * pageSize).map((article) => {
-          const primaryCategory = article.categories[0] as ArticleCategory | undefined;
+          const primaryCategory = article.categories.find(key => key !== "tin-tuc" && Object.hasOwn(articleCategories, key)) as ArticleCategory | undefined;
           return <article className="knowledge-card" key={article.slug}>
             <Link href={legacyArticlePath(article.slug)}>
               {article.image && <div className="knowledge-card-media"><img src={article.image} alt="" width={640} height={420} loading="lazy" /></div>}

@@ -47,7 +47,8 @@ const config: NextConfig = {
   async redirects() {
     return [
       ...articles.map(({ slug }) => ({ source: `/${slug}`, destination: `/kien-thuc/${slug}`, permanent: true })),
-      ...["kien-thuc", "tin-tuc", "thong-tin-thi-truong", "tuyen-dung"].map((topic) => ({
+      { source: "/category/tin-tuc", destination: "/kien-thuc?muc=kien-thuc", permanent: true },
+      ...["kien-thuc", "thong-tin-thi-truong", "tuyen-dung"].map((topic) => ({
         source: `/category/${topic}`, destination: `/kien-thuc?muc=${topic}`, permanent: true,
       })),
       { source: "/trang-chu-2", destination: "/", permanent: true },

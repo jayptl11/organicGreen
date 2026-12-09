@@ -102,7 +102,7 @@ html:has(.masthead-public) {
     transition: background-color 160ms ease, color 160ms ease;
   }
   .masthead-public .header-inner > nav :is(.site-nav-link, .site-nav-group-toggle):hover { background: rgba(23, 58, 42, .06); }
-  .masthead-public .header-inner > nav :is(.site-nav-link:is([aria-current], [data-active]), .site-nav-group-toggle:is([data-active], [aria-expanded="true"])) {
+  .masthead-public .header-inner > nav :is(.site-nav-link[aria-current], .site-nav-group-toggle:is([data-active], [aria-expanded="true"])) {
     background: rgba(23, 58, 42, .10);
     color: var(--deep);
     font-weight: 700;
