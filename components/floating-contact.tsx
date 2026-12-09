@@ -122,21 +122,20 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phon
   }}>
     <audio ref={audio} src="/assets/chat-chime.wav" preload="none" aria-hidden="true" />
     <span role="status" className="skip-visual">{reminder && !open ? `Tin nhắn mới. ${reminder}` : ""}</span>
-    <button ref={launcher} className="floating-contact-button floating-chat" type="button"
+
+    <button ref={launcher} className="floating-contact-button floating-chat" type="button" data-unread={Boolean(reminder) || undefined}
       aria-label={open ? "Đóng chat hỗ trợ" : reminder ? "Mở chat hỗ trợ, 1 thông báo mới" : "Mở chat hỗ trợ"}
       title={open ? "Đóng chat hỗ trợ" : "Chat hỗ trợ"} aria-expanded={open} aria-controls="floating-support-chat"
       onClick={() => open ? closeChat() : showChat()}>
-      {open ? <X size={24} aria-hidden="true" /> : <MessageCircle size={24} aria-hidden="true" />}
-      {reminder && <span className="floating-contact-badge" aria-hidden="true">1</span>}
+      {open ? <X size={22} aria-hidden="true" /> : <MessageCircle size={22} aria-hidden="true" />}
+      {reminder && !open && <span className="floating-contact-badge" aria-hidden="true">1</span>}
     </button>
     {zalo && <a className="floating-contact-button floating-zalo" href={zalo} target="_blank" rel="noopener noreferrer"
       aria-label="Nhắn Zalo" title="Nhắn Zalo"><span className="floating-zalo-mark" aria-hidden="true">Zalo</span></a>}
     {messenger && <a className="floating-contact-button floating-messenger" href={messenger} target="_blank" rel="noopener noreferrer"
-      aria-label="Nhắn Messenger" title="Nhắn Messenger">
-      <img src="/assets/messenger.svg" alt="" width={32} height={32} />
-    </a>}
+      aria-label="Nhắn Messenger" title="Nhắn Messenger"><img src="/assets/messenger.svg" alt="" width={28} height={28} /></a>}
     {phoneHref && <a className="floating-contact-button floating-phone" href={phoneHref} aria-label="Gọi tư vấn" title="Gọi tư vấn">
-      <Phone size={22} aria-hidden="true" />
+      <Phone size={20} aria-hidden="true" />
     </a>}
 
     {reminder && !open && <div className="floating-contact-reminder">
@@ -149,7 +148,7 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phon
 
     <section id="floating-support-chat" className="floating-chat-panel" aria-labelledby="floating-chat-title" hidden={!open}>
       <div className="floating-chat-header">
-        <strong id="floating-chat-title">Hỗ trợ Organic Green</strong>
+        <strong id="floating-chat-title">Trợ lý Organic Green</strong>
         <button ref={closeButton} type="button" className="floating-contact-close" aria-label="Đóng khung chat" onClick={() => closeChat()}>
           <X size={19} aria-hidden="true" />
         </button>

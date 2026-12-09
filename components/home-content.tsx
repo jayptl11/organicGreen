@@ -67,9 +67,13 @@ export function HomeJourneyContent({ content, products }: { content: SectionCont
 export function HomeContactContent({ content }: { content: SectionContent<"home-cta"> }) {
   return <EditableSection section="home-cta" content={content}>{(value: SectionValues<"home-cta">) =>
     <section className="og-home-contact" aria-labelledby="home-contact-title">
-      <div className="og-home-wrap">
-        <div><h2 id="home-contact-title" data-home-reveal="heading">{value.title}</h2><p>{value.description}</p></div>
-        <Link className="button og-home-glass" href={value.link || "/lien-he#nhan-tu-van"}>{value.button}</Link>
+      <div className="og-home-wrap og-home-contact-inner">
+        <div>
+          <p className="og-home-contact-kicker">Đồng hành cùng trang trại</p>
+          <h2 id="home-contact-title" data-home-reveal="heading">{value.title}</h2>
+          <p>{value.description}</p>
+        </div>
+        <Link className="button gold og-home-contact-btn" href={value.link || "/lien-he#nhan-tu-van"}>{value.button} <span aria-hidden="true">→</span></Link>
       </div>
     </section>}
   </EditableSection>;

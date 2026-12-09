@@ -10,6 +10,8 @@ const destination = (value: string): FixedDestination => ({ value, kind: "destin
 const companyStory = "Nam Thành bắt đầu sản xuất thức ăn cho gia súc, gia cầm năm 2004 và cung cấp trực tiếp từ nhà máy đến người chăn nuôi. Năm 2017, Organic Green phát triển mô hình chuỗi liên kết từ sản xuất thức ăn và chăn nuôi đến chế biến, kinh doanh thực phẩm và men vi sinh.";
 const companyPhoto = "/assets/nam-thanh/gioi-thieu-nam-thanh.webp";
 const companyPhotoAlt = "Tòa nhà Công ty TNHH Sản xuất và Thương mại Nam Thành";
+const farmOwnersPhoto = "/assets/nam-thanh/381d5867b857241e.webp";
+const farmOwnersPhotoAlt = "Đoàn chủ trang trại Vĩnh Phúc và Tuyên Quang thăm Nam Thành Feed";
 export const legacyContacts = { phone: "0913 194 666", backupPhone: "0983 106 345", email: "organicgreenvn@gmail.com",
   address: "Cụm công nghiệp Quất Động, Thường Tín, Hà Nội", zalo: "https://zalo.me/1424710300967924670",
   messenger: "https://m.me/organicgreenHN" };
@@ -17,8 +19,8 @@ const consultation = "/lien-he#nhan-tu-van";
 
 export const siteSections = {
   "about-hero": { label: "Mở đầu Giới thiệu", fields: {
-    title: field("Tiêu đề", "Giới thiệu", "heading"), accent: field("Chữ nhấn trong tiêu đề", "", "heading", true),
-    description: field("Đoạn giới thiệu", "", "long", true),
+    title: field("Tiêu đề", "Giới thiệu", "heading"), accent: field("Chữ nhấn trong tiêu đề", "Organic Green", "heading", true),
+    description: field("Đoạn giới thiệu", "Chuỗi liên kết khép kín từ nhà máy thức ăn chăn nuôi Nam Thành đến trang trại và thực phẩm sạch.", "long", true),
     photo: field("Ảnh mở đầu", companyPhoto, "image"), alt: field("Mô tả ảnh", companyPhotoAlt),
     button: field("Chữ trên nút", "Trao đổi hợp tác"),
     link: destination(consultation),
@@ -63,7 +65,7 @@ export const siteSections = {
     title1: field("Tên chặng 1", "Nhà máy Nam Thành"), description1: field("Nội dung chặng 1", "Nam Thành bắt đầu sản xuất thức ăn cho gia súc, gia cầm từ năm 2004 và đưa sản phẩm trực tiếp từ nhà máy đến người chăn nuôi.", "long"),
     photo1: field("Ảnh chặng 1", companyPhoto, "image"), alt1: field("Mô tả ảnh chặng 1", companyPhotoAlt),
     title2: field("Tên chặng 2", "Trang trại liên kết"), description2: field("Nội dung chặng 2", "Trong chuỗi Organic Green, trang trại kết nối khâu sản xuất thức ăn với khâu chế biến và phân phối thực phẩm.", "long"),
-    photo2: field("Ảnh chặng 2", "/assets/trang-trai.webp", "image"), alt2: field("Mô tả ảnh chặng 2", "Người chăn nuôi kiểm tra máng ăn tại trại heo"),
+    photo2: field("Ảnh chặng 2", farmOwnersPhoto, "image"), alt2: field("Mô tả ảnh chặng 2", farmOwnersPhotoAlt),
     title3: field("Tên chặng 3", "Thức ăn theo giai đoạn"), description3: field("Nội dung chặng 3", "Chọn thức ăn cho heo, gà và ngan/vịt theo từng giai đoạn nuôi.", "long"),
     photo3: field("Ảnh chặng 3", "/assets/khu-um.webp", "image"), alt3: field("Mô tả ảnh chặng 3", "Gà con tại khu úm trong trang trại"),
   } },

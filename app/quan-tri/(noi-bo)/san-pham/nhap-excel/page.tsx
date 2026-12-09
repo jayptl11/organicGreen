@@ -10,6 +10,7 @@ export default function ImportPage() {
       <ol>
         <li><a className="inline-link" href="/mau-nhap-san-pham.xlsx" download>Tải mẫu Excel</a>.</li>
         <li>Điền thông tin vào trang tính <strong>Sản phẩm</strong>. Thay hoặc xóa dòng ví dụ.</li>
+        <li>Ở cột <strong>Chi tiết</strong>, nếu muốn hiển thị đẹp theo từng khối trên web, có thể xuống dòng theo mẫu: <code>Chỉ tiêu dinh dưỡng: …</code>, <code>Nguyên liệu chính: …</code>, <code>Hướng dẫn sử dụng: …</code>, <code>Bảo quản: …</code>.</li>
         <li>Chọn tệp đã điền, kiểm tra danh sách và bấm <strong>Xác nhận nhập</strong>.</li>
       </ol>
       <ExcelImport />

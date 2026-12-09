@@ -68,7 +68,7 @@ export function SiteNav() {
       setOpen(false);
       toggle.current?.focus({ preventScroll: true });
     }
-    const compact = window.matchMedia("(max-width: 900px)");
+    const compact = window.matchMedia("(max-width: 1000px)");
     const closeOnResize = () => setOpen(false);
     compact.addEventListener("change", closeOnResize);
     document.addEventListener("pointerdown", closeOutside);
@@ -82,12 +82,6 @@ export function SiteNav() {
 
   return <header ref={header} className={"masthead" + (publicSite ? " masthead-public" : "")}
     data-scroll-hidden={publicSite && hiddenOnScroll && !open ? "true" : undefined}>
-    {publicSite && <div className="og-masthead-top">
-      <div className="wrap">
-        <Link href="/gioi-thieu">Chuỗi Organic Green</Link>
-        <Link href="/lien-he#nhan-tu-van">Tư vấn chăn nuôi</Link>
-      </div>
-    </div>}
     <div className="wrap header-inner">
       <Link href="/" className={publicSite ? "brand brand-meadow-logo" : "brand"} aria-label="Organic Green, trang chủ" onClick={() => setOpen(false)}>
         <img src="/assets/organic-green.png" alt="Organic Green" width={161} height={38} />
@@ -96,7 +90,7 @@ export function SiteNav() {
         {links.filter(([href]) => publicSite || (href !== "/" && href !== "/tai-ve")).map(([href, label]) => <Link key={href} href={href}
           prefetch={hoveredPath === href && path !== href ? true : undefined}
           onPointerEnter={(event) => { if (event.pointerType === "mouse") setHoveredPath(href); }} onClick={() => setOpen(false)}
-          aria-current={path === href || path.startsWith(href + "/") ? "page" : undefined}><NavLabel label={label} /></Link>)}
+          aria-current={path === href || (href !== "/" && path.startsWith(href + "/")) ? "page" : undefined}><NavLabel label={label} /></Link>)}
       </nav>
       <Link className="button header-contact"
         href="/lien-he#nhan-tu-van" onClick={() => setOpen(false)}>

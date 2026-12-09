@@ -10,6 +10,7 @@ import { animals, categories, labelFor } from "@/lib/catalog";
 import { publicSiteOrigin } from "@/lib/config";
 import { readPublicProduct, readPublicProductCards } from "@/lib/public-product-cache";
 import { productImages } from "@/lib/packaging";
+import { parseProductDetails } from "@/lib/product-details";
 
 const getProduct = cache(readPublicProduct);
 type Props = { params: Promise<{ slug: string }> };
@@ -40,6 +41,9 @@ export default async function ProductPage({ params }: Props) {
   const hasGallery = images.length > 1 || images.some((image) => image.view !== "photo" || image.crop);
   const related = (await readPublicProductCards().catch(() => [])).filter((item) => item.id !== product.id && item.category === product.category
     && (!product.animal || item.animal === product.animal)).slice(0, 3);
+  const parsedDetails = parseProductDetails(product.details, product.category);
+  const hasDetails = parsedDetails.lead.length > 0 || parsedDetails.blocks.length > 0 || parsedDetails.extra.length > 0;
+
   return <div className="og-public og-product">
     <div className="og-public-wrap og-public-section og-product-overview">
       <Breadcrumb items={[["/san-pham", "Sản phẩm"], [null, product.code]]} />
@@ -60,7 +64,17 @@ export default async function ProductPage({ params }: Props) {
           <ProductContactLinks />
         </section>
       </div>
-      {product.details && <section className="detail-panel detail-copy"><h2>Thông tin sản phẩm</h2><p>{product.details}</p></section>}
+      {hasDetails && <section className="detail-panel detail-copy">
+        <h2>Thông tin sản phẩm</h2>
+        <div className="og-product-detail-blocks">
+          {parsedDetails.lead.map((text, index) => <div key={`lead-${index}`} className="og-product-detail-lead"><p>{text}</p></div>)}
+          {parsedDetails.blocks.map((block) => <div key={block.key} className="og-product-detail-item">
+            <h3>{block.title}</h3>
+            <p>{block.text}</p>
+          </div>)}
+          {parsedDetails.extra.map((text, index) => <div key={`extra-${index}`} className="og-product-detail-extra"><p>{text}</p></div>)}
+        </div>
+      </section>}
     </div>
     {related.length > 0 && <section className="og-product-related">
       <div className="og-public-wrap og-public-section">

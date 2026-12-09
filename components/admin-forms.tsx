@@ -2,8 +2,9 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { login, saveProductAction, updateLeadAction } from "@/app/actions";
-import { animals, categories, leadStatuses, productStatuses, type Lead, type LeadStatus, type Product, type ProductImage, type ProductImageView } from "@/lib/catalog";
+import { animals, categories, leadStatuses, productStatuses, type Category, type Lead, type LeadStatus, type Product, type ProductImage, type ProductImageView } from "@/lib/catalog";
 import { productImageLimit, productImageMaxBytes, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
+import { formatProductDetails, parseProductDetails, productDetailLabels, type ProductDetailFields } from "@/lib/product-details";
 import { ActionFeedback } from "./action-feedback";
 import { ProductImageDisplay } from "./product-packaging";
 
@@ -47,17 +48,27 @@ export function ProductForm({ product }: { product?: Product }) {
   const [values, setValues] = useState({
     code: product?.code || "",
     name: product?.name || "",
-    category: product?.category || "thuc-an",
+    category: (product?.category || "thuc-an") as Category,
     animal: product?.animal || "",
     stage: product?.stage || "",
     group_name: product?.group_name || "",
     status: product?.status || "draft",
     summary: product?.summary || "",
-    details: product?.details || "",
   });
+  const [initialDetails] = useState(() => parseProductDetails(product?.details, product?.category).fields);
+  const [detailFields, setDetailFields] = useState<ProductDetailFields>(initialDetails);
+  const detailLabels = productDetailLabels(values.category);
+  const unchangedDetails = values.category === product?.category &&
+    Object.keys(initialDetails).every((key) => detailFields[key as keyof ProductDetailFields] === initialDetails[key as keyof ProductDetailFields]);
+  const serializedDetails = unchangedDetails ? product?.details ?? "" : formatProductDetails(detailFields, values.category);
+  const detailsTooLong = serializedDetails.length > 8000;
   const change = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setValues((current) => ({ ...current, [name]: value, ...(name === "animal" && !value ? { stage: "" } : {}) }));
+  };
+  const changeDetail = (key: keyof ProductDetailFields) => (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const { value } = e.target;
+    setDetailFields((current) => ({ ...current, [key]: value }));
   };
   const coverId = slots.find((slot) => slot.file || slot.previous !== null)?.id;
   const volume = slots.reduce((bytes, slot) => bytes + (slot.file?.size ?? 0), 0);
@@ -66,7 +77,8 @@ export function ProductForm({ product }: { product?: Product }) {
     volume > productImagesMaxUpload ? "Tổng dung lượng ảnh mới mỗi lần lưu tối đa 3 MB." : "";
 
   function submit(form: FormData) {
-    if (imageError) return;
+    if (imageError || detailsTooLong) return;
+    form.set("details", serializedDetails);
     const selected = slots.filter((slot) => slot.file || slot.previous !== null);
     form.set("image_slots", JSON.stringify(selected.map(({ previous, view }) => ({ previous, view }))));
     selected.forEach(({ file }, index) => { if (file) form.set(`product_image_${index}`, file); });
@@ -94,8 +106,38 @@ export function ProductForm({ product }: { product?: Product }) {
       <label className="field">Giai đoạn nuôi<input name="stage" value={values.stage} onChange={change} disabled={!values.animal} maxLength={80} /></label>
     </div>
     <label className="field">Mô tả ngắn<textarea name="summary" rows={2} value={values.summary} onChange={change} maxLength={600} /></label>
-    <label className="field">Thông tin chi tiết<textarea name="details" rows={6} value={values.details} onChange={change} maxLength={8000}
-      placeholder="Thành phần, quy cách, thông số, tính năng hoặc yêu cầu triển khai." /></label>
+    <input type="hidden" name="details" value={serializedDetails} />
+    <fieldset className="product-details-editor" disabled={pending}>
+      <legend>Thông tin sản phẩm</legend>
+      <p className="dim">Mỗi mục có nội dung sẽ tự hiển thị thành một khối rõ ràng trên trang sản phẩm. Mục để trống sẽ tự ẩn.</p>
+      <label className="field">Giới thiệu chung / Đối tượng dùng
+        <textarea rows={2} value={detailFields.overview} onChange={changeDetail("overview")} maxLength={2000}
+          placeholder="Ví dụ: 102A dùng cho đàn lợn siêu nạc trong giai đoạn nuôi từ 30 kg đến lúc xuất bán." />
+      </label>
+      <div className="fields-grid">
+        <label className="field">{detailLabels.nutrition}
+          <textarea rows={3} value={detailFields.nutrition} onChange={changeDetail("nutrition")} maxLength={1500}
+            placeholder="Ví dụ: Protein thô tối thiểu 14%, năng lượng trao đổi tối thiểu 3270 kcal/kg, độ ẩm tối đa 14%." />
+        </label>
+        <label className="field">{detailLabels.ingredients}
+          <textarea rows={3} value={detailFields.ingredients} onChange={changeDetail("ingredients")} maxLength={1500}
+            placeholder="Ví dụ: Ngô, khô đậu, ngô đùn, đậu tương lên men, dầu thực vật, khoáng, premix, vitamin và axit amin." />
+        </label>
+        <label className="field">{detailLabels.usage}
+          <textarea rows={3} value={detailFields.usage} onChange={changeDetail("usage")} maxLength={1500}
+            placeholder="Ví dụ: Cho ăn trực tiếp theo hướng dẫn trên bao, không cần pha trộn thêm. Luôn có nước sạch cho vật nuôi." />
+        </label>
+        <label className="field">{detailLabels.storage}
+          <textarea rows={3} value={detailFields.storage} onChange={changeDetail("storage")} maxLength={1500}
+            placeholder="Ví dụ: Bảo quản nơi khô mát và thoáng gió. Xem ngày sản xuất, số lô trên bao bì." />
+        </label>
+      </div>
+      <label className="field">Thông tin bổ sung (không bắt buộc)
+        <textarea rows={2} value={detailFields.extra} onChange={changeDetail("extra")} maxLength={2000}
+          placeholder="Ghi chú thêm nếu có (quy cách đóng bao, lưu ý riêng…)." />
+      </label>
+      {detailsTooLong && <p className="form-message error-message" role="alert">Tổng nội dung chi tiết tối đa 8.000 ký tự (hiện tại {serializedDetails.length}).</p>}
+    </fieldset>
     <fieldset className="product-images-editor" disabled={pending}>
       <legend>Ảnh sản phẩm</legend>
       <p className="dim">Tải từng mặt bao hoặc từng góc chụp vào một ô. Ảnh đầu tiên có nội dung là ảnh đại diện trong danh mục.</p>
@@ -136,7 +178,7 @@ export function ProductForm({ product }: { product?: Product }) {
       {imageError && <p className="form-message error-message" role="alert">{imageError}</p>}
     </fieldset>
     <ActionFeedback result={state} />
-    <button className="button" disabled={pending || !!imageError}>{pending ? "Đang lưu…" : "Lưu sản phẩm"}</button>
+    <button className="button" disabled={pending || !!imageError || detailsTooLong}>{pending ? "Đang lưu…" : "Lưu sản phẩm"}</button>
   </form>;
 }
 

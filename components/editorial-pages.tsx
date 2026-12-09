@@ -2,10 +2,21 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ArrowRight, Building2, Compass, HeartHandshake, Sparkles } from "lucide-react";
 import { contactDisplay, type SectionContent } from "@/lib/site-content";
 import { ContactLinkList } from "./contact-links";
 import { FarmPhoto, PublicMasthead } from "./public-layout";
 import { EditableSection, SiteEditor } from "./site-editor";
+
+function refineHeading(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed) return trimmed;
+  if (trimmed === trimmed.toUpperCase() && trimmed !== trimmed.toLowerCase()) {
+    const lower = trimmed.toLowerCase();
+    return lower.charAt(0).toUpperCase() + lower.slice(1);
+  }
+  return trimmed;
+}
 
 export function AboutContent({ admin, hero, story, callToAction }: {
   admin: boolean;
@@ -16,32 +27,61 @@ export function AboutContent({ admin, hero, story, callToAction }: {
   return <div className="og-public og-about">
     <SiteEditor admin={admin}>
       <EditableSection section="about-hero" content={hero}>{(value) =>
-        <PublicMasthead title={<>{value.title} <em>{value.accent}</em></>} crumbs={[[null, "Giới thiệu"]]}
+        <PublicMasthead title={<>{value.title}{value.accent && <> <em>{value.accent}</em></>}</>} crumbs={[[null, "Giới thiệu"]]}
           description={value.description} variant="scene" photo={{ src: value.photo, alt: value.alt }}>
-          <Link className="button og-home-glass og-home-glass-gold" href={value.link || "/lien-he"}>{value.button}</Link>
+          <Link className="button gold" href={value.link || "/lien-he"}>{value.button} <ArrowRight size={17} aria-hidden="true" /></Link>
         </PublicMasthead>}
       </EditableSection>
-      <EditableSection section="about-story" content={story}>{(value) =>
-        <div className="og-public-wrap og-public-section og-about-story">
-          <p>{value.description}</p>
-          <p>{value.formation}</p>
-          <ul>{value.members.split("\n").map((name) => name.trim()).filter(Boolean).map((name, index) => <li key={index}>{name}</li>)}</ul>
-          <FarmPhoto className="og-about-illustration og-about-diagram" src={value.photo1} alt={value.alt1} />
-          <p>{value.chain}</p>
-          <section aria-labelledby="og-about-mission">
-            <h2 id="og-about-mission">{value.missionHeading}</h2>
-            <p>{value.mission}</p>
-            <p>{value.vision}</p>
-            <p>{value.slogan}</p>
+      <EditableSection section="about-story" content={story}>{(value) => {
+        const members = value.members.split("\n").map((name) => name.trim()).filter(Boolean);
+        return <div className="og-public-wrap og-public-section og-about-story">
+          <div className="og-about-lead-card">
+            <p className="og-about-lead">{value.description}</p>
+            <p>{value.formation}</p>
+            {members.length > 0 && <ol className="og-about-members">
+              {members.map((name, index) => <li key={index}>
+                <span className="og-about-member-num" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                <span>{name}</span>
+              </li>)}
+            </ol>}
+          </div>
+
+          <figure className="feature-photo og-about-illustration og-about-diagram">
+            <img src={value.photo1} alt={value.alt1} loading="lazy" width={1536} height={1024} />
+          </figure>
+
+          <p className="og-about-chain-note">{value.chain}</p>
+
+          <section className="og-about-mission-section" aria-labelledby="og-about-mission">
+            <h2 id="og-about-mission">{refineHeading(value.missionHeading)}</h2>
+            <div className="og-about-pillars">
+              <article className="og-about-pillar">
+                <span className="og-about-pillar-icon" aria-hidden="true"><HeartHandshake size={20} /></span>
+                <p>{value.mission}</p>
+              </article>
+              <article className="og-about-pillar">
+                <span className="og-about-pillar-icon" aria-hidden="true"><Compass size={20} /></span>
+                <p>{value.vision}</p>
+              </article>
+              <article className="og-about-pillar og-about-slogan">
+                <span className="og-about-pillar-icon" aria-hidden="true"><Sparkles size={20} /></span>
+                <p>{value.slogan}</p>
+              </article>
+            </div>
           </section>
-          <FarmPhoto className="og-about-illustration" src={value.photo2} alt={value.alt2} />
-        </div>}
+
+          <figure className="feature-photo og-about-illustration og-about-facility">
+            <img src={value.photo2} alt={value.alt2} loading="lazy" width={1536} height={1024} />
+            {value.alt2 && <figcaption><Building2 size={15} aria-hidden="true" /> {value.alt2}</figcaption>}
+          </figure>
+        </div>;
+      }}
       </EditableSection>
       <EditableSection section="about-cta" content={callToAction}>{(value) =>
         <section className="og-public-ribbon">
           <div className="og-public-wrap">
             <div><h2>{value.title}</h2><p>{value.description}</p></div>
-            <Link className="button" href={value.link || "/san-pham"}>{value.button}</Link>
+            <Link className="button gold" href={value.link || "/san-pham"}>{value.button} <ArrowRight size={17} aria-hidden="true" /></Link>
           </div>
         </section>}
       </EditableSection>
@@ -59,14 +99,16 @@ export function ContactContent({ admin, hero, details, children }: {
     <SiteEditor admin={admin}>
       <EditableSection section="contact-hero" content={hero}>{(value) =>
         <PublicMasthead title={<>{value.title} <em>{value.accent}</em></>} crumbs={[[null, "Liên hệ"]]}
+          description="Đội ngũ kỹ thuật Organic Green sẵn sàng hỗ trợ chọn đúng dòng thức ăn theo vật nuôi và giai đoạn."
           variant="scene" photo={{ src: value.photo, alt: value.alt }} />}
       </EditableSection>
       <div className="og-public-wrap og-public-section contact-layout og-contact-layout">
         <EditableSection section="contact-details" content={details}>{(value) =>
           <section className="og-contact-company">
+            <span className="og-contact-eyebrow">Thông tin trực tiếp</span>
             <h2>{value.title}</h2>
-            <p>{value.company}</p>
-            {value.taxCode && <p className="dim">Mã số thuế {value.taxCode}</p>}
+            <p className="og-contact-org">{value.company}</p>
+            {value.taxCode && <p className="dim og-contact-tax">Mã số thuế: {value.taxCode}</p>}
             <p className="dim">{value.description}</p>
             <ContactLinkList contact={contactDisplay(value)} />
           </section>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, Share2 } from "lucide-react";
 import { useState } from "react";
 
 export function ShareButton({ title, publicUrl }: { title: string; publicUrl?: string }) {
@@ -23,7 +24,10 @@ export function ShareButton({ title, publicUrl }: { title: string; publicUrl?: s
     }
   }
   return <div className="share-area">
-    <button className="button outline" type="button" onClick={share}>Chia sẻ</button>
+    <button className="button outline" type="button" onClick={share}>
+      {feedback ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />}
+      {feedback ? "Đã sao chép" : "Chia sẻ"}
+    </button>
     {feedback && <div className="dim" role="status">{feedback}</div>}
     {fallback && <label className="field">Liên kết
       <input readOnly value={fallback} onFocus={(event) => event.target.select()} />
