@@ -2,7 +2,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { demoProducts } from "./seed";
-import type { Lead, LeadInput, LeadStatus, Product, ProductImage, ProductInput, ProductStatus } from "./catalog";
+import type { Category, Lead, LeadInput, LeadStatus, Product, ProductImage, ProductInput, ProductStatus } from "./catalog";
 import { productSlug } from "./validation";
 import { randomUUID } from "node:crypto";
 
@@ -83,9 +83,11 @@ export function demoSaveSiteContent(section: string, content: Record<string, str
   return saved.changes === 1;
 }
 
-export function demoListProducts(publishedOnly: boolean) {
-  const where = publishedOnly ? "where status = 'published' and deleted_at is null" : "";
-  return store().prepare("select * from products " + where + " order by code").all().map(demoProductRow);
+export function demoListProducts(publishedOnly: boolean, category?: Category) {
+  const conditions = publishedOnly ? ["status = 'published'", "deleted_at is null"] : [];
+  if (category) conditions.push("category = ?");
+  const where = conditions.length ? ` where ${conditions.join(" and ")}` : "";
+  return store().prepare(`select * from products${where} order by code`).all(...(category ? [category] : [])).map(demoProductRow);
 }
 
 function demoProductRow(row: Record<string, unknown>): Product {

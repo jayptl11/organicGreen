@@ -95,14 +95,14 @@ html:has(.masthead-public) {
 .masthead-public .header-inner > nav { z-index: 4; }
 @media (min-width: 1001px) {
   .masthead-public .header-inner > nav { position: relative; gap: clamp(4px, .9vw, 12px); font-size: clamp(.84rem, 1.15vw, .93rem); }
-  .masthead-public .header-inner > nav a {
+  .masthead-public .header-inner > nav :is(.site-nav-link, .site-nav-group-toggle) {
     min-height: 36px;
     padding-inline: 11px;
     border-radius: 999px;
     transition: background-color 160ms ease, color 160ms ease;
   }
-  .masthead-public .header-inner > nav a:hover { background: rgba(23, 58, 42, .06); }
-  .masthead-public .header-inner > nav a[aria-current] {
+  .masthead-public .header-inner > nav :is(.site-nav-link, .site-nav-group-toggle):hover { background: rgba(23, 58, 42, .06); }
+  .masthead-public .header-inner > nav :is(.site-nav-link[aria-current], .site-nav-group-toggle:is([data-active], [aria-expanded="true"])) {
     background: rgba(23, 58, 42, .10);
     color: var(--deep);
     font-weight: 700;
@@ -842,6 +842,7 @@ body:has(.masthead-public) .header-contact span { display: none; }
 @media (max-width: 1080px) and (min-width: 1001px) {
   .header-inner { gap: 14px; }
   .header-inner nav { gap: clamp(11px, 1.4vw, 17px); font-size: .88rem; }
+  .masthead-public .header-inner > nav :is(.site-nav-link, .site-nav-group-toggle) { padding-inline: 8px; }
   .masthead:not(.masthead-public) .header-inner .brand img { width: 138px; }
   .header-contact { padding-inline: 12px; font-size: .83rem; white-space: nowrap; }
 }
@@ -892,8 +893,6 @@ body:has(.masthead-public) .header-contact span { display: none; }
   .og-product-card-copy h3 { font-size: clamp(1.02rem, 4.35vw, 1.28rem); }
   .og-product-card-copy p { font-size: .78rem; }
   .og-product .packshot { border-radius: 13px 40px 13px 13px; }
-  .og-catalog .og-public-segments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: 16px; }
-  .og-catalog .og-public-segments .chip { justify-content: center; text-align: center; white-space: normal; }
   .og-community .community-content { grid-template-columns: minmax(0, 1fr); padding-top: 15px; }
   .og-community .community-feed > .og-public-segments { flex-wrap: nowrap; overflow-x: auto; }
   .og-community .community-feed > .og-public-segments .chip { flex-shrink: 0; padding-inline: 6px; }

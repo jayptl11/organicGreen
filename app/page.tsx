@@ -75,8 +75,8 @@ function HomeJournal({ featured, more }: { featured: PublicPost; more: PublicPos
 }
 
 async function HomeProductSections({ journey }: { journey: SectionContent<"home-journey"> }) {
-  const products = await readPublicProductCards();
-  const feedFacets = products.filter(({ category }) => category === "thuc-an")
+  const products = await readPublicProductCards("thuc-an");
+  const feedFacets = products
     .map(({ animal, stage, group_name, code, name, slug, image_url, images }) =>
       ({ animal, stage, group: group_name, preview: { code, name, slug, image_url, images, group_name } }));
   const feedProducts = feedFacets.map(({ preview }) => preview);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
-import { dupeKey, type Lead, type LeadInput, type LeadStatus, type Product, type ProductCardData, type ProductImage, type ProductImageView, type ProductInput, type ProductStatus } from "./catalog";
+import { dupeKey, type Category, type Lead, type LeadInput, type LeadStatus, type Product, type ProductCardData, type ProductImage, type ProductImageView, type ProductInput, type ProductStatus } from "./catalog";
 import { localDemo } from "./config";
 import { requireAdmin } from "./auth";
 import { serviceDatabase, publicDatabase } from "./supabase";
@@ -21,12 +21,12 @@ export async function listProducts() {
   return data as Product[];
 }
 
-export async function listProductCards(): Promise<ProductCardData[]> {
-  if (localDemo()) return demoListProducts(true);
+export async function listProductCards(category: Category): Promise<ProductCardData[]> {
+  if (localDemo()) return demoListProducts(true, category);
   const db = publicDatabase();
   if (!db) return [];
   const { data, error } = await db.from("products").select("id,slug,code,name,category,animal,stage,group_name,image_url,images")
-    .eq("status", "published").is("deleted_at", null).order("code");
+    .eq("category", category).eq("status", "published").is("deleted_at", null).order("code");
   if (error) throw error;
   return data as ProductCardData[];
 }

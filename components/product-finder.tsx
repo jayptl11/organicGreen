@@ -40,7 +40,7 @@ export function ProductFinder({ items }: { items: Facet[] }) {
         <h2 id="home-finder-title" data-home-reveal="heading">Bạn đang nuôi gì?</h2>
         <p>Tra cứu thức ăn chăn nuôi theo vật nuôi và giai đoạn nuôi.</p>
       </div>
-      <Link className="og-home-text-link" href="/san-pham">Xem toàn bộ</Link>
+      <Link className="og-home-text-link" href="/san-pham">Xem danh mục thức ăn</Link>
     </div>
     {cards.length ? <div className="og-home-finder-studio">
       <form className="og-home-finder-options" action="/san-pham">

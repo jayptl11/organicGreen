@@ -6,7 +6,7 @@ import { Breadcrumb, ProductCard, ProductConsultLink } from "@/components/public
 import { ProductContactLinks } from "@/components/product-contact-links";
 import { ProductPackGallery, ProductPicture } from "@/components/product-packaging";
 import { ShareButton } from "@/components/share-button";
-import { animals, categories, labelFor } from "@/lib/catalog";
+import { animals, catalogUrl, categories, labelFor } from "@/lib/catalog";
 import { publicSiteOrigin } from "@/lib/config";
 import { readPublicProduct, readPublicProductCards } from "@/lib/public-product-cache";
 import { productImages } from "@/lib/packaging";
@@ -39,14 +39,14 @@ export default async function ProductPage({ params }: Props) {
   const shareUrl = origin ? new URL("/san-pham/" + product.slug, origin).href : undefined;
   const images = productImages(product);
   const hasGallery = images.length > 1 || images.some((image) => image.view !== "photo" || image.crop);
-  const related = (await readPublicProductCards().catch(() => [])).filter((item) => item.id !== product.id && item.category === product.category
+  const related = (await readPublicProductCards(product.category).catch(() => [])).filter((item) => item.id !== product.id
     && (!product.animal || item.animal === product.animal)).slice(0, 3);
   const parsedDetails = parseProductDetails(product.details, product.category);
   const hasDetails = parsedDetails.lead.length > 0 || parsedDetails.blocks.length > 0 || parsedDetails.extra.length > 0;
 
   return <div className="og-public og-product">
     <div className="og-public-wrap og-public-section og-product-overview">
-      <Breadcrumb items={[["/san-pham", "Sản phẩm"], [null, product.code]]} />
+      <Breadcrumb items={[[catalogUrl({ danhmuc: product.category }), categories[product.category].name], [null, product.code]]} />
       <div className="product-top">
         {hasGallery ? <div className="packshot"><ProductPackGallery key={product.id} images={images} code={product.code} /></div> :
           <figure className="packshot"><ProductPicture item={{ code: product.code, image_url: product.image_url, images }} /></figure>}

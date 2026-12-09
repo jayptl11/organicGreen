@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PublicMasthead } from "@/components/public";
 import { param, type Query } from "@/lib/catalog";
-import { archiveDate, articleCategories, formatArticleTitle, legacyArticlePath, legacyArticles, type ArticleCategory } from "@/lib/legacy-articles";
+import { articleCategories, articleCategoryUrl, type ArticleCategory } from "@/lib/article-categories";
+import { archiveDate, formatArticleTitle, legacyArticlePath, legacyArticlesIn } from "@/lib/legacy-articles";
 
 export const metadata: Metadata = {
   title: "Kiến thức và tin tức chăn nuôi",
@@ -16,26 +17,14 @@ const pageSize = 12;
 export default async function KnowledgePage({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
   const raw = param(query, "muc");
-  const category = Object.hasOwn(articleCategories, raw) ? raw as ArticleCategory : "";
-  const articles = category ? legacyArticles.filter((item) => item.categories.includes(category)) : legacyArticles;
+  const category: ArticleCategory = Object.hasOwn(articleCategories, raw) ? raw as ArticleCategory : "kien-thuc";
+  const articles = legacyArticlesIn(category);
   const pages = Math.max(1, Math.ceil(articles.length / pageSize));
   const page = Math.min(pages, Math.max(1, Number.parseInt(param(query, "trang"), 10) || 1));
-  const href = (section: string, number = 1) => {
-    const filters = new URLSearchParams();
-    if (section) filters.set("muc", section);
-    if (number > 1) filters.set("trang", String(number));
-    return `/kien-thuc${filters.size ? `?${filters}` : ""}`;
-  };
-
   return <div className="og-public og-knowledge">
-    <PublicMasthead title={<>Kiến thức và <em>tin tức</em></>} crumbs={[[null, "Kiến thức"]]}
+    <PublicMasthead title={category === "kien-thuc" ? <>Kiến thức <em>chăn nuôi</em></> : articleCategories[category]} crumbs={[[null, "Kiến thức"]]}
       description="Kinh nghiệm chăm sóc vật nuôi, tin hoạt động doanh nghiệp và cập nhật thị trường chăn nuôi." />
     <section className="og-public-wrap og-public-section" aria-label="Kho bài viết Nam Thành Feed">
-      <nav className="filters og-public-segments knowledge-filters" aria-label="Chuyên mục">
-        {[["", "Tất cả"], ...Object.entries(articleCategories)].map(([key, label]) =>
-          <Link key={key} className={`chip${category === key ? " active" : ""}`} href={href(key)}
-            aria-current={category === key ? "true" : undefined}>{label}</Link>)}
-      </nav>
       <p className="knowledge-result dim">{articles.length} bài viết</p>
       <div className="knowledge-grid">
         {articles.slice((page - 1) * pageSize, page * pageSize).map((article) => {
@@ -57,9 +46,9 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
         })}
       </div>
       {pages > 1 && <nav className="filters pager knowledge-pager" aria-label="Trang bài viết">
-        {page > 1 && <Link className="chip" href={href(category, page - 1)}>← Trang trước</Link>}
+        {page > 1 && <Link className="chip" href={articleCategoryUrl(category, page - 1)}>← Trang trước</Link>}
         <span className="og-page-count">Trang {page}/{pages}</span>
-        {page < pages && <Link className="chip" href={href(category, page + 1)}>Trang sau →</Link>}
+        {page < pages && <Link className="chip" href={articleCategoryUrl(category, page + 1)}>Trang sau →</Link>}
       </nav>}
     </section>
   </div>;

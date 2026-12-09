@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import type { Category } from "./catalog";
 import { localDemo } from "./config";
 import { listProductCards, listProducts, publishedProduct } from "./data";
 
@@ -16,8 +17,8 @@ export function readPublicProducts() {
   return localDemo() ? listProducts() : cachedProducts();
 }
 
-export function readPublicProductCards() {
-  return localDemo() ? listProductCards() : cachedCards();
+export function readPublicProductCards(category: Category) {
+  return localDemo() ? listProductCards(category) : cachedCards(category);
 }
 
 export async function readPublicProduct(slug: string) {
