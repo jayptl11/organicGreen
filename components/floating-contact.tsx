@@ -154,9 +154,7 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled }: { phon
         </button>
       </div>
       <div className="floating-chat-body">
-        {chatEnabled
-          ? <AISupportChat open={open} welcome={openingLine} phones={phones} zalo={zalo} messenger={messenger}>{chatLinks}</AISupportChat>
-          : <><p>{openingLine}</p>{chatLinks}</>}
+        <AISupportChat open={open} enabled={chatEnabled} welcome={openingLine} phones={phones} zalo={zalo} messenger={messenger}>{chatLinks}</AISupportChat>
       </div>
     </section>
   </aside>;

@@ -4,6 +4,7 @@ import { AIProviderError, askAI } from "@/lib/ai-provider";
 import { chatSources } from "@/lib/ai-chat";
 import { chatQuestion } from "@/lib/ai-chat-query";
 import { chatReplyValid } from "@/lib/ai-chat-session";
+import { chatHistoryOwner, readChatForReply, saveChatTurn } from "@/lib/chat-history-data";
 import { recordUnanswered, takeChatModelRequest } from "@/lib/ai-store";
 import { demoProducts } from "@/lib/seed";
 
@@ -15,6 +16,7 @@ vi.mock("@/lib/ai-store", () => ({
   readAISettings: async () => ({ provider: "deepseek", chat_enabled: true, revision: 1, capabilities: { chatJSON: true } }),
   decryptAIKey: () => "fixture", acceptChatRequest: async () => true, takeChatModelRequest: vi.fn(), recordUnanswered: vi.fn(),
 }));
+vi.mock("@/lib/chat-history-data", () => ({ chatHistoryOwner: vi.fn(), readChatForReply: vi.fn(), saveChatTurn: vi.fn() }));
 
 const question = "Trong tài liệu Sổ QA 0726, mã đánh dấu là gì?";
 const excerpt = "Mã đánh dấu trong sổ thử nghiệm là QAWORKER.";
@@ -29,6 +31,7 @@ describe("DeepSeek replies on the chat route", () => {
     vi.resetAllMocks();
     vi.stubEnv("OG_AI_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     vi.mocked(recordUnanswered).mockResolvedValue(undefined);
+    vi.mocked(chatHistoryOwner).mockResolvedValue(null);
     vi.mocked(chatSources).mockResolvedValue({ direct: null, hints: chatQuestion(question, [], []), missingFeed: undefined, recommendations: [],
       resources: [document] });
   });
@@ -123,6 +126,30 @@ describe("DeepSeek replies on the chat route", () => {
     const session = response.headers.get("set-cookie")?.match(/og_ai_session=([^;]+)/)?.[1];
     expect(session && chatReplyValid(session, input, answer, proof)).toBe(true);
     expect(askAI).not.toHaveBeenCalled();
+    expect(saveChatTurn).not.toHaveBeenCalled();
+  });
+
+  it("saves a signed-in question and the server's answer in an owned thread", async () => {
+    const owner = "70e64cf0-0d08-4b50-9499-b50ec57edc53";
+    const threadId = "8dd26e29-94e8-492d-aed8-8f81834300d8";
+    const direct = { answer: "Bạn mở trang sản phẩm.", needsContact: false, sources: [] };
+    vi.mocked(chatHistoryOwner).mockResolvedValue(owner);
+    vi.mocked(saveChatTurn).mockResolvedValue(threadId);
+    vi.mocked(chatSources).mockResolvedValue({ direct, hints: chatQuestion(question, [], []), missingFeed: undefined, resources: [], recommendations: [] });
+    expect(await (await send()).json()).toMatchObject({ threadId, answer: direct.answer });
+    expect(saveChatTurn).toHaveBeenCalledWith(owner, undefined, expect.objectContaining({ question,
+      reply: { role: "assistant", content: direct.answer, sources: [], needsContact: false, recommendations: [] } }));
+  });
+
+  it("rejects another account's history id before answering or writing", async () => {
+    const threadId = "8dd26e29-94e8-492d-aed8-8f81834300d8";
+    vi.mocked(chatHistoryOwner).mockResolvedValue("70e64cf0-0d08-4b50-9499-b50ec57edc53");
+    vi.mocked(readChatForReply).mockResolvedValue(null);
+    const request = new Request("https://qa.example.invalid/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ threadId, messages: [{ role: "user", content: question }] }) });
+    expect((await POST(request)).status).toBe(404);
+    expect(chatSources).not.toHaveBeenCalled();
+    expect(saveChatTurn).not.toHaveBeenCalled();
   });
 
   it("uses the model's clarification as the only question in the reply", async () => {

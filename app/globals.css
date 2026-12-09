@@ -384,8 +384,18 @@ select option { background: var(--paper); color: var(--forest); }
 .floating-chat-links { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .floating-chat-links .button { min-height: 40px; padding: 6px 11px; font-size: .79rem; }
 .ai-chat { display: flex; flex-direction: column; min-height: 0; }
+.ai-chat-controls { display: flex; justify-content: flex-end; gap: 10px; }
+.ai-chat-controls button { display: inline-flex; align-items: center; gap: 4px; }
 .ai-chat-restart { align-self: flex-end; padding: 3px 6px; margin-bottom: 4px; border: 0; background: transparent; color: var(--action); font-size: .75rem; text-decoration: underline; text-underline-offset: 3px; }
 .ai-chat-restart:disabled { opacity: .5; }
+.ai-chat-history { min-height: 0; max-height: min(55dvh, 380px); overflow: auto; overscroll-behavior: contain; font-size: .84rem; }
+.floating-chat-body .ai-chat-history > p { max-width: 100%; }
+.ai-chat-history ul { display: grid; gap: 6px; margin: 8px 0; padding: 0; list-style: none; }
+.ai-chat-history li button { display: grid; gap: 2px; width: 100%; padding: 8px 10px; text-align: left; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); color: var(--forest); }
+.ai-chat-history li button:hover { background: var(--leaf); }
+.ai-chat-history li small { color: var(--muted); }
+.ai-chat-history-pager { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-chat-history-pager button { padding: 4px 7px; border: 0; border-radius: 5px; background: var(--leaf); color: var(--deep); }
 .ai-chat-transcript { display: grid; gap: 7px; min-height: 0; max-height: min(46dvh, 320px); overflow-y: auto; overscroll-behavior: contain; font-size: .83rem; }
 .ai-chat-message { min-width: 0; overflow-wrap: anywhere; }
 .floating-chat-body .ai-chat-message p { max-width: 94%; padding: 7px 9px; font-size: inherit; white-space: pre-line; }
@@ -430,6 +440,7 @@ select option { background: var(--paper); color: var(--forest); }
 .ai-settings-panel > form { margin-top: 14px; }
 .ai-unanswered-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .ai-unanswered-list li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.admin-chat-history-text { margin: 3px 0 7px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-settings-group { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 .ai-settings-group legend { padding-inline: 5px; font-weight: 700; }
 .ai-document-fields { align-items: start; }

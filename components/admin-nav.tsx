@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   FileText,
   Globe,
+  History,
   LayoutTemplate,
   LogOut,
   Menu,
@@ -51,6 +52,7 @@ const navGroups: readonly AdminNavGroup[] = [
     items: [
       { href: "/quan-tri/doi-tac", label: "Đối tác", icon: Users },
       { href: "/quan-tri/kiem-duyet", label: "Kiểm duyệt", icon: ShieldCheck },
+      { href: "/quan-tri/lich-su-chat", label: "Lịch sử chat", icon: History },
       { href: "/quan-tri/ai", label: "Cấu hình AI", icon: Sparkles },
     ],
   },

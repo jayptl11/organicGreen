@@ -8,6 +8,8 @@ import { chatBuckets, maskChatIdentifiers, readChatInput, readConversation, sign
 import type { ChatConversation } from "@/lib/ai-chat-conversation";
 import { AIProviderError, askAI } from "@/lib/ai-provider";
 import { acceptChatRequest, decryptAIKey, readAISettings, recordUnanswered, takeChatModelRequest, usageWindows, type UnansweredReason } from "@/lib/ai-store";
+import { chatHistoryOwner, readChatForReply, saveChatTurn } from "@/lib/chat-history-data";
+import type { ChatMessage } from "@/lib/ai-config";
 
 export const maxDuration = 30;
 const cookie = "og_ai_session";
@@ -32,6 +34,7 @@ export async function POST(request: Request) {
   let provider: string | undefined;
   let conversation: ChatConversation | undefined;
   let contextReset = false;
+  let owner: string | null = null;
   const log = (event: string, providerStatus?: number) => {
     console.warn("organic_green_chat", { event, requestId, provider, providerStatus, elapsedMs: Date.now() - started });
   };
@@ -41,11 +44,17 @@ export async function POST(request: Request) {
     if (!session) response.cookies.set(cookie, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 86400, path: "/api/chat" });
     return response;
   };
-  const reply = (message: ChatReply, recommendations: ChatRecommendation[] = []) => {
+  const reply = async (message: ChatReply, recommendations: ChatRecommendation[] = []) => {
     const { sources, needsContact } = message;
     const answer = message.answer.trim().slice(0, 1800);
-    return json({ answer, sources, needsContact, recommendations, proof: signChatReply(token, question, answer),
-      conversation: signConversation(token, conversation ?? {}), ...(contextReset ? { contextReset } : {}) });
+    const threadId = owner ? await saveChatTurn(owner, input.threadId, { question, context: conversation,
+      reply: { role: "assistant", content: answer, sources, needsContact, recommendations } }).catch(() => {
+        log("history_write_failed");
+        return undefined;
+      }) : undefined;
+    return json({ answer, sources, needsContact, recommendations, threadId, ...(owner && !threadId ? { historyUnavailable: true } : {}),
+      proof: signChatReply(token, question, answer), conversation: signConversation(token, conversation ?? {}),
+      ...(contextReset ? { contextReset } : {}) });
   };
   const remember = async (reason: UnansweredReason) => {
     const cleaned = maskChatIdentifiers(question).replace(/\s+/gu, " ").trim().slice(0, 300);
@@ -60,11 +69,15 @@ export async function POST(request: Request) {
       return json({ error: "Bạn đã gửi nhiều câu hỏi. Hãy thử lại sau ít phút hoặc liên hệ đội tư vấn.", needsContact: true },
         429, usageWindows().session + 600 - Math.floor(Date.now() / 1000));
     }
-    conversation = readConversation(token, input.conversation);
-    contextReset = Boolean(input.conversation && !conversation);
+    owner = await chatHistoryOwner(request);
+    if (input.threadId && !owner) return json({ error: "Đăng nhập lại để tiếp tục cuộc chat đã lưu." }, 401);
+    const saved = owner && input.threadId ? await readChatForReply(owner, input.threadId) : undefined;
+    if (saved === null) return json({ error: "Không tìm thấy cuộc chat. Mở lại từ lịch sử hoặc bắt đầu cuộc chat mới." }, 404);
+    conversation = owner ? saved?.context : readConversation(token, input.conversation);
+    contextReset = !owner && Boolean(input.conversation && !conversation);
     const casual = casualChatReply(question);
     if (casual) return reply({ answer: casual, sources: [], needsContact: false });
-    const earlier = input.conversation ? [] : messages.slice(0, -1).filter(({ role }) => role === "user").map(({ content }) => maskChatIdentifiers(content));
+    const earlier = owner || input.conversation ? [] : messages.slice(0, -1).filter(({ role }) => role === "user").map(({ content }) => maskChatIdentifiers(content));
     const result = await chatSources(maskChatIdentifiers(question), earlier, conversation);
     const { direct, hints, missingFeed, recommendations, resources } = result;
     conversation = result.conversation ?? conversation;
@@ -78,7 +91,10 @@ export async function POST(request: Request) {
       return reply({ answer: `Mình chưa tìm thấy giá bán đang áp dụng cho ${hints.codes[0].code}. Bạn có thể liên hệ đội tư vấn Organic Green để nhận báo giá.`,
         sources: [], needsContact: true });
     }
-    const providerMessages = trustedChatHistory(token, contextReset ? messages.slice(-1) : messages);
+    const providerMessages: ChatMessage[] = owner ? [
+      ...(saved?.turns.flatMap(({ question, reply }) => [{ role: "user" as const, content: question }, { role: "assistant" as const, content: reply.content }]) ?? []),
+      { role: "user", content: maskChatIdentifiers(question) },
+    ] : trustedChatHistory(token, contextReset ? messages.slice(-1) : messages);
     if (hints.normalized !== maskChatIdentifiers(question)) {
       const latest = providerMessages.at(-1)!;
       latest.content += `\nBản đọc sau khi sửa cách gõ để tham khảo: ${hints.normalized}`;

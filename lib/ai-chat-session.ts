@@ -69,7 +69,8 @@ export function chatBuckets(headers: Headers, session: string) {
     ip: `ip:${keyedDigest("og-ai-chat-ip-v1", ip)}` };
 }
 
-export type ChatInput = { messages: ChatTurn[]; conversation?: string } | { status: 400 | 413; error: string };
+export const chatHistoryId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export type ChatInput = { messages: ChatTurn[]; conversation?: string; threadId?: string } | { status: 400 | 413; error: string };
 const maxBodyBytes = 64 * 1024;
 
 export async function readChatInput(request: Request): Promise<ChatInput> {
@@ -88,7 +89,7 @@ export async function readChatInput(request: Request): Promise<ChatInput> {
       if (bytes > maxBodyBytes) { await reader.cancel(); return tooLarge; }
       chunks.push(chunk.value);
     }
-    const { messages, conversation } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const { messages, conversation, threadId } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!Array.isArray(messages) || messages.length < 1 || messages.length > 11 || messages.length % 2 === 0) return bad;
     const result: ChatTurn[] = [];
     for (const [index, item] of messages.entries()) {
@@ -99,7 +100,8 @@ export async function readChatInput(request: Request): Promise<ChatInput> {
       result.push({ role, content: item.content.trim(), proof: typeof item.proof === "string" ? item.proof.slice(0, 60) : undefined });
     }
     if (conversation !== undefined && (typeof conversation !== "string" || conversation.length > 1544)) return bad;
-    return conversation ? { messages: result, conversation } : { messages: result };
+    if (threadId !== undefined && (typeof threadId !== "string" || !chatHistoryId.test(threadId))) return bad;
+    return { messages: result, ...(conversation ? { conversation } : {}), ...(threadId ? { threadId } : {}) };
   } catch { return bad; }
   finally { reader.releaseLock(); }
 }

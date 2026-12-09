@@ -1,0 +1,82 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
+import { listUnanswered } from "@/lib/ai-store";
+import { chatHistoryId } from "@/lib/ai-chat-session";
+import { chatHistoryPage } from "@/lib/chat-history";
+import { listChatSessions, readChatTurns } from "@/lib/chat-history-data";
+import { dateInVietnam, param, type Query } from "@/lib/catalog";
+
+export const metadata: Metadata = { title: "Lịch sử chat" };
+const root = "/quan-tri/lich-su-chat";
+const reasons = { missing_data: "Thiếu dữ liệu", missing_feed: "Chưa có thức ăn phù hợp", bad_evidence: "Nguồn chưa đủ căn cứ",
+  invalid_reply: "Phản hồi AI chưa hợp lệ", unavailable: "Dịch vụ gián đoạn" };
+
+async function Unanswered() {
+  const questions = await listUnanswered().catch(() => null);
+  return <section className="detail-panel admin-panel">
+    <h2>Câu hỏi chưa trả lời được</h2>
+    <p className="dim">Hiển thị tối đa 50 câu gần nhất trong 30 ngày. Số điện thoại, email và đường dẫn được che trước khi lưu.</p>
+    {questions === null ? <p>Chưa tải được câu hỏi.</p> : questions.length === 0 ? <p>Chưa có câu hỏi nào.</p> :
+      <ul className="ai-unanswered-list">{questions.map(({ id, question, reason, created_at }) => <li key={id}>
+        <p>{question}</p><small className="dim">{reasons[reason]} · {dateInVietnam(created_at)}</small>
+      </li>)}</ul>}
+  </section>;
+}
+
+async function Sessions({ page }: { page: number }) {
+  const result = await listChatSessions(null, page, 20).catch(() => null);
+  const pageUrl = (number: number) => number > 1 ? `${root}?trang=${number}` : root;
+  if (!result) return <div className="empty">Chưa tải được lịch sử chat.</div>;
+  return <section className="detail-panel admin-panel">
+    <h2>Cuộc chat đã lưu</h2>
+    <p className="dim">Lịch sử theo tài khoản. Số điện thoại, email và đường dẫn được che trước khi lưu.</p>
+    {result.sessions.length === 0 ? <p>Chưa có cuộc chat nào trên trang này.</p> : <ul className="ai-unanswered-list">{result.sessions.map((item) => <li key={item.id}>
+      <Link className="inline-link" href={`${root}?phien=${item.id}${page > 1 ? `&trang=${page}` : ""}`}>{item.title}</Link>
+      <p className="dim"><small>{item.displayName || `Tài khoản ${item.user_id.slice(0, 8)}`} · {dateInVietnam(item.updated_at)}</small></p>
+    </li>)}</ul>}
+    {(page > 1 || result.hasMore) && <nav className="pager filters" aria-label="Trang lịch sử chat">
+      {page > 1 && <Link className="chip" href={pageUrl(page - 1)}>← Trang trước</Link>}
+      <span className="og-page-count">Trang {page}</span>
+      {result.hasMore && <Link className="chip" href={pageUrl(page + 1)}>Trang sau →</Link>}
+    </nav>}
+  </section>;
+}
+
+async function Transcript({ id, page, before }: { id: string; page: number; before?: number }) {
+  const result = await readChatTurns(null, id, 20, before).catch(() => undefined);
+  return <section className="detail-panel admin-panel">
+    <Link className="inline-link" href={page > 1 ? `${root}?trang=${page}` : root}>← Danh sách cuộc chat</Link>
+    {result === undefined ? <p>Chưa mở được cuộc chat.</p> : !result ? <p>Không tìm thấy cuộc chat.</p> : <>
+      <h2>{result.session.title}</h2>
+      <p className="dim">Cập nhật {dateInVietnam(result.session.updated_at)}</p>
+      {result.before && <Link className="chip" href={`${root}?phien=${id}&trang=${page}&truoc=${result.before}`}>Xem tin nhắn cũ hơn</Link>}
+      {before && <Link className="chip" href={`${root}?phien=${id}&trang=${page}`}>Tin nhắn gần nhất</Link>}
+      <ul className="ai-unanswered-list">{result.turns.map(turn => <li key={turn.id}>
+        <p><strong>Người dùng</strong> <small className="dim">{dateInVietnam(turn.created_at)}</small></p>
+        <p className="admin-chat-history-text">{turn.question}</p>
+        <p><strong>Trợ lý</strong></p>
+        <p className="admin-chat-history-text">{turn.reply.content}</p>
+      </li>)}</ul>
+    </>}
+  </section>;
+}
+
+export default async function ChatHistoryAdmin({ searchParams }: { searchParams: Promise<Query> }) {
+  await requireAdmin();
+  const query = await searchParams;
+  const unanswered = param(query, "muc") === "chua-tra-loi";
+  const id = param(query, "phien");
+  const page = chatHistoryPage(param(query, "trang"));
+  const before = Number(param(query, "truoc"));
+
+  return <>
+    <h1>Lịch sử chat</h1>
+    <nav className="filters" aria-label="Mục lịch sử chat">
+      <Link href={root} className={`chip${unanswered ? "" : " active"}`} aria-current={unanswered ? undefined : "page"}>Cuộc chat đã lưu</Link>
+      <Link href={`${root}?muc=chua-tra-loi`} className={`chip${unanswered ? " active" : ""}`} aria-current={unanswered ? "page" : undefined}>Câu hỏi chưa trả lời được</Link>
+    </nav>
+    {unanswered ? <Unanswered /> : chatHistoryId.test(id) ? <Transcript id={id} page={page}
+      before={Number.isSafeInteger(before) && before > 0 ? before : undefined} /> : <Sessions page={page} />}
+  </>;
+}

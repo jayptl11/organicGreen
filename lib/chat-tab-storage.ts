@@ -8,7 +8,7 @@ export type ChatDisplayMessage = ChatMessage & {
 const lifespan = 86_400_000;
 const key = "og-chat-tab-v1";
 
-function cleanMessage(message: ChatDisplayMessage): ChatDisplayMessage {
+export function cleanChatMessage(message: ChatDisplayMessage): ChatDisplayMessage {
   const content = maskChatIdentifiers(message.content);
   const safePath = (value?: string) => typeof value === "string" && /^\/(?![/\\])/.test(value) && maskChatIdentifiers(value) === value;
   return { role: message.role, content, proof: content === message.content ? message.proof : undefined,
@@ -21,7 +21,7 @@ function cleanMessage(message: ChatDisplayMessage): ChatDisplayMessage {
 
 function cleanHistory(messages: ChatDisplayMessage[]) {
   return messages.map((message, index) => {
-    const cleaned = cleanMessage(message);
+    const cleaned = cleanChatMessage(message);
     const user = messages[index - 1];
     if (message.role === "assistant" && user?.role === "user" && user.content !== maskChatIdentifiers(user.content)) {
       cleaned.proof = undefined;
