@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { MessageCircle } from "lucide-react";
 import { loadFeedComments } from "@/app/community-actions";
 import { dateInVietnam } from "@/lib/catalog";
@@ -23,12 +23,15 @@ export function FeedInteractions({ id, slug, likes, liked, displayName }: {
   id: string; slug: string; likes: number; liked: boolean; displayName?: string;
 }) {
   const panelId = useId();
+  const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [comments, setComments] = useState<PublicComment[]>([]);
   const [nextOffset, setNextOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => setReady(true), []);
 
   async function load(offset: number) {
     if (loading) return;
@@ -56,7 +59,7 @@ export function FeedInteractions({ id, slug, likes, liked, displayName }: {
   return <>
     <div className="feed-actions">
       <LikeArticle id={id} slug={slug} liked={liked} count={likes} compact />
-      <button className="feed-action" type="button" aria-expanded={open} aria-controls={panelId} onClick={() => {
+      <button className="feed-action" type="button" disabled={!ready} aria-expanded={open} aria-controls={panelId} onClick={() => {
         setOpen(!open);
         if (!open && !loading) {
           setNextOffset(0);
