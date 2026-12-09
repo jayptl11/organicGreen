@@ -1,8 +1,16 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { localDemo, supabaseConnection } from "@/lib/config";
+import removedArticleSlugs from "@/content/removed-website-article-slugs.json";
+
+const removedArticles = new Set(removedArticleSlugs);
 
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  if (path.startsWith("/kien-thuc/")) {
+    return removedArticles.has(path.slice("/kien-thuc/".length))
+      ? NextResponse.rewrite(new URL("/404", request.url), { status: 404 }) : NextResponse.next();
+  }
   const config = supabaseConnection();
   if (!config || localDemo()) return NextResponse.next();
   let response = NextResponse.next({ request });
@@ -24,4 +32,4 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/quan-tri/:path*", "/cong-dong/:path*"] };
+export const config = { matcher: ["/quan-tri/:path*", "/cong-dong/:path*", "/kien-thuc/:slug"] };

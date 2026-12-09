@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 const links = [
   ["/quan-tri/noi-dung", "Nội dung website"],
+  ["/quan-tri/bai-viet", "Bài viết website"],
   ["/quan-tri/san-pham", "Sản phẩm"],
   ["/quan-tri/yeu-cau", "Yêu cầu tư vấn"],
   ["/quan-tri/doi-tac", "Đối tác"],

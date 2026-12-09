@@ -811,6 +811,22 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
 }
 .product-details-editor legend { padding-inline: 6px; font-weight: 750; color: var(--forest); }
 .product-details-editor > p { font-size: .86rem; }
+.website-article-form { max-width: 900px; }
+.website-article-editor { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.website-article-editor legend { padding-inline: 6px; font-weight: 750; }
+.website-article-toolbar, .website-article-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.website-article-toolbar :is(button, label) { padding: 6px 10px; min-height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--forest); font-size: .85rem; }
+.website-article-toolbar button[aria-pressed="true"] { background: var(--leaf); border-color: var(--action-border); }
+.website-article-content { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.website-article-content .tiptap { min-height: 240px; padding: 14px; overflow-wrap: anywhere; }
+.website-article-content .tiptap:focus-visible { outline-offset: -2px; }
+.website-article-content :is(img, table) { max-width: 100%; }
+.website-article-content img { height: auto; }
+.website-article-link-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 10px; }
+.website-article-link-row .field { flex: 1 1 200px; }
+.website-article-cover-preview { display: grid; justify-items: start; gap: 8px; margin-bottom: 8px; }
+.website-article-cover-preview img { width: min(100%, 300px); max-height: 220px; object-fit: contain; border-radius: 8px; }
+.website-article-status-action .form-message { margin-top: 4px; }
 @media (max-width: 700px) {
   .product-details-editor .fields-grid { grid-template-columns: minmax(0, 1fr); }
 }

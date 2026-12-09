@@ -1,23 +1,3 @@
-import archive from "@/content/nam-thanh-articles.json";
-import { articleCategories, type ArticleCategory } from "./article-categories";
-
-export { articleCategories, type ArticleCategory } from "./article-categories";
-export const legacyArticles = archive;
-const bySlug = new Map(archive.map((article) => [article.slug, article]));
-const byCategory = new Map(Object.keys(articleCategories).map(category => [category, archive.filter(article => article.categories.includes(category))]));
-
-export function legacyArticlesIn(category: ArticleCategory) {
-  return byCategory.get(category) ?? [];
-}
-
-export function legacyArticle(slug: string) {
-  return bySlug.get(slug);
-}
-
-export function legacyArticlePath(slug: string) {
-  return `/kien-thuc/${slug}`;
-}
-
 export function archiveDate(date: string) {
   const [year, month, day] = date.split("-");
   return `${day}/${month}/${year}`;

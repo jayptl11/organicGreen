@@ -13,7 +13,7 @@ export function demoUploadPath(filename: string) {
   return join(directory, "uploads", filename);
 }
 
-function store() {
+export function store() {
   if (globalStore.organicGreenDemo) return globalStore.organicGreenDemo;
   mkdirSync(join(directory, "uploads"), { recursive: true });
   const db = new DatabaseSync(join(directory, "acceptance.sqlite"));
