@@ -48,12 +48,22 @@ export async function listWebsiteArticlesForAdmin(filters: {
 }): Promise<{ rows: AdminWebsiteArticleRow[]; count: number }> {
   const admin = await requireAdmin();
   if (admin.demo) return demoWebsiteArticles(filters);
-  let query = admin.db.from("website_articles").select("id,slug,category,title,status,updated_at,revision", { count: "exact" });
-  if (filters.category) query = query.eq("category", filters.category);
-  if (filters.status) query = query.eq("status", filters.status);
-  if (filters.search) query = query.ilike("title", `%${filters.search.replace(/[\\%_*]/g, "\\$&")}%`);
-  const { data, count, error } = await query.order("updated_at", { ascending: false }).order("id")
+  const { db } = admin;
+  function articleQuery(head = false) {
+    let query = db.from("website_articles").select("id,slug,category,title,excerpt,image,status,updated_at,revision", { count: "exact", head });
+    if (filters.category) query = query.eq("category", filters.category);
+    if (filters.status) query = query.eq("status", filters.status);
+    if (filters.search) query = query.ilike("title", `%${filters.search.replace(/[\\%_*]/g, "\\$&")}%`);
+    return query;
+  }
+  const { data, count, error } = await articleQuery().order("updated_at", { ascending: false }).order("id")
     .range(filters.offset, filters.offset + filters.limit - 1);
+  if (error?.code === "PGRST103") {
+    // PostgREST omits the count when the requested page lies beyond the last row.
+    const result = await articleQuery(true);
+    if (result.error) throw result.error;
+    return { rows: [], count: result.count ?? 0 };
+  }
   if (error) throw error;
   return { rows: data as AdminWebsiteArticleRow[], count: count ?? 0 };
 }

@@ -15,7 +15,7 @@ export type WebsiteArticle = WebsiteArticleFields & {
   id: string; slug: string; status: WebsiteArticleStatus; legacy: boolean; published_at: string | null; updated_at: string; revision: number;
 };
 export type WebsiteArticleCard = Pick<WebsiteArticle, "id" | "slug" | "category" | "title" | "excerpt" | "image" | "published_at" | "legacy">;
-export type AdminWebsiteArticleRow = Pick<WebsiteArticle, "id" | "slug" | "category" | "title" | "status" | "updated_at" | "revision">;
+export type AdminWebsiteArticleRow = Pick<WebsiteArticle, "id" | "slug" | "category" | "title" | "excerpt" | "image" | "status" | "updated_at" | "revision">;
 
 export const websiteArticlePageSize = 12;
 export const websiteArticleImageBucket = "website-article-images";
