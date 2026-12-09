@@ -82,13 +82,17 @@ html:has(.masthead-public) {
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
+.masthead-public[data-scroll-hidden="true"]:not(:has(:focus-visible)) { transform: translateY(-100%); }
+@media (prefers-reduced-motion: no-preference) {
+  .masthead-public { transition: transform 220ms ease; }
+}
 .masthead-public .header-inner { height: var(--public-header-bar); }
 .og-masthead-top { color: var(--forest); background: #dcecd34d; }
 .og-masthead-top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--public-header-top); font-size: .75rem; }
 .og-masthead-top a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 .brand-meadow-logo { position: relative; z-index: 2; }
-.masthead-public .brand-meadow-logo > img { width: clamp(124px, 11vw, 150px); }
+.masthead-public .brand-meadow-logo > img { width: clamp(146px, 12vw, 164px); }
 .masthead-public .header-inner > :is(.header-contact, .menu-toggle) { position: relative; z-index: 4; }
 .masthead-public .header-inner > nav { z-index: 4; }
 @media (min-width: 901px) {
@@ -589,13 +593,13 @@ body:has(.masthead-public) .header-contact span { display: none; }
 @media (max-width: 1080px) and (min-width: 901px) {
   .header-inner { gap: 14px; }
   .header-inner nav { gap: clamp(11px, 1.4vw, 17px); font-size: .88rem; }
-  .header-inner .brand img { width: 138px; }
+  .masthead:not(.masthead-public) .header-inner .brand img { width: 138px; }
   .header-contact { padding-inline: 12px; font-size: .83rem; white-space: nowrap; }
 }
 
 @media (max-width: 900px) {
   html:has(.masthead-public) { --public-header-top: 0px; --public-header-bar: 54px; --public-header-grass: 18px; }
-  .masthead-public .brand-meadow-logo > img { width: clamp(116px, 34vw, 138px); }
+  .masthead-public .brand-meadow-logo > img { width: clamp(126px, 37vw, 150px); }
   .og-masthead-top { display: none; }
   .masthead-public .header-contact { border-color: #3966463d; background: linear-gradient(145deg, #ffffffc9, #e1efda); box-shadow: inset 0 1px 1px #ffffffb3; color: var(--forest); }
   .masthead-public .header-contact:hover { background: #dcebd4; }

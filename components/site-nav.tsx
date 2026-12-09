@@ -18,11 +18,37 @@ const links = [
 export function SiteNav() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [hiddenOnScroll, setHiddenOnScroll] = useState(false);
   const [hoveredPath, setHoveredPath] = useState<string | null>(null);
   const header = useRef<HTMLElement>(null);
   const menu = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const publicSite = !path.startsWith("/quan-tri");
+
+  useEffect(() => {
+    setHiddenOnScroll(false);
+    if (!publicSite || open) return;
+
+    let hidden = false;
+    let scrollEdge = Math.max(0, window.scrollY);
+    function updateVisibility() {
+      const scrollY = Math.max(0, window.scrollY);
+      scrollEdge = hidden ? Math.max(scrollEdge, scrollY) : Math.min(scrollEdge, scrollY);
+
+      if (hidden) {
+        if (scrollY > 16 && scrollEdge - scrollY < 8) return;
+      } else if (scrollY - scrollEdge < 12 || scrollY < (header.current?.offsetHeight ?? 0)) {
+        return;
+      }
+
+      hidden = !hidden;
+      scrollEdge = scrollY;
+      setHiddenOnScroll(hidden);
+    }
+
+    window.addEventListener("scroll", updateVisibility, { passive: true });
+    return () => window.removeEventListener("scroll", updateVisibility);
+  }, [open, path, publicSite]);
 
   useEffect(() => {
     if (!open) return;
@@ -47,7 +73,8 @@ export function SiteNav() {
     };
   }, [open]);
 
-  return <header ref={header} className={"masthead" + (publicSite ? " masthead-public" : "")}>
+  return <header ref={header} className={"masthead" + (publicSite ? " masthead-public" : "")}
+    data-scroll-hidden={publicSite && hiddenOnScroll && !open ? "true" : undefined}>
     {publicSite && <div className="og-masthead-top">
       <div className="wrap">
         <Link href="/gioi-thieu">Chuỗi Organic Green</Link>
