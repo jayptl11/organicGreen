@@ -1,7 +1,7 @@
 export const articleCategories = {
   "kien-thuc": "Kiến thức chăn nuôi",
   "tin-tuc": "Tin tức",
-  "thong-tin-thi-truong": "Thị trường",
+  "thong-tin-thi-truong": "Thông tin thị trường",
   "tuyen-dung": "Tuyển dụng",
 } as const;
 

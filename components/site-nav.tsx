@@ -2,8 +2,8 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { ChevronDown, Menu, X } from "lucide-react";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { articleCategories, articleCategoryUrl, type ArticleCategory } from "@/lib/article-categories";
 import { catalogUrl, categories } from "@/lib/catalog";
 
@@ -11,7 +11,8 @@ const links = [
   ["/", "Trang chủ"],
   ["/gioi-thieu", "Giới thiệu"],
   ["/san-pham", "Sản phẩm"],
-  ["/kien-thuc", "Kiến thức"],
+  ["/kien-thuc", "Tin tức"],
+  ["/tuyen-dung", "Tuyển dụng"],
   ["/cong-dong", "Cộng đồng"],
   ["/lien-he", "Liên hệ"],
   ["/tai-ve", "Tải về"],
@@ -19,15 +20,28 @@ const links = [
 
 const groups = {
   "/san-pham": Object.entries(categories).map(([category, { name }]) => ({ label: name, href: catalogUrl({ danhmuc: category }) })),
-  "/kien-thuc": Object.entries(articleCategories).map(([category, label]) => ({ label, href: articleCategoryUrl(category as ArticleCategory) })),
+  "/kien-thuc": (["thong-tin-thi-truong", "kien-thuc"] as const)
+    .map(category => ({ label: articleCategories[category], href: articleCategoryUrl(category) })),
 };
 type NavGroup = keyof typeof groups;
+const compactNavigation = "(max-width: 1120px)";
 
 function NavLabel({ label }: { label: string }) {
   const { pending } = useLinkStatus();
   return <span className="admin-link-label" data-pending={pending}>
     {label}{pending && <span className="admin-nav-spinner" aria-hidden="true" />}
   </span>;
+}
+
+function ArticleNavLink({ category, label, onClick }: {
+  category: ArticleCategory; label: string; onClick: () => void;
+}) {
+  const path = usePathname();
+  const selected = useSearchParams().get("muc");
+  const current = path === "/kien-thuc" && selected === category;
+  const active = category === "tin-tuc" && (path === "/kien-thuc" || path.startsWith("/kien-thuc/")) && selected !== "tuyen-dung";
+  return <Link className="site-nav-link" href={articleCategoryUrl(category)} prefetch={false} onClick={onClick}
+    aria-current={current ? "page" : undefined} data-active={active || undefined}><NavLabel label={label} /></Link>;
 }
 
 export function SiteNav() {
@@ -94,7 +108,7 @@ export function SiteNav() {
         toggle.current?.focus({ preventScroll: true });
       }
     }
-    const compact = window.matchMedia("(max-width: 1000px)");
+    const compact = window.matchMedia(compactNavigation);
     compact.addEventListener("change", closeMenus);
     document.addEventListener("pointerdown", closeOutside);
     document.addEventListener("keydown", closeOnEscape);
@@ -116,19 +130,31 @@ export function SiteNav() {
           const current = path === href || (href !== "/" && path.startsWith(href + "/"));
           if (href === "/san-pham" || href === "/kien-thuc") {
             const expanded = activeGroup === href;
-            const id = `site-submenu${href.replace("/", "-")}`;
+            const news = href === "/kien-thuc";
+            const id = `site-submenu-${href.slice(1)}`;
+            const groupToggle = <button className="site-nav-group-toggle" type="button" aria-expanded={expanded} aria-controls={id}
+              aria-label={news ? "Chuyên mục Tin tức" : undefined}
+              data-active={(!news && current) || undefined} onClick={() => setActiveGroup(expanded ? null : href)}>
+              {!news && label}<ChevronDown size={13} aria-hidden="true" />
+            </button>;
             return <div className="site-nav-group" key={href}>
-              <button className="site-nav-group-toggle" type="button" aria-expanded={expanded} aria-controls={id}
-                data-active={current || undefined} onClick={() => setActiveGroup(expanded ? null : href)}>
-                {label} <ChevronDown size={13} aria-hidden="true" />
-              </button>
-              <div className="site-nav-submenu" id={id} hidden={!expanded}>
+              {news ? <div className="site-nav-split">
+                <Suspense fallback={<Link className="site-nav-link" href={articleCategoryUrl("tin-tuc")} prefetch={false} onClick={closeNavigation}>{label}</Link>}>
+                  <ArticleNavLink category="tin-tuc" label={label} onClick={closeNavigation} />
+                </Suspense>
+                {groupToggle}
+              </div> : groupToggle}
+              <div className={news ? "site-nav-submenu site-nav-news-menu" : "site-nav-submenu"} id={id} hidden={!expanded}>
                 {groups[href].map(item => <Link key={item.href} href={item.href} prefetch={false} onClick={closeNavigation}>
                   <NavLabel label={item.label} />
                 </Link>)}
               </div>
             </div>;
           }
+          if (href === "/tuyen-dung") return <Suspense key={href}
+            fallback={<Link className="site-nav-link" href={articleCategoryUrl("tuyen-dung")} prefetch={false} onClick={closeNavigation}>{label}</Link>}>
+            <ArticleNavLink category="tuyen-dung" label={label} onClick={closeNavigation} />
+          </Suspense>;
           return <Link key={href} href={href} className="site-nav-link"
             prefetch={hoveredPath === href && path !== href ? true : undefined}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") setHoveredPath(href); }} onClick={closeNavigation}
