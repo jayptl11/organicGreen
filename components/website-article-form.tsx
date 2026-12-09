@@ -1,7 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import {
+  Bold,
+  Ellipsis,
+  Heading2,
+  ImagePlus,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Plus,
+  Table,
+  Trash2,
+  Unlink,
+  X,
+} from "lucide-react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
@@ -10,8 +25,13 @@ import { saveWebsiteArticle, uploadWebsiteArticleImage } from "@/app/website-art
 import { websiteCategories, type WebsiteArticle } from "@/lib/website-article";
 import { ActionFeedback } from "./action-feedback";
 
-const extensions = [StarterKit.configure({ heading: { levels: [2, 3, 4] }, link: { openOnClick: false, defaultProtocol: "https" } }),
-  Image, TableKit];
+const extensions = [
+  StarterKit.configure({ heading: { levels: [2, 3, 4] }, link: { openOnClick: false, defaultProtocol: "https" } }),
+  Image,
+  TableKit,
+];
+
+type BubblePosition = { top: number; left: number };
 
 export function WebsiteArticleForm({ id, article }: { id: string; article?: WebsiteArticle }) {
   const [state, action, pending] = useActionState(saveWebsiteArticle, {});
@@ -23,14 +43,99 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
   const [uploading, setUploading] = useState(false);
   const [mediaError, setMediaError] = useState("");
   const [link, setLink] = useState<string | null>(null);
-  const editor = useEditor({ extensions, content: article?.body || "", immediatelyRender: false,
+  const [bubble, setBubble] = useState<BubblePosition | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const editorBoxRef = useRef<HTMLDivElement>(null);
+  const linkInputRef = useRef<HTMLInputElement>(null);
+  const extraToolsRef = useRef<HTMLDivElement>(null);
+  const extraToolsButton = useRef<HTMLButtonElement>(null);
+  const linkOpen = link !== null;
+
+  const editor = useEditor({
+    extensions,
+    content: article?.body || "",
+    immediatelyRender: false,
     editorProps: { attributes: { role: "textbox", "aria-label": "Nội dung bài viết", "aria-multiline": "true" } },
     onUpdate: ({ editor }) => setBody(editor.getHTML()),
   });
-  const marks = useEditorState({ editor, selector: ({ editor }) => ({
-    bold: editor?.isActive("bold"), italic: editor?.isActive("italic"), heading: editor?.isActive("heading", { level: 2 }),
-    list: editor?.isActive("bulletList"), orderedList: editor?.isActive("orderedList"), table: editor?.isActive("table"), link: editor?.isActive("link"),
-  }) });
+
+  const marks = useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      bold: editor?.isActive("bold"),
+      italic: editor?.isActive("italic"),
+      heading: editor?.isActive("heading", { level: 2 }),
+      list: editor?.isActive("bulletList"),
+      orderedList: editor?.isActive("orderedList"),
+      table: editor?.isActive("table"),
+      link: editor?.isActive("link"),
+    }),
+  });
+
+  const updateBubblePosition = useCallback(() => {
+    const box = editorBoxRef.current;
+    if (!editor || !box || linkOpen || editor.state.selection.empty || !box.contains(document.activeElement)) {
+      setBubble(null);
+      return;
+    }
+    const { from, to } = editor.state.selection;
+    if (editor.state.doc.textBetween(from, to, "").trim().length === 0) {
+      setBubble(null);
+      return;
+    }
+    try {
+      const start = editor.view.coordsAtPos(from);
+      const end = editor.view.coordsAtPos(to);
+      const boxRect = box.getBoundingClientRect();
+      const rawCenter = (start.left + end.right) / 2 - boxRect.left;
+      const clampedLeft = Math.max(120, Math.min(boxRect.width - 120, rawCenter));
+      const top = Math.max(64, Math.min(start.top, end.top) - boxRect.top - 52);
+      setBubble({ top, left: clampedLeft });
+    } catch {
+      setBubble(null);
+    }
+  }, [editor, linkOpen]);
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.on("selectionUpdate", updateBubblePosition);
+    editor.on("focus", updateBubblePosition);
+    window.addEventListener("resize", updateBubblePosition);
+    return () => {
+      editor.off("selectionUpdate", updateBubblePosition);
+      editor.off("focus", updateBubblePosition);
+      window.removeEventListener("resize", updateBubblePosition);
+    };
+  }, [editor, updateBubblePosition]);
+
+  useEffect(() => {
+    if (linkOpen) linkInputRef.current?.focus({ preventScroll: true });
+  }, [linkOpen]);
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !extraToolsRef.current?.contains(event.target)) setToolsOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [toolsOpen]);
+
+  function closeLinkEditor() {
+    setLink(null);
+    editor?.commands.focus();
+  }
+
+  function openLinkEditor() {
+    setBubble(null);
+    if (linkOpen) closeLinkEditor();
+    else setLink(editor?.getAttributes("link").href ?? "");
+  }
+
+  function applyLink() {
+    if (!link?.trim()) return;
+    if (editor?.chain().focus().setLink({ href: link.trim() }).run()) setLink(null);
+  }
 
   async function upload(file: File | undefined, coverImage: boolean) {
     if (!file || uploading || (!coverImage && !editor)) return;
@@ -71,31 +176,196 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
     </fieldset>
     <fieldset className="website-article-editor" disabled={pending}>
       <legend>Nội dung</legend>
-      <div className="website-article-toolbar" aria-label="Định dạng bài viết">
-        <button type="button" aria-pressed={marks?.bold} onClick={() => editor?.chain().focus().toggleBold().run()}>Đậm</button>
-        <button type="button" aria-pressed={marks?.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}>Nghiêng</button>
-        <button type="button" aria-pressed={marks?.heading} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>Đề mục</button>
-        <button type="button" aria-pressed={marks?.list} onClick={() => editor?.chain().focus().toggleBulletList().run()}>Danh sách</button>
-        <button type="button" aria-pressed={marks?.orderedList} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>Đánh số</button>
-        <button type="button" aria-expanded={link !== null} onClick={() => setLink(link === null ? editor?.getAttributes("link").href ?? "" : null)}>Liên kết</button>
-        {marks?.link && <button type="button" onClick={() => editor?.chain().focus().unsetLink().run()}>Gỡ liên kết</button>}
-        <button type="button" onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run()}>Chèn bảng</button>
-        {marks?.table && <>
-          <button type="button" onClick={() => editor?.chain().focus().addRowAfter().run()}>Thêm hàng</button>
-          <button type="button" onClick={() => editor?.chain().focus().deleteTable().run()}>Gỡ bảng</button>
-        </>}
-        <label className="button outline community-file">Chèn ảnh<input type="file" aria-label="Chèn ảnh vào bài" disabled={uploading}
-          accept="image/png,image/jpeg,image/webp" onChange={event => {
-            const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void upload(file, false);
-          }} /></label>
+      <div ref={editorBoxRef} className="website-article-editor-box" onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setBubble(null);
+          setToolsOpen(false);
+        }
+      }}>
+        <div className="website-article-toolbar-dock">
+          <div className="website-article-toolbar" role="toolbar" aria-label="Định dạng bài viết">
+            <div className="website-article-toolbar-group">
+              <button
+                type="button"
+                aria-pressed={marks?.bold}
+                title="Chữ đậm (Ctrl+B)"
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => editor?.chain().focus().toggleBold().run()}
+              >
+                <Bold size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>Đậm</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={marks?.italic}
+                title="Chữ nghiêng (Ctrl+I)"
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => editor?.chain().focus().toggleItalic().run()}
+              >
+                <Italic size={15} strokeWidth={2.1} aria-hidden="true" />
+                <span>Nghiêng</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={marks?.heading}
+                title="Tiêu đề mục (H2)"
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+              >
+                <Heading2 size={15} strokeWidth={2.1} aria-hidden="true" />
+                <span>Đề mục</span>
+              </button>
+            </div>
+
+            <span className="website-article-toolbar-sep" aria-hidden="true" />
+
+            <div className="website-article-toolbar-group">
+              <button
+                type="button"
+                aria-expanded={link !== null}
+                aria-pressed={Boolean(marks?.link)}
+                title="Chèn hoặc sửa liên kết"
+                onMouseDown={event => event.preventDefault()}
+                onClick={openLinkEditor}
+              >
+                <Link2 size={15} strokeWidth={2} aria-hidden="true" />
+                <span>Liên kết</span>
+              </button>
+              <label className="website-article-tool-image community-file" title="Tải và chèn ảnh vào vị trí con trỏ">
+                <ImagePlus size={15} strokeWidth={2} aria-hidden="true" />
+                <span>{uploading ? "Đang tải…" : "Chèn ảnh"}</span>
+                <input type="file" aria-label="Chèn ảnh vào bài" disabled={uploading}
+                  accept="image/png,image/jpeg,image/webp" onChange={event => {
+                    const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void upload(file, false);
+                  }} />
+              </label>
+            </div>
+
+            <span className="website-article-toolbar-sep" aria-hidden="true" />
+
+            <div className="website-article-extra-tools" ref={extraToolsRef} data-open={toolsOpen || undefined}
+              onKeyDown={event => {
+                if (event.key !== "Escape" || !toolsOpen) return;
+                event.preventDefault();
+                setToolsOpen(false);
+                extraToolsButton.current?.focus();
+              }}>
+              <button ref={extraToolsButton} className="website-article-tools-toggle" type="button"
+                aria-label="Thêm công cụ" aria-expanded={toolsOpen} aria-controls={`article-tools-${id}`}
+                onMouseDown={event => event.preventDefault()} onClick={() => { setBubble(null); setToolsOpen(value => !value); }}>
+                <Ellipsis size={15} aria-hidden="true" />
+                <span>Thêm</span>
+              </button>
+              <div id={`article-tools-${id}`} className="website-article-toolbar-group website-article-tools-menu" onClick={() => setToolsOpen(false)}>
+                <button type="button" aria-pressed={marks?.list} title="Danh sách gạch đầu dòng"
+                  onMouseDown={event => event.preventDefault()} onClick={() => editor?.chain().focus().toggleBulletList().run()}>
+                  <List size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>Danh sách</span>
+                </button>
+                <button type="button" aria-pressed={marks?.orderedList} title="Danh sách đánh số"
+                  onMouseDown={event => event.preventDefault()} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>
+                  <ListOrdered size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>Đánh số</span>
+                </button>
+                {marks?.link && <button
+                  type="button"
+                  title="Gỡ liên kết"
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => editor?.chain().focus().unsetLink().run()}
+                >
+                  <Unlink size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>Gỡ liên kết</span>
+                </button>}
+                <button
+                  type="button"
+                  title="Chèn bảng 3×2"
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run()}
+                >
+                  <Table size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>Chèn bảng</span>
+                </button>
+                {marks?.table && <>
+                  <button
+                    type="button"
+                    title="Thêm hàng bên dưới"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => editor?.chain().focus().addRowAfter().run()}
+                  >
+                    <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Thêm hàng</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="website-article-tool-danger"
+                    title="Gỡ bảng"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => editor?.chain().focus().deleteTable().run()}
+                  >
+                    <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Gỡ bảng</span>
+                  </button>
+                </>}
+              </div>
+            </div>
+          </div>
+
+          {link !== null && <div className="website-article-link-row">
+            <label className="field">Địa chỉ liên kết
+              <input
+                ref={linkInputRef}
+                type="text"
+                value={link}
+                placeholder="https://…"
+                onChange={event => setLink(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === "Enter") { event.preventDefault(); applyLink(); }
+                  else if (event.key === "Escape") { event.preventDefault(); closeLinkEditor(); }
+                }}
+              />
+            </label>
+            <button className="button outline" type="button" disabled={!link.trim()} onClick={applyLink}>Chèn liên kết</button>
+            <button className="website-article-link-close" type="button" aria-label="Đóng ô nhập liên kết" onClick={closeLinkEditor}>
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>}
+        </div>
+
+        {bubble && <div
+          className="website-article-bubble"
+          role="toolbar"
+          aria-label="Định dạng nhanh vùng chọn"
+          style={{ top: bubble.top, left: bubble.left }}
+          onMouseDown={event => event.preventDefault()}
+        >
+          <button type="button" aria-pressed={marks?.bold} title="Đậm" aria-label="Đậm"
+            onClick={() => editor?.chain().focus().toggleBold().run()}>
+            <Bold size={15} strokeWidth={2.3} aria-hidden="true" />
+          </button>
+          <button type="button" aria-pressed={marks?.italic} title="Nghiêng" aria-label="Nghiêng"
+            onClick={() => editor?.chain().focus().toggleItalic().run()}>
+            <Italic size={15} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+          <button type="button" aria-pressed={marks?.heading} title="Đề mục" aria-label="Đề mục"
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>
+            <Heading2 size={15} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+          <button type="button" aria-pressed={marks?.list} title="Danh sách" aria-label="Danh sách"
+            onClick={() => editor?.chain().focus().toggleBulletList().run()}>
+            <List size={15} strokeWidth={2.1} aria-hidden="true" />
+          </button>
+          <button type="button" aria-pressed={Boolean(marks?.link)} title="Liên kết" aria-label="Liên kết"
+            onClick={openLinkEditor}>
+            <Link2 size={15} strokeWidth={2.1} aria-hidden="true" />
+          </button>
+          {marks?.link && <button type="button" title="Gỡ liên kết" aria-label="Gỡ liên kết"
+            onClick={() => editor?.chain().focus().unsetLink().run()}>
+            <Unlink size={15} strokeWidth={2.1} aria-hidden="true" />
+          </button>}
+        </div>}
+
+        <EditorContent editor={editor} className="legacy-body website-article-content" />
       </div>
-      {link !== null && <div className="website-article-link-row">
-        <label className="field">Địa chỉ liên kết<input type="text" value={link} placeholder="https://…" onChange={event => setLink(event.target.value)} /></label>
-        <button className="button outline" type="button" disabled={!link.trim()} onClick={() => {
-          if (editor?.chain().focus().setLink({ href: link.trim() }).run()) setLink(null);
-        }}>Chèn liên kết</button>
-      </div>}
-      <EditorContent editor={editor} className="legacy-body website-article-content" />
     </fieldset>
     {uploading && <p className="dim" role="status">Đang tải ảnh…</p>}
     {mediaError && <p className="form-message error-message" role="alert">{mediaError}</p>}
