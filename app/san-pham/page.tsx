@@ -44,7 +44,7 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
         <p className="dim" role="status">{matches.length} sản phẩm{animal && Object.hasOwn(animals, animal) ? " · " + animals[animal as keyof typeof animals] : ""}{stage ? " · " + stage : ""}</p>
         {hasFilters && <Link className="inline-link" href={categoryLink} scroll={false}>Bỏ bộ lọc</Link>}
       </div>}
-      {shown.length ? <div className="product-grid">{shown.map((item) => <ProductCard item={item} key={item.id} />)}</div>
+      {shown.length ? <div className="product-grid">{shown.map((item, index) => <ProductCard item={item} key={item.id} eager={index === 0} />)}</div>
         : <section className="empty catalog-empty">
           <h2>{available.length ? "Không tìm thấy sản phẩm phù hợp" : "Danh mục này chưa có sản phẩm"}</h2>
           <p>{available.length ? "Thử từ khóa khác hoặc xem lại các sản phẩm trong danh mục." : "Bạn có thể xem các danh mục khác hoặc liên hệ Organic Green để được hỗ trợ."}</p>
