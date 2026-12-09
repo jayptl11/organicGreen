@@ -6,6 +6,7 @@ import { requireAdmin, signInAdmin, signOutAdmin } from "@/lib/auth";
 import { leadStatuses, productStatuses, labelFor, type LeadStatus, type ProductImageView, type ProductStatus } from "@/lib/catalog";
 import { addLead, changeLeadStatus, deleteProduct, productForAdmin, publishedProduct, saveProduct, uuid } from "@/lib/data";
 import { publicProductTag } from "@/lib/public-product-cache";
+import { acceptPublicForm } from "@/lib/public-form-limit";
 import { field, parseProduct } from "@/lib/validation";
 import { productImageLimit, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
 
@@ -23,6 +24,7 @@ export async function requestConsultation(_state: ActionResult, form: FormData):
   if (!/^\+?\d{8,15}$/.test(phone)) return { error: "Nhập số điện thoại hợp lệ." };
   if (label.length > 220 || message.length > 1000 || slug.length > 160) return { error: "Thông tin vượt quá độ dài cho phép." };
   try {
+    if (!await acceptPublicForm("consultation")) return { error: "Bạn đã gửi nhiều yêu cầu. Vui lòng thử lại sau ít phút." };
     const product = slug ? await publishedProduct(slug) : null;
     await addLead({
       name, phone, product_id: product?.id || null, product_label: product ? labelFor(product) : label || null,
@@ -124,7 +126,7 @@ export async function deleteProductAction(_state: ActionResult, form: FormData):
   revalidatePath("/san-pham/[slug]", "page");
   revalidatePath("/sitemap.xml");
   const query = new URLSearchParams();
-  for (const name of ["danhmuc", "trangthai", "q"]) {
+  for (const name of ["danhmuc", "trangthai", "q", "trang"]) {
     const value = field(form, name).slice(0, 160);
     if (value) query.set(name, value);
   }

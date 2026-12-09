@@ -10,7 +10,9 @@ const jar = vi.hoisted(() => new Map<string, { value: string }>());
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (key: string) => jar.get(key), set: (key: string, value: string) => jar.set(key, { value }) }),
 }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn(), unstable_cache: (callback: unknown) => callback,
+}));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(url); } }));
 vi.mock("node:sqlite", async (original) => {
   const sqlite = await original<typeof import("node:sqlite")>();

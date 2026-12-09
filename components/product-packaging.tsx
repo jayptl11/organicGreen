@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getImageProps } from "next/image";
 import { motion, useReducedMotion } from "motion/react";
 import type { Product, ProductImage } from "@/lib/catalog";
 import { packagingArtwork, productImages } from "@/lib/packaging";
@@ -8,11 +9,27 @@ import { packagingArtwork, productImages } from "@/lib/packaging";
 type Pack = Pick<Product, "code" | "image_url" | "images">;
 const sides = { front: "Mặt trước", back: "Mặt sau" } as const;
 
-export function ProductImageDisplay({ image, code, lazy = false }: { image: ProductImage; code: string; lazy?: boolean }) {
+function canResize(url: string) {
+  if (/^\/assets\/[a-z0-9/_-]+\.(webp|png|jpg)$/i.test(url)) return true;
+  const configured = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!configured) return false;
+  try {
+    const src = new URL(url);
+    return src.origin === new URL(configured).origin && !src.search && !src.hash &&
+      /^\/storage\/v1\/object\/public\/product-images\/[a-z0-9_-]+\.(webp|png|jpg)$/i.test(src.pathname);
+  } catch { return false; }
+}
+
+export function ProductImageDisplay({ image, code, lazy = false, thumbnail = false }: {
+  image: ProductImage; code: string; lazy?: boolean; thumbnail?: boolean;
+}) {
   const print = image.crop ? packagingArtwork(image.url) : null;
-  const loading = lazy ? "lazy" : "eager";
+  const loading: "lazy" | "eager" = lazy ? "lazy" : "eager";
   const alt = image.view === "photo" ? `Ảnh sản phẩm ${code}` : `${sides[image.view]} bao bì ${code}`;
-  if (!print && image.view === "photo") return <img src={image.url} alt={alt} loading={loading} />;
+  const sized = thumbnail && canResize(image.url) ? getImageProps({ src: image.url, alt, loading, width: print?.width ?? 480,
+    height: print?.height ?? 480, sizes: print ? "(max-width: 700px) 68vw, 540px" : "(max-width: 700px) 42vw, 320px" }).props : null;
+  const source = { src: sized?.src ?? image.url, srcSet: sized?.srcSet, sizes: sized?.sizes, alt, loading, decoding: "async" as const };
+  if (!print && image.view === "photo") return <img {...source} />;
 
   const start = print?.edges[image.crop === "back" ? 2 : 0] ?? 0;
   const end = print?.edges[image.crop === "back" ? 3 : 1] ?? 1;
@@ -22,7 +39,7 @@ export function ProductImageDisplay({ image, code, lazy = false }: { image: Prod
   return <span className={"og-pack" + (image.view === "photo" ? " og-pack-flat" : "")}>
     <span className="og-pack-shape" style={{ backgroundColor: print?.paper }}>
       <span className={print ? "og-pack-print" : "og-pack-print og-pack-print-single"}>
-        <img src={image.url} width={print?.width} height={print?.height} loading={loading} alt={alt}
+        <img {...source} width={print?.width} height={print?.height}
           style={print ? {
             width: `${100 * print.width / faceWidth}%`, height: `${100 * print.height / faceHeight}%`,
             left: `${-100 * start / faceWidth}%`, top: `${-100 * print.top / faceHeight}%`,
@@ -32,9 +49,9 @@ export function ProductImageDisplay({ image, code, lazy = false }: { image: Prod
   </span>;
 }
 
-export function ProductPicture({ item, lazy = false }: { item: Pack; lazy?: boolean }) {
+export function ProductPicture({ item, lazy = false, thumbnail = false }: { item: Pack; lazy?: boolean; thumbnail?: boolean }) {
   const [image] = productImages(item);
-  return image ? <ProductImageDisplay image={image} code={item.code} lazy={lazy} /> :
+  return image ? <ProductImageDisplay image={image} code={item.code} lazy={lazy} thumbnail={thumbnail} /> :
     <span className="dim">Chưa có ảnh sản phẩm</span>;
 }
 

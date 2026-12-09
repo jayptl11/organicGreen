@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { after } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { publicCommunityFeedTag, publicCommunityJournalTag } from "./public-community-cache";
 import type { AIReview, ReviewKind, ReviewVerdict } from "./ai-config";
 import { askAI, type AIMedia } from "./ai-provider";
 import { decryptAIKey, localAIStore, localAITransaction, localIncrement, localUsage, readAISettings, usageWindows, type StoredAISettings } from "./ai-store";
@@ -154,6 +155,8 @@ export async function runAIReview(target: Target, retry = false) {
   revalidatePath("/quan-tri/kiem-duyet");
   revalidatePath("/quan-tri/kiem-duyet/[id]", "page");
   if (published) {
+    revalidateTag(publicCommunityFeedTag, { expire: 0 });
+    revalidateTag(publicCommunityJournalTag, { expire: 0 });
     revalidatePath("/");
     revalidatePath("/cong-dong");
     revalidatePath("/cong-dong/bai-cua-toi");

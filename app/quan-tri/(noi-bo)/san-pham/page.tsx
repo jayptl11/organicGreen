@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AdminProductActions } from "@/components/admin-product-actions";
-import { categories, dupeKey, param, productStatuses, type Query } from "@/lib/catalog";
-import { allProducts } from "@/lib/data";
+import { categories, param, productStatuses, type Query } from "@/lib/catalog";
+import { productsForAdmin } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Quản lý sản phẩm" };
 
@@ -12,9 +12,15 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
   const status = param(query, "trangthai");
   const search = param(query, "q");
   const outcome = param(query, "thao-tac");
-  const products = (await allProducts()).filter((item) =>
-    !item.deleted_at && (!category || item.category === category) && (!status || item.status === status) &&
-    (!search || dupeKey(item.name + " " + item.code).includes(dupeKey(search))));
+  const pageSize = 25;
+  const page = Math.max(1, Math.min(10000, Number.parseInt(param(query, "trang"), 10) || 1));
+  const rows = await productsForAdmin({ category, status, search, offset: (page - 1) * pageSize, limit: pageSize + 1 });
+  const products = rows.slice(0, pageSize);
+  const filters = { danhmuc: category, trangthai: status, q: search, trang: page > 1 ? String(page) : "" };
+  function pageUrl(number: number) {
+    const params = new URLSearchParams(Object.entries({ ...filters, trang: number > 1 ? String(number) : "" }).filter(([, value]) => value));
+    return "/quan-tri/san-pham" + (params.size ? "?" + params : "");
+  }
   return <>
     <div className="section-heading">
       <h1>Quản lý sản phẩm</h1>
@@ -43,8 +49,12 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
         <td><Link className="inline-link" href={"/quan-tri/san-pham/" + product.id}>{product.name}</Link></td>
         <td>{categories[product.category].name}</td><td><span className="tag">{productStatuses[product.status]}</span></td>
         <td className="admin-product-actions-cell"><AdminProductActions product={{ id: product.id, code: product.code, updated_at: product.updated_at }}
-          filters={{ danhmuc: category, trangthai: status, q: search }} /></td>
+          filters={filters} /></td>
       </tr>)}</tbody>
     </table></div> : <div className="empty"><p>Chưa có sản phẩm phù hợp.</p></div>}
+    {(page > 1 || rows.length > pageSize) && <nav className="filters pager" aria-label="Trang sản phẩm quản trị">
+      {page > 1 && <Link className="chip" href={pageUrl(page - 1)}>← Trang trước</Link>}
+      {rows.length > pageSize && <Link className="chip" href={pageUrl(page + 1)}>Trang sau →</Link>}
+    </nav>}
   </>;
 }

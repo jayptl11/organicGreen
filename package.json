@@ -33,5 +33,8 @@
     "@types/react-dom": "^19.0.0",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "exceljs": { "unzipper": "0.12.5" }
   }
 }

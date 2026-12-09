@@ -9,10 +9,10 @@ import { SiteEditor } from "@/components/site-editor";
 import { adminSession } from "@/lib/auth";
 import { partnerSession } from "@/lib/community-auth";
 import { postExcerpt, postLabel, postPath, topics, type PublicPost } from "@/lib/community";
-import { communityFeed } from "@/lib/community-data";
 import { localDemo } from "@/lib/config";
 import { partnerRegistrationAvailable } from "@/lib/partner-applications";
-import { readPublicProducts } from "@/lib/public-product-cache";
+import { readPublicProductCards } from "@/lib/public-product-cache";
+import { readPublicCommunityJournal } from "@/lib/public-community-cache";
 import type { SectionContent } from "@/lib/site-content";
 import { readSection } from "@/lib/site-content-data";
 import "./home.css";
@@ -75,7 +75,7 @@ function HomeJournal({ featured, more }: { featured: PublicPost; more: PublicPos
 }
 
 async function HomeProductSections({ journey }: { journey: SectionContent<"home-journey"> }) {
-  const products = await readPublicProducts();
+  const products = await readPublicProductCards();
   const feedFacets = products.filter(({ category }) => category === "thuc-an")
     .map(({ animal, stage, group_name, code, name, slug, image_url, images }) =>
       ({ animal, stage, group: group_name, preview: { code, name, slug, image_url, images, group_name } }));
@@ -89,7 +89,7 @@ async function HomeProductSections({ journey }: { journey: SectionContent<"home-
 
 async function HomeCommunitySections({ admin }: { admin: boolean }) {
   const [[featured, ...more], partner] = await Promise.all([
-    communityFeed({ limit: 3 }).catch(() => []),
+    readPublicCommunityJournal().catch(() => []),
     !admin && partnerRegistrationAvailable() ? partnerSession().catch(() => undefined) : undefined,
   ]);
   return <>

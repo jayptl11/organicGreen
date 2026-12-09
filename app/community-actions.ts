@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { scheduleAIReview } from "@/lib/ai-moderation";
 import { acceptPartnerInvite, invitePartner, partnerSession, requirePartner, setPartnerAccess, signInPartner, signOutPartner } from "@/lib/community-auth";
@@ -15,6 +15,8 @@ import { uuid } from "@/lib/data";
 import { dupeKey } from "@/lib/catalog";
 import { field, imageFile } from "@/lib/validation";
 import { applyAsPartner, reviewPartnerApplication } from "@/lib/partner-applications";
+import { publicCommunityFeedTag, publicCommunityJournalTag } from "@/lib/public-community-cache";
+import { acceptPublicForm } from "@/lib/public-form-limit";
 
 export type CommunityState = { error?: string; message?: string; inviteLink?: string };
 const emailAddress = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -25,6 +27,8 @@ function reason(error: unknown) {
 }
 
 function refreshCommunity() {
+  updateTag(publicCommunityFeedTag);
+  updateTag(publicCommunityJournalTag);
   revalidatePath("/");
   revalidatePath("/cong-dong");
   revalidatePath("/cong-dong/bai-viet/[slug]", "page");
@@ -64,6 +68,7 @@ export async function submitPartnerApplicationAction(_state: CommunityState, for
   if (farm.length > 100) return { error: "Tên trang trại tối đa 100 ký tự." };
   try {
     if (await partnerSession()) return { error: "Bạn đã đăng nhập bằng tài khoản đối tác." };
+    if (!await acceptPublicForm("partner-application")) return { error: "Bạn đã gửi nhiều yêu cầu. Vui lòng thử lại sau ít phút." };
     await applyAsPartner({ display_name: name, email, phone, farm_name: farm });
   } catch {
     return { error: "Chưa gửi được đăng ký. Vui lòng thử lại sau." };
@@ -146,6 +151,7 @@ export async function partnerAccessAction(_state: CommunityState, form: FormData
   if (!uuid.test(id) || (value !== "on" && value !== "off")) return { error: "Yêu cầu không hợp lệ." };
   try {
     await setPartnerAccess(id, value === "on");
+    refreshCommunity();
     revalidatePath("/quan-tri/doi-tac");
     return { message: value === "on" ? "Đã bật quyền đăng." : "Đã tắt quyền đăng." };
   } catch {
@@ -307,6 +313,7 @@ export async function likeAction(_state: CommunityState, form: FormData): Promis
   }
   try {
     await setCommunityLike(id, liked === "on");
+    updateTag(publicCommunityFeedTag);
     revalidatePath(postPath(slug));
     revalidatePath("/cong-dong");
     revalidatePath("/cong-dong/doi-tac/[id]", "page");

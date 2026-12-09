@@ -1,10 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { requireAdmin } from "./auth";
 import { localDemo } from "./config";
 import { localAcceptInvite, localInvite, localPartner, localPartnerLogin, localPartners, localSetPartner } from "./community-local";
-import { authenticatedDatabase, serviceDatabase } from "./supabase";
+import { authenticatedDatabase, authenticatedUser, serviceDatabase } from "./supabase";
 import type { Partner } from "./community";
 
 const cookieName = "og_demo_partner";
@@ -21,7 +22,7 @@ async function setLocalPartnerCookie(id: string) {
   });
 }
 
-export async function partnerSession(): Promise<Partner | null> {
+export const partnerSession = cache(async function partnerSession(): Promise<Partner | null> {
   if (localDemo()) {
     const [id, expires, signed] = ((await cookies()).get(cookieName)?.value || "").split(".");
     if (!signed || !(Number(expires) > Date.now())) return null;
@@ -33,12 +34,12 @@ export async function partnerSession(): Promise<Partner | null> {
   }
   const db = await authenticatedDatabase();
   if (!db) return null;
-  const { data: { user } } = await db.auth.getUser();
+  const user = await authenticatedUser();
   if (!user) return null;
   const { data, error } = await db.from("community_partners").select(fields).eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (error) throw error;
   return data as Partner | null;
-}
+});
 
 export async function requirePartner() {
   const partner = await partnerSession();
@@ -68,10 +69,13 @@ export async function signOutPartner() {
   else await (await authenticatedDatabase())?.auth.signOut({ scope: "local" });
 }
 
-export async function partnersForAdmin() {
+export async function partnersForAdmin(ids?: string[]) {
   const session = await requireAdmin();
-  if (session.demo) return localPartners();
-  const { data, error } = await session.db.from("community_partners").select(fields).order("display_name");
+  if (ids && !ids.length) return [];
+  if (session.demo) return localPartners().filter(partner => !ids || ids.includes(partner.user_id));
+  let lookup = session.db.from("community_partners").select(fields).order("display_name");
+  if (ids) lookup = lookup.in("user_id", ids);
+  const { data, error } = await lookup;
   if (error) throw error;
   return data as Partner[];
 }

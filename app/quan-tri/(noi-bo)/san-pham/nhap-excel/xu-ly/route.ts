@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { adminSession } from "@/lib/auth";
-import { allProducts, importProducts } from "@/lib/data";
+import { importProductMatches, importProducts } from "@/lib/data";
 import { publicProductTag } from "@/lib/public-product-cache";
 import { readProducts } from "@/lib/excel";
 import type { ImportResult, PreviewRow } from "@/lib/excel-columns";
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   }
   if (checked.errors.length) return result({ errors: checked.errors }, 422);
   try {
-    const products = await allProducts();
+    const products = await importProductMatches(checked.products.map(({ product }) => product.code));
     const deletedCodes = new Set(products.filter(({ deleted_at }) => deleted_at).map(({ code }) => code));
     const archivedRows = checked.products.filter(({ product }) => deletedCodes.has(product.code));
     if (archivedRows.length) return result({ errors: archivedRows.map(({ row, product }) =>
@@ -49,7 +49,10 @@ export async function POST(request: Request) {
       const imported = await importProducts(checked.products.map(({ product }) => product));
       revalidateTag(publicProductTag, { expire: 0 });
       revalidatePath("/quan-tri/san-pham");
+      revalidatePath("/");
       revalidatePath("/san-pham");
+      revalidatePath("/san-pham/[slug]", "page");
+      revalidatePath("/sitemap.xml");
       return result({ imported });
     }
     const existing = new Set(products.map(({ code }) => code));

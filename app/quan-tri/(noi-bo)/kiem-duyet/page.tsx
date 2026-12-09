@@ -5,6 +5,7 @@ import { AIReviewResult } from "@/components/ai-review-result";
 import { ModerateCommentForm } from "@/components/community-forms";
 import { commentsForAdmin, communityPostsForAdmin } from "@/lib/community-data";
 import { partnersForAdmin } from "@/lib/community-auth";
+import { requireAdmin } from "@/lib/auth";
 import { aiReviews } from "@/lib/ai-moderation";
 import { readAISettings } from "@/lib/ai-store";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
@@ -14,6 +15,7 @@ export const metadata: Metadata = { title: "Kiểm duyệt cộng đồng" };
 const tabs = [["", "Bài chờ duyệt"], ["tat-ca", "Tất cả bài"], ["binh-luan", "Bình luận"]];
 
 export default async function ModerationQueue({ searchParams }: { searchParams: Promise<Query> }) {
+  await requireAdmin();
   const query = await searchParams;
   const tab = param(query, "muc");
   const rawStatus = param(query, "trangthai");
@@ -21,11 +23,15 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
   const pageSize = 25;
   const page = Math.max(1, Math.min(10000, Number.parseInt(param(query, "trang"), 10) || 1));
   const offset = (page - 1) * pageSize;
-  const posts = tab === "binh-luan" ? [] : await communityPostsForAdmin(tab === "tat-ca" ? "all" : "pending", offset, pageSize + 1);
-  const comments = tab === "binh-luan" ? await commentsForAdmin(status, offset, pageSize + 1) : [];
-  const [partners, reviews, ai] = await Promise.all([posts.length ? partnersForAdmin() : [],
-    aiReviews(tab === "binh-luan" ? "comment" : "post", (tab === "binh-luan" ? comments : posts).map(({ id }) => id)).catch(() => new Map()),
-    readAISettings().catch(() => null)]);
+  const [posts, comments, ai] = await Promise.all([
+    tab === "binh-luan" ? [] : communityPostsForAdmin(tab === "tat-ca" ? "all" : "pending", offset, pageSize + 1),
+    tab === "binh-luan" ? commentsForAdmin(status, offset, pageSize + 1) : [],
+    readAISettings().catch(() => null),
+  ]);
+  const [partners, reviews] = await Promise.all([
+    posts.length ? partnersForAdmin([...new Set(posts.slice(0, pageSize).map(({ author_id }) => author_id))]) : [],
+    aiReviews(tab === "binh-luan" ? "comment" : "post", (tab === "binh-luan" ? comments : posts).slice(0, pageSize).map(({ id }) => id)).catch(() => new Map()),
+  ]);
   const authors = new Map(partners.map((partner) => [partner.user_id, partner.display_name]));
   const aiEnabled = Boolean(ai && ai.moderation_mode !== "off");
   const hasNext = posts.length > pageSize || comments.length > pageSize;

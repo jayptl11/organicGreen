@@ -474,7 +474,7 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-community :is(.sidebar-panel, .community-composer) { padding: 18px; background: #fff; border: 1px solid #e1e5e3; }
 .og-community .sidebar-panel h2 { font-size: 1.25rem; }
 .og-community .og-public-segments { background: #f1f3f2; }
-.og-community .community-composer summary { background: #f1f3f2; color: #202323; }
+.og-community .community-composer-toggle { background: #f1f3f2; color: #202323; }
 .og-article-heading { background: #e8eedb; text-align: center; padding: clamp(21px, 4.5vw, 55px) 0; }
 .og-article-heading .crumb { justify-content: center; }
 .og-article-heading h1 { max-width: 860px; margin: 12px auto 14px; font-size: clamp(2.3rem, 5.4vw, 4.65rem); text-wrap: balance; }
@@ -500,9 +500,8 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-write .community-editor { max-width: 830px; margin-inline: auto; padding: clamp(16px, 4vw, 35px); }
 
 .community-composer { padding: clamp(12px, 2.4vw, 25px); }
-.community-composer summary { display: flex; align-items: center; gap: 10px; min-height: 47px; padding: 8px 15px; border-radius: 999px; color: var(--action); background: var(--leaf); font-weight: 700; cursor: pointer; list-style: none; }
-.community-composer summary::-webkit-details-marker { display: none; }
-.community-composer[open] summary { margin-bottom: 16px; }
+.community-composer-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 47px; padding: 8px 15px; border: 0; border-radius: 999px; color: var(--action); background: var(--leaf); font-weight: 700; text-align: left; }
+.community-composer-toggle[aria-expanded="true"] { margin-bottom: 16px; }
 .community-member-nav { display: none; }
 .skip-visual, .community-file input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .community-file { position: relative; cursor: pointer; }
@@ -572,7 +571,7 @@ body:has(.masthead-public) .header-contact span { display: none; }
 
 @media (max-width: 700px) {
   .partner-admin-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .community-composer summary { min-height: 44px; }
+  .community-composer-toggle { min-height: 44px; }
   .community-member-nav { display: flex; flex-wrap: wrap; gap: 8px; }
   .community-member-sidebar { display: none; }
 }

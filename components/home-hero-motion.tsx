@@ -5,7 +5,7 @@ import { animate } from "motion";
 
 function openingVideo(url: string) {
   if (url !== "/assets/home/organic-green-30s.mp4") return url;
-  return window.matchMedia("(max-width: 700px)").matches ? "/assets/home/organic-green-30s-480p.mp4" : "/assets/home/organic-green-30s-720p.mp4";
+  return window.matchMedia("(max-width: 700px)").matches ? "/assets/home/organic-green-30s-480p.mp4?v=1" : "/assets/home/organic-green-30s-720p.mp4?v=1";
 }
 
 export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster: string }) {
@@ -96,8 +96,13 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
   const visible = onScreen && pageVisible && !unavailable;
   useEffect(() => {
     if (!visible || !posterReady || source || !videoUrl) return;
-    const frame = window.requestAnimationFrame(() => setSource(openingVideo(videoUrl)));
-    return () => window.cancelAnimationFrame(frame);
+    const start = () => setSource(openingVideo(videoUrl));
+    if (typeof window.requestIdleCallback === "function") {
+      const job = window.requestIdleCallback(start, { timeout: 800 });
+      return () => window.cancelIdleCallback(job);
+    }
+    const job = window.setTimeout(start, 180);
+    return () => window.clearTimeout(job);
   }, [visible, posterReady, source, videoUrl]);
 
   const running = Boolean(source) && visible;
@@ -115,7 +120,8 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
   }, [running]);
 
   return <div className="og-home-hero-media" ref={background} aria-hidden="true">
-    <img ref={posterImage} src={poster} alt="" fetchPriority="high" onLoad={() => setPosterReady(true)} onError={() => setPosterReady(true)} />
+    <img ref={posterImage} src={poster === "/assets/home/organic-green-35s-poster.webp" ? `${poster}?v=1` : poster}
+      alt="" fetchPriority="high" onLoad={() => setPosterReady(true)} onError={() => setPosterReady(true)} />
     <video ref={video} src={source} autoPlay={running} muted loop playsInline preload={running ? "auto" : "none"}
       data-ready={hasFrame && !unavailable} onPlaying={() => setHasFrame(true)}
       onCanPlay={(event) => {

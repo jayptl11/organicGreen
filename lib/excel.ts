@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { validateZip } from "../scripts/validate-zip.cjs";
 import { excelColumns, sheetName } from "./excel-columns";
 import { animals, categories, dupeKey, type ProductInput } from "./catalog";
 import { codeKey, parseProduct } from "./validation";
@@ -9,6 +10,7 @@ const categoryCodes = new Map(Object.entries(categories).map(([code, category]) 
 const animalCodes = new Map(Object.entries(animals).map(([code, label]) => [optionLabel(label), code]));
 
 export async function readProducts(buffer: ArrayBuffer) {
+  await validateZip(Buffer.from(buffer));
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
   const sheet = workbook.getWorksheet(sheetName);

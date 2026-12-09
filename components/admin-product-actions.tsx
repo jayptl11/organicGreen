@@ -5,7 +5,7 @@ import { useActionState, useRef } from "react";
 import { deleteProductAction } from "@/app/actions";
 import type { Product } from "@/lib/catalog";
 
-type Filters = { danhmuc: string; trangthai: string; q: string };
+type Filters = { danhmuc: string; trangthai: string; q: string; trang: string };
 
 export function AdminProductActions({ product, filters }: {
   product: Pick<Product, "id" | "code" | "updated_at">;

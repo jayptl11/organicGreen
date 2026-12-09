@@ -41,6 +41,8 @@ export type Product = ProductInput & {
   deleted_at?: string | null;
 };
 
+export type ProductCardData = Pick<Product, "id" | "slug" | "code" | "name" | "category" | "animal" | "stage" | "group_name" | "image_url" | "images">;
+
 export type LeadInput = {
   name: string;
   phone: string;

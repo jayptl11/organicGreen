@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
-import type { Lead, LeadInput, LeadStatus, Product, ProductImage, ProductImageView, ProductInput, ProductStatus } from "./catalog";
+import { dupeKey, type Lead, type LeadInput, type LeadStatus, type Product, type ProductCardData, type ProductImage, type ProductImageView, type ProductInput, type ProductStatus } from "./catalog";
 import { localDemo } from "./config";
 import { requireAdmin } from "./auth";
 import { serviceDatabase, publicDatabase } from "./supabase";
@@ -21,6 +21,16 @@ export async function listProducts() {
   return data as Product[];
 }
 
+export async function listProductCards(): Promise<ProductCardData[]> {
+  if (localDemo()) return demoListProducts(true);
+  const db = publicDatabase();
+  if (!db) return [];
+  const { data, error } = await db.from("products").select("id,slug,code,name,category,animal,stage,group_name,image_url,images")
+    .eq("status", "published").is("deleted_at", null).order("code");
+  if (error) throw error;
+  return data as ProductCardData[];
+}
+
 export async function publishedProduct(slug: string) {
   if (localDemo()) return demoProduct("slug", slug, true);
   const db = publicDatabase();
@@ -32,12 +42,31 @@ export async function publishedProduct(slug: string) {
 
 type AdminProductRow = Pick<Product, "id" | "code" | "name" | "category" | "status" | "updated_at" | "deleted_at">;
 
-export async function allProducts(): Promise<AdminProductRow[]> {
+export async function productsForAdmin(filters: { category: string; status: string; search: string; offset: number; limit: number }): Promise<AdminProductRow[]> {
   const session = await requireAdmin();
-  if (session.demo) return demoListProducts(false);
-  const { data, error } = await session.db.from("products").select("id,code,name,category,status,updated_at,deleted_at").order("code");
+  const { category, status, search, offset, limit } = filters;
+  const term = dupeKey(search);
+  if (session.demo) return demoListProducts(false).filter(item => !item.deleted_at && (!category || category === item.category) &&
+    (!status || status === item.status) && dupeKey(`${item.name} ${item.code}`).includes(term)).slice(offset, offset + limit);
+  const { data, error } = await session.db.rpc("og_admin_product_page", {
+    p_category: category || null, p_status: status || null, p_term: term, p_offset: offset, p_limit: limit,
+  });
   if (error) throw error;
   return data as AdminProductRow[];
+}
+
+export async function importProductMatches(codes: string[]): Promise<Pick<Product, "code" | "deleted_at">[]> {
+  const session = await requireAdmin();
+  if (session.demo) return demoListProducts(false).filter(item => codes.includes(item.code));
+  const batches = [];
+  for (let start = 0; start < codes.length; start += 75) {
+    batches.push(session.db.from("products").select("code,deleted_at").in("code", codes.slice(start, start + 75)));
+  }
+  const results = await Promise.all(batches);
+  return results.flatMap(({ data, error }) => {
+    if (error) throw error;
+    return data;
+  });
 }
 
 export async function productForAdmin(id: string) {

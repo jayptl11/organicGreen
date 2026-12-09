@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { Menu, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +14,13 @@ const links = [
   ["/lien-he", "Liên hệ"],
   ["/tai-ve", "Tải về"],
 ];
+
+function NavLabel({ label }: { label: string }) {
+  const { pending } = useLinkStatus();
+  return <span className="admin-link-label" data-pending={pending}>
+    {label}{pending && <span className="admin-nav-spinner" aria-hidden="true" />}
+  </span>;
+}
 
 export function SiteNav() {
   const path = usePathname();
@@ -89,7 +96,7 @@ export function SiteNav() {
         {links.filter(([href]) => publicSite || (href !== "/" && href !== "/tai-ve")).map(([href, label]) => <Link key={href} href={href}
           prefetch={hoveredPath === href && path !== href ? true : undefined}
           onPointerEnter={(event) => { if (event.pointerType === "mouse") setHoveredPath(href); }} onClick={() => setOpen(false)}
-          aria-current={path === href || path.startsWith(href + "/") ? "page" : undefined}>{label}</Link>)}
+          aria-current={path === href || path.startsWith(href + "/") ? "page" : undefined}><NavLabel label={label} /></Link>)}
       </nav>
       <Link className="button header-contact"
         href="/lien-he#nhan-tu-van" onClick={() => setOpen(false)}>

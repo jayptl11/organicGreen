@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { dateInVietnam } from "@/lib/catalog";
 import { partnerProfilePath, postImagePath, postLabel, postPath, postVideoPath, topics, type PostContent, type PublicPost } from "@/lib/community";
 import { FeedInteractions, FeedText } from "./feed-interactions";
@@ -23,22 +24,38 @@ export function PostAuthor({ author, published, profile, permalink }: { author: 
   </div>;
 }
 
-export function PublicPostCard({ post, featured = false, liked = false, displayName }: {
+type FeedViewer = { likes: Set<string>; displayName?: string };
+
+async function ViewerAuthor({ post, viewer }: { post: PublicPost; viewer: Promise<string | undefined> }) {
+  return <PostAuthor author={post.author_name} published={post.published_at} profile={await viewer ? post.author_id : null} permalink={postPath(post.slug)} />;
+}
+
+async function ViewerInteractions({ post, viewer }: { post: PublicPost; viewer: Promise<FeedViewer> }) {
+  const { likes, displayName } = await viewer;
+  return <FeedInteractions id={post.id} slug={post.slug} likes={post.likes} liked={likes.has(post.id)} displayName={displayName} />;
+}
+
+export function PublicPostCard({ post, featured = false, liked = false, displayName, viewer, viewerName }: {
   post: PublicPost; featured?: boolean; liked?: boolean; displayName?: string;
+  viewer?: Promise<FeedViewer>; viewerName?: Promise<string | undefined>;
 }) {
   const url = postPath(post.slug);
   const { content } = post;
   const hasMedia = content.images.length > 0 || content.video_file || content.video;
   return <article className="feed-post" aria-label={postLabel(content)}>
     <div className="feed-copy">
-      <PostAuthor author={post.author_name} published={post.published_at} profile={displayName ? post.author_id : null} permalink={url} />
+      {viewerName ? <Suspense fallback={<PostAuthor author={post.author_name} published={post.published_at} permalink={url} />}>
+        <ViewerAuthor post={post} viewer={viewerName} />
+      </Suspense> : <PostAuthor author={post.author_name} published={post.published_at} profile={displayName ? post.author_id : null} permalink={url} />}
       <span className="tag">{post.content.images.includes("minh-hoa.webp") ? "Bài minh họa"
         : featured && post.pinned ? "Bài được ghim" : topics[post.content.topic]}</span>
       {content.title && <h2><Link href={url}>{content.title}</Link></h2>}
       {content.body && <FeedText body={content.body} />}
     </div>
     {hasMedia && <div className="feed-media"><PostPhotos id={post.id} content={content} /><PostVideo id={post.id} content={content} /></div>}
-    <FeedInteractions id={post.id} slug={post.slug} likes={post.likes} liked={liked} displayName={displayName} />
+    {viewer ? <Suspense fallback={<div className="feed-actions" aria-hidden="true"><span className="feed-action">Thả tim</span><span className="feed-action">Bình luận</span></div>}>
+      <ViewerInteractions post={post} viewer={viewer} />
+    </Suspense> : <FeedInteractions id={post.id} slug={post.slug} likes={post.likes} liked={liked} displayName={displayName} />}
   </article>;
 }
 

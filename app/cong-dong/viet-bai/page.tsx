@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PostEditor } from "@/components/community-forms";
+import { PostEditor } from "@/components/community-post-editor";
 import { PublicMasthead } from "@/components/public";
 import { requirePartner } from "@/lib/community-auth";
 import { partnerPost } from "@/lib/community-data";

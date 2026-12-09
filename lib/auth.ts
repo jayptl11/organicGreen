@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { localDemo } from "./config";
-import { authenticatedDatabase } from "./supabase";
+import { authenticatedDatabase, authenticatedUser } from "./supabase";
 
 const demoCookie = "og_demo_session";
 const demoEmail = "quantri@example.test";
@@ -26,10 +26,10 @@ export const adminSession = cache(async function adminSession() {
   }
   const db = await authenticatedDatabase();
   if (!db) return null;
-  const { data } = await db.auth.getUser();
-  if (!data.user) return null;
+  const user = await authenticatedUser();
+  if (!user) return null;
   const role = await db.rpc("is_og_admin");
-  return !role.error && role.data === true ? { demo: false as const, db, email: data.user.email || "", userId: data.user.id } : null;
+  return !role.error && role.data === true ? { demo: false as const, db, email: user.email || "", userId: user.id } : null;
 });
 
 export async function requireAdmin() {

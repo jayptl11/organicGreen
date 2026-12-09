@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { supabaseConnection } from "./config";
 
 export function publicDatabase() {
@@ -10,7 +11,7 @@ export function publicDatabase() {
   }) : null;
 }
 
-export async function authenticatedDatabase() {
+export const authenticatedDatabase = cache(async function authenticatedDatabase() {
   const config = supabaseConnection();
   if (!config) return null;
   const jar = await cookies();
@@ -26,7 +27,14 @@ export async function authenticatedDatabase() {
       },
     },
   });
-}
+});
+
+export const authenticatedUser = cache(async function authenticatedUser() {
+  const db = await authenticatedDatabase();
+  if (!db) return null;
+  const { data } = await db.auth.getUser();
+  return data.user;
+});
 
 export function serviceDatabase() {
   const config = supabaseConnection();
