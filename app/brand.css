@@ -487,10 +487,80 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .og-public .product-card .tag, .og-public .product-copy .tag { color: #244b35; background: #e6f0de; }
 
 .og-product-overview { padding-top: 28px; }
-.og-product .product-top { gap: clamp(23px, 6vw, 82px); }
-.og-product .packshot { position: relative; margin: 0; border-radius: 28px; border: 1px solid #dce6d5; box-shadow: var(--shadow-card); background: radial-gradient(ellipse at 50% 38%, #ffffff 18%, #edf5e4 94%); }
-.og-product .product-copy h1 { font-size: clamp(2.15rem, 4.1vw, 3.85rem); text-wrap: balance; }
+.og-product .product-top { gap: clamp(20px, 4.2vw, 70px); }
+.og-product .product-top-wide { grid-template-columns: minmax(0, 1.56fr) minmax(0, 1fr); gap: clamp(22px, 3vw, 44px); align-items: center; }
+.og-product .packshot { --packshot-height: clamp(190px, min(53vw, 52svh), 410px); position: relative; margin: 0; min-height: 0; padding: clamp(14px, 2.3vw, 30px); border-radius: 28px; border: 1px solid #dce6d5; box-shadow: var(--shadow-card); background: radial-gradient(ellipse at 50% 38%, #ffffff 18%, #edf5e4 94%); }
+.og-product .packshot .og-pack-gallery-view, .og-product .packshot > :is(img, .og-pack), .og-product .og-pack-visual-col > :is(img, .og-pack) { height: var(--packshot-height); }
+.og-product .packshot-with-ingredients {
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(210px, .84fr);
+  align-items: center;
+  gap: clamp(18px, 2.2vw, 30px);
+  background: radial-gradient(ellipse at 32% 40%, #ffffff 14%, #edf5e4 92%);
+}
+.og-pack-visual-col { display: grid; place-items: center; min-width: 0; }
+.og-pack-visual-col > img { width: min(100%, 340px); object-fit: contain; mix-blend-mode: multiply; filter: drop-shadow(3px 15px 14px #233c2528); }
+.og-pack-ingredients {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 6px 4px 6px clamp(18px, 2.1vw, 28px);
+  border-left: 1px solid #d5e2cc;
+}
+.og-pack-ingredients-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--forest);
+  font-family: var(--og-controls);
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.og-pack-ingredients-heading::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #2c6244 0%, #173a2a 100%);
+}
+.og-pack-ingredients-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.og-pack-ingredients-list li {
+  position: relative;
+  padding-left: 18px;
+  color: var(--ink);
+  font-size: .95rem;
+  font-weight: 500;
+  line-height: 1.44;
+  overflow-wrap: anywhere;
+}
+.og-pack-ingredients-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: .5em;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--action);
+  box-shadow: 0 0 0 3px rgba(39, 88, 62, .12);
+}
+.og-product .product-copy h1 { font-size: clamp(1.8rem, 1rem + 2.35vw, 3.4rem); text-wrap: balance; }
+.og-product .product-top-wide .product-copy h1 { font-size: clamp(1.85rem, 1rem + 1.75vw, 2.85rem); line-height: 1.13; }
+.og-product .product-copy .product-actions { margin-top: 22px; }
 .og-product-detail-blocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.og-product-detail-blocks[data-blocks="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .og-product-detail-lead {
   grid-column: 1 / -1;
   padding-bottom: 14px;
@@ -867,8 +937,17 @@ body:has(.masthead-public) .header-contact span { display: none; }
   .catalog-filter-full[data-expanded="false"] :is(.catalog-filter-options, .catalog-filter-submit) { display: none; }
 }
 
+@media (max-width: 1024px) {
+  .og-product .product-top-wide { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .og-product-detail-blocks[data-blocks="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 700px) {
-  .og-about-members, .og-about-pillars, .og-product-detail-blocks { grid-template-columns: minmax(0, 1fr); }
+  .og-about-members, .og-about-pillars, .og-product-detail-blocks, .og-product-detail-blocks[data-blocks="3"] { grid-template-columns: minmax(0, 1fr); }
+  .og-product .packshot-with-ingredients { grid-template-columns: minmax(0, 1fr); gap: 18px; background: radial-gradient(ellipse at 50% 24%, #ffffff 14%, #edf5e4 92%); }
+  .og-pack-ingredients { padding: 16px 2px 2px; border-left: 0; border-top: 1px solid #d5e2cc; gap: 10px; }
+  .og-pack-ingredients-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px; }
+  .og-pack-ingredients-list li { font-size: .88rem; }
   .knowledge-grid { grid-template-columns: minmax(0, 1fr); }
   .og-install-guide { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .og-install-heading { align-items: flex-start; }

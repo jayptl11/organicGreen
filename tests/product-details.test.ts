@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatProductDetails, parseProductDetails } from "@/lib/product-details";
+import { formatProductDetails, parseIngredientList, parseProductDetails } from "@/lib/product-details";
 import { demoProducts } from "@/lib/seed";
 
 describe("structured product details", () => {
@@ -83,5 +83,21 @@ describe("structured product details", () => {
     const reparsed = parseProductDetails(serialized, "cong-nghe");
     expect(reparsed.fields).toEqual(input);
     expect(reparsed.blocks[0].title).toBe("Thông số kỹ thuật");
+  });
+
+  it("parses ingredient copy into clean deduplicated Vietnamese list items", () => {
+    const product = demoProducts.find((item) => item.code === "1102S+")!;
+    const parsed = parseProductDetails(product.details, product.category);
+    expect(parseIngredientList(parsed.fields.ingredients)).toEqual([
+      "Ngô",
+      "Lúa mì",
+      "Cám mì",
+      "Khô đậu tương",
+      "Khoáng",
+      "Premix vitamin",
+      "Axit amin",
+      "Dầu thực vật",
+      "Đậu tương lên men",
+    ]);
   });
 });

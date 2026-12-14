@@ -209,6 +209,37 @@ export function parseProductDetails(raw: string | null | undefined, category: Ca
   return { fields, lead: leadParts, blocks, extra: extraParts };
 }
 
+export function parseIngredientList(raw: string | null | undefined): string[] {
+  if (!raw?.trim()) return [];
+  const sentences = raw
+    .replace(/\r\n?/g, "\n")
+    .split(/\n+|(?<=\.)\s+/)
+    .map((segment) =>
+      segment
+        .trim()
+        .replace(/^[-•*–—]\s*/, "")
+        .replace(/^(?:Nhãn cũng ghi|Nhãn liệt kê|Nguyên liệu gồm|Thành phần gồm)\s+/i, "")
+        .replace(/\.+$/, "")
+        .trim()
+    )
+    .filter(Boolean);
+
+  const items: string[] = [];
+  const seen = new Set<string>();
+  for (const sentence of sentences) {
+    const parts = sentence.split(/\s*[,;]\s*|\s+và\s+/i);
+    for (const part of parts) {
+      const cleaned = capitalizeFirst(part.replace(/^[-•*–—]\s*/, "").replace(/\.+$/, ""));
+      if (!cleaned) continue;
+      const key = cleaned.toLocaleLowerCase("vi-VN");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push(cleaned);
+    }
+  }
+  return items;
+}
+
 export function formatProductDetails(fields: ProductDetailFields, category: Category = "thuc-an"): string {
   const labels = detailHeadings(category);
   const parts: string[] = [];
