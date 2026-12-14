@@ -81,6 +81,15 @@ async function removeUploads(id: string, files: string[]) {
   else await serviceDatabase().storage.from(bucket).remove(files.map((file) => id + "/" + file)).catch(() => {});
 }
 
+export async function uploadGeneratedCommunityImage(id: string, file: File) {
+  const image = await imageFile(file);
+  return { filename: await uploadImage(id, image), size: image.data.length };
+}
+
+export async function discardGeneratedCommunityImage(id: string, filename: string) {
+  await removeUploads(id, [filename]);
+}
+
 export async function savePost(
   partner: Partner, id: string, slug: string, revision: number, content: PostContent,
   uploads: Awaited<ReturnType<typeof imageFile>>[],
@@ -168,7 +177,7 @@ export async function communityMediaAuthor(id: string, file: string, kind: "imag
     const partner = await partnerSession();
     if (partner?.user_id !== post.author_id && !await adminSession()) return null;
   }
-  return post.author_id;
+  return post.author_id ?? (kind === "image" ? "organic-green-ai" : null);
 }
 
 export async function readCommunityImage(id: string, file: string) {

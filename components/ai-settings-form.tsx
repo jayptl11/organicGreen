@@ -3,13 +3,17 @@
 import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
 import { saveAIAction } from "@/app/ai-actions";
 import { aiProviders, deepSeekModels, moderationModes, type AISettingsView } from "@/lib/ai-config";
+import type { AIConnection } from "@/lib/ai-connections";
+import { AIModelPicker } from "./ai-model-picker";
 
-export function AISettingsForm({ config }: { config: AISettingsView }) {
+export function AISettingsForm({ config, connections = [] }: { config: AISettingsView; connections?: AIConnection[] }) {
   const [state, action, pending] = useActionState(saveAIAction, {});
   const [provider, setProvider] = useState(config.provider);
   const [model, setModel] = useState(config.model);
   const [apiKey, setApiKey] = useState("");
   const [video, setVideo] = useState(config.capabilities.video);
+  const [connectionId, setConnectionId] = useState(config.connection_id ?? "");
+  const [credentialRevision, setCredentialRevision] = useState(0);
   useEffect(() => { if (state.saved) setApiKey(""); }, [state]);
   const deepSeek = provider === "deepseek";
   const supportsImages = !deepSeek || model !== deepSeekModels.pro;
@@ -24,9 +28,26 @@ export function AISettingsForm({ config }: { config: AISettingsView }) {
 
   return <form action={action} onSubmit={submit} className="form">
     <input type="hidden" name="revision" value={config.revision} />
+    <input type="hidden" name="use_existing_chat_key" value={!connectionId && config.hasKey && provider === config.provider ? "1" : ""} />
+    {connections.length > 0 && <label className="field">Kết nối dùng cho chat và kiểm duyệt
+      <select name="connection_id" value={connectionId} onChange={event => {
+        const id = event.target.value;
+        const next = connections.find(item => item.id === id);
+        setConnectionId(id);
+        if (next && next.provider !== "cloudflare") setProvider(next.provider);
+        if (!id) setProvider(config.provider);
+        setModel(id === config.connection_id || !id ? config.model : "");
+        if (next?.provider !== "gemini") setVideo(false);
+        setApiKey("");
+      }}>
+        <option value="">Kết nối nhập trực tiếp</option>
+        {connections.filter(item => item.provider !== "cloudflare").map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select>
+    </label>}
     <div className="fields-grid">
       <label className="field">Nhà cung cấp
-        <select name="provider" value={provider} onChange={(event) => {
+        {connectionId && <input type="hidden" name="provider" value={provider} />}
+        <select name={connectionId ? undefined : "provider"} value={provider} disabled={Boolean(connectionId)} onChange={(event) => {
           const next = event.target.value as AISettingsView["provider"];
           setProvider(next);
           setModel(next === config.provider ? config.model : next === "deepseek" ? deepSeekModels.flash : "");
@@ -34,23 +55,20 @@ export function AISettingsForm({ config }: { config: AISettingsView }) {
           if (next !== "gemini") setVideo(false);
         }}>{Object.entries(aiProviders).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </label>
-      <label className="field">Mã model
-        <input name="model" value={model} onChange={(event) => setModel(event.target.value)} list={deepSeek ? "deepseek-models" : undefined}
-          placeholder="Mã model do nhà cung cấp công bố" required maxLength={160} />
-        {deepSeek && <datalist id="deepseek-models">
-          <option value={deepSeekModels.flash} />
-          <option value={deepSeekModels.pro} />
-        </datalist>}
-      </label>
+      <AIModelPicker key={`${provider}-${connectionId}-${credentialRevision}`} kind="text" label="Mã model" value={model}
+        onChange={setModel} connectionId={connectionId || undefined} />
     </div>
-    {provider === "compatible" && <label className="field">Địa chỉ API
-      <input name="base_url" type="url" defaultValue={config.base_url} placeholder="https://api.example.com/v1" required maxLength={400} />
+    {!connectionId && provider === "compatible" && <label className="field">Địa chỉ API
+      <input name="base_url" type="url" defaultValue={config.base_url} placeholder="https://api.example.com/v1" required maxLength={400}
+        onChange={() => setCredentialRevision(value => value + 1)} />
       <small>Nhập địa chỉ gốc trước phần /chat/completions.</small>
     </label>}
-    <label className="field">API key
-      <input name="api_key" type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)}
+    {!connectionId && <label className="field">API key
+      <input name="api_key" type="password" autoComplete="off" value={apiKey} onChange={(event) => {
+        setApiKey(event.target.value); setCredentialRevision(value => value + 1);
+      }}
         placeholder={config.hasKey && provider === config.provider ? "Đã lưu key. Bỏ trống để dùng lại." : "Nhập API key mới"} maxLength={1600} />
-    </label>
+    </label>}
     <fieldset className="ai-settings-group">
       <legend>Khả năng cần kiểm tra</legend>
       <p className="dim">{supportsImages

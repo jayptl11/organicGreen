@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { submitPostAction } from "@/app/community-actions";
-import { postImagePath, topics, type PostContent } from "@/lib/community";
+import { communityTitleLimit, postImagePath, topics, type PostContent } from "@/lib/community";
 import { CommunityVideoUpload, useObjectUrl } from "./community-video-upload";
 
 function ComposerPhoto({ file, src, index, remove }: { file?: File; src?: string; index: number; remove: () => void }) {
@@ -18,6 +18,7 @@ export function PostEditor({ id: initialId, revision, initial }: { id: string; r
   const [state, action, pending] = useActionState(submitPostAction, {});
   const [draftId] = useState(initialId);
   const id = revision ? initialId : draftId;
+  const [title, setTitle] = useState(initial?.title ?? "");
   const [body, setBody] = useState(initial?.body || "");
   const [retained, setRetained] = useState(initial?.images ?? []);
   const [images, setImages] = useState<File[]>([]);
@@ -37,6 +38,10 @@ export function PostEditor({ id: initialId, revision, initial }: { id: string; r
   }}>
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="revision" value={revision} />
+    <label className="field">Tiêu đề (không bắt buộc)
+      <input name="title" type="text" maxLength={communityTitleLimit} value={title} onChange={(event) => setTitle(event.target.value)}
+        placeholder="Nhập tiêu đề bài viết" />
+    </label>
     <label className="field composer-body"><span className="skip-visual">Nội dung</span>
       <textarea name="body" rows={4} maxLength={6000} value={body} onChange={(event) => setBody(event.target.value)}
         placeholder="Bạn muốn chia sẻ gì?" />

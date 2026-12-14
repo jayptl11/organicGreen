@@ -28,8 +28,9 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
     tab === "binh-luan" ? commentsForAdmin(status, offset, pageSize + 1) : [],
     readAISettings().catch(() => null),
   ]);
+  const authorIds = [...new Set(posts.slice(0, pageSize).map(({ author_id }) => author_id).filter((id): id is string => Boolean(id && id !== "organic-green-ai")))];
   const [partners, reviews] = await Promise.all([
-    posts.length ? partnersForAdmin([...new Set(posts.slice(0, pageSize).map(({ author_id }) => author_id))]) : [],
+    authorIds.length ? partnersForAdmin(authorIds) : [],
     aiReviews(tab === "binh-luan" ? "comment" : "post", (tab === "binh-luan" ? comments : posts).slice(0, pageSize).map(({ id }) => id)).catch(() => new Map()),
   ]);
   const authors = new Map(partners.map((partner) => [partner.user_id, partner.display_name]));
@@ -72,7 +73,8 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
               {content.images.length > 0 && <span className="tag">{content.images.length} ảnh</span>}
               {(content.video_file || content.video) && <span className="tag">Video</span>}
             </div>}</td>
-          <td><Link className="inline-link" href={`/quan-tri/doi-tac/${post.author_id}`}>{authors.get(post.author_id) || "Đối tác"}</Link></td>
+          <td>{content?.ai_generated ? "Organic Green · Có AI hỗ trợ" : post.author_id ?
+            <Link className="inline-link" href={`/quan-tri/doi-tac/${post.author_id}`}>{authors.get(post.author_id) || "Đối tác"}</Link> : "—"}</td>
           <td>{content ? topics[content.topic] : "—"}</td>
           <td><span className="tag">{reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}{post.pinned ? " · Đã ghim" : ""}</span>
             {post.review_state !== "pending" || reviews.get(post.id)?.revision === post.revision ? <AIReviewResult review={reviews.get(post.id)} /> : null}</td>

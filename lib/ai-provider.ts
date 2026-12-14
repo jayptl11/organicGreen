@@ -37,8 +37,8 @@ for (const [address, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16
 const globalIPv6 = new BlockList();
 globalIPv6.addSubnet("2000::", 3, "ipv6");
 
-async function sendCustom(base: string, key: string, body: object, signal: AbortSignal) {
-  const url = new URL(`${compatibleBaseURL(base)}/chat/completions`);
+export async function callCompatibleAI(base: string, key: string, signal: AbortSignal, body?: object) {
+  const url = new URL(`${compatibleBaseURL(base)}/${body ? "chat/completions" : "models"}`);
   const addresses = await lookup(url.hostname, { all: true });
   signal.throwIfAborted();
   if (!addresses.length || addresses.some(({ address, family }) => family === 4
@@ -47,11 +47,12 @@ async function sendCustom(base: string, key: string, body: object, signal: Abort
     throw new Error("AI_ENDPOINT_INVALID");
   }
   // Connect to the validated IP while retaining the original TLS name and Host header.
-  const payload = JSON.stringify(body);
+  const payload = body ? JSON.stringify(body) : undefined;
   return new Promise<unknown>((resolve, reject) => {
-    const req = request({ hostname: addresses[0].address, port: url.port || 443, path: url.pathname, method: "POST",
+    const req = request({ hostname: addresses[0].address, port: url.port || 443, path: url.pathname, method: body ? "POST" : "GET",
       servername: url.hostname, checkServerIdentity: (_host, cert) => checkServerIdentity(url.hostname, cert), agent: false, signal,
-      headers: { host: url.host, "content-type": "application/json", authorization: `Bearer ${key}`, "content-length": Buffer.byteLength(payload) },
+      headers: { host: url.host, authorization: `Bearer ${key}`,
+        ...(payload ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } : {}) },
     }, (response) => {
       const status = response.statusCode || 502;
       if (status < 200 || status >= 300) { response.resume(); reject(new AIProviderError(status)); return; }
@@ -168,7 +169,7 @@ export async function askAI(config: Provider, key: string, input: AIRequest) {
       { type: "json_schema", json_schema: { name: "organic_green_chat", strict: true, schema: input.jsonSchema } } : undefined);
     const body = { model: config.model, messages, [config.provider === "openai" ? "max_completion_tokens" : "max_tokens"]: input.maxTokens ?? 600,
       ...(deepSeek ? { thinking: { type: "disabled" } } : {}), ...(responseFormat ? { response_format: responseFormat } : {}) };
-    const result = (config.provider === "compatible" ? await sendCustom(config.base_url, key, body, signal) :
+    const result = (config.provider === "compatible" ? await callCompatibleAI(config.base_url, key, signal, body) :
       await (await checkedFetch(endpoint, { method: "POST", signal,
         headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(body) })).json()) as
       { choices?: { message?: { content?: string } }[] };

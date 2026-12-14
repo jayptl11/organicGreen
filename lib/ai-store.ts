@@ -6,7 +6,7 @@ import { defaultAISettings, type AIConfiguration, type AISettingsView } from "./
 import { localDemo, supabaseConnection } from "./config";
 import { serviceDatabase } from "./supabase";
 
-export type StoredAISettings = AIConfiguration & { encrypted_key: string; revision: number };
+export type StoredAISettings = AIConfiguration & { encrypted_key: string; revision: number; connection_id?: string | null };
 const localState = globalThis as typeof globalThis & { organicGreenAIStore?: DatabaseSync };
 
 export function localAIStore() {
@@ -79,11 +79,13 @@ export async function readAISettings(): Promise<StoredAISettings | null> {
 export function aiSettingsView(settings: StoredAISettings | null): AISettingsView {
   if (!settings) return defaultAISettings;
   const { provider, model, base_url, capabilities, chat_enabled, moderation_mode, chat_daily_limit, moderation_daily_limit, revision } = settings;
-  return { provider, model, base_url, capabilities, chat_enabled, moderation_mode, chat_daily_limit, moderation_daily_limit, revision, hasKey: Boolean(settings.encrypted_key) };
+  return { provider, model, base_url, capabilities, chat_enabled, moderation_mode, chat_daily_limit, moderation_daily_limit, revision,
+    connection_id: settings.connection_id, hasKey: Boolean(settings.encrypted_key) };
 }
 
-export async function writeAISettings(input: AIConfiguration, encryptedKey: string, revision: number, admin: string) {
-  const updated = { ...input, encrypted_key: encryptedKey, revision: revision + 1 };
+export async function writeAISettings(input: AIConfiguration, encryptedKey: string, revision: number, admin: string, connectionId?: string | null) {
+  const updated = { ...input, encrypted_key: encryptedKey, revision: revision + 1,
+    ...(connectionId !== undefined ? { connection_id: connectionId } : {}) };
   if (localDemo()) {
     const result = revision === 0
       ? localAIStore().prepare("insert or ignore into settings values(1,?)").run(JSON.stringify(updated))
