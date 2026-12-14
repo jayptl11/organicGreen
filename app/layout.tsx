@@ -8,6 +8,7 @@ import { readChatAvailability } from "@/lib/ai-chat-availability";
 import { readSiteContact } from "@/lib/site-content-data";
 import "./globals.css";
 import "./brand.css";
+import "./public-type.css";
 
 export const revalidate = 60;
 
