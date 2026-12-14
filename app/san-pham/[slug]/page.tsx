@@ -6,11 +6,11 @@ import { Breadcrumb, ProductCard, ProductConsultLink } from "@/components/public
 import { ProductContactLinks } from "@/components/product-contact-links";
 import { ProductPackGallery, ProductPicture } from "@/components/product-packaging";
 import { ShareButton } from "@/components/share-button";
-import { animals, catalogUrl, categories, labelFor } from "@/lib/catalog";
+import { catalogUrl, categories, labelFor } from "@/lib/catalog";
 import { publicSiteOrigin } from "@/lib/config";
 import { readPublicProduct, readPublicProductCards } from "@/lib/public-product-cache";
 import { productImages } from "@/lib/packaging";
-import { parseProductDetails } from "@/lib/product-details";
+import { parseIngredientList, parseProductDetails } from "@/lib/product-details";
 
 const getProduct = cache(readPublicProduct);
 type Props = { params: Promise<{ slug: string }> };
@@ -42,33 +42,49 @@ export default async function ProductPage({ params }: Props) {
   const related = (await readPublicProductCards(product.category).catch(() => [])).filter((item) => item.id !== product.id
     && (!product.animal || item.animal === product.animal)).slice(0, 3);
   const parsedDetails = parseProductDetails(product.details, product.category);
-  const hasDetails = parsedDetails.lead.length > 0 || parsedDetails.blocks.length > 0 || parsedDetails.extra.length > 0;
+  const ingredientsBlock = parsedDetails.blocks.find((block) => block.key === "ingredients");
+  const ingredientItems = parseIngredientList(ingredientsBlock?.text);
+  const hasIngredientsPanel = ingredientItems.length > 0;
+  const remainingBlocks = hasIngredientsPanel
+    ? parsedDetails.blocks.filter((block) => block.key !== "ingredients")
+    : parsedDetails.blocks;
+  const hasDetails = parsedDetails.lead.length > 0 || remainingBlocks.length > 0 || parsedDetails.extra.length > 0;
+
+  const packVisual = hasGallery
+    ? <ProductPackGallery key={product.id} images={images} code={product.code} />
+    : <ProductPicture item={{ code: product.code, image_url: product.image_url, images }} />;
 
   return <div className="og-public og-product">
     <div className="og-public-wrap og-public-section og-product-overview">
       <Breadcrumb items={[[catalogUrl({ danhmuc: product.category }), categories[product.category].name], [null, product.code]]} />
-      <div className="product-top">
-        {hasGallery ? <div className="packshot"><ProductPackGallery key={product.id} images={images} code={product.code} /></div> :
-          <figure className="packshot"><ProductPicture item={{ code: product.code, image_url: product.image_url, images }} /></figure>}
+      <div className={"product-top" + (hasIngredientsPanel ? " product-top-wide" : "")}>
+        {hasIngredientsPanel ? (
+          <div className="packshot packshot-with-ingredients">
+            <div className="og-pack-visual-col">{packVisual}</div>
+            <aside className="og-pack-ingredients" aria-label={ingredientsBlock?.title || "Thành phần"}>
+              <p className="og-pack-ingredients-heading">{ingredientsBlock?.title || "Thành phần"}</p>
+              <ul className="og-pack-ingredients-list">
+                {ingredientItems.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </aside>
+          </div>
+        ) : hasGallery ? (
+          <div className="packshot">{packVisual}</div>
+        ) : (
+          <figure className="packshot">{packVisual}</figure>
+        )}
         <section className="product-copy">
           <span className="tag">{categories[product.category].name}</span>
           <h1>{product.name}</h1>
-          {product.summary && <p className="dim">{product.summary}</p>}
-          <dl className="product-facts">
-            <div><dt>Mã sản phẩm</dt><dd>{product.code}</dd></div>
-            {product.animal && <div><dt>Vật nuôi</dt><dd>{animals[product.animal]}</dd></div>}
-            {product.stage && <div><dt>Giai đoạn</dt><dd>{product.stage}</dd></div>}
-            {product.group_name && <div><dt>Nhóm</dt><dd>{product.group_name}</dd></div>}
-          </dl>
           <div className="product-actions"><ProductConsultLink product={product} /><ShareButton title={labelFor(product)} publicUrl={shareUrl} /></div>
           <ProductContactLinks />
         </section>
       </div>
       {hasDetails && <section className="detail-panel detail-copy">
         <h2>Thông tin sản phẩm</h2>
-        <div className="og-product-detail-blocks">
+        <div className="og-product-detail-blocks" data-blocks={remainingBlocks.length}>
           {parsedDetails.lead.map((text, index) => <div key={`lead-${index}`} className="og-product-detail-lead"><p>{text}</p></div>)}
-          {parsedDetails.blocks.map((block) => <div key={block.key} className="og-product-detail-item">
+          {remainingBlocks.map((block) => <div key={block.key} className="og-product-detail-item">
             <h3>{block.title}</h3>
             <p>{block.text}</p>
           </div>)}
