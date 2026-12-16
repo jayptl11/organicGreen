@@ -6,6 +6,7 @@ import {
   FileText,
   Globe,
   History,
+  KeyRound,
   LayoutTemplate,
   LogOut,
   Menu,
@@ -13,8 +14,9 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
+  PenTool,
   ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
   Users,
   X,
   type LucideIcon,
@@ -53,8 +55,8 @@ const navGroups: readonly AdminNavGroup[] = [
       { href: "/quan-tri/doi-tac", label: "Đối tác", icon: Users },
       { href: "/quan-tri/kiem-duyet", label: "Kiểm duyệt", icon: ShieldCheck },
       { href: "/quan-tri/lich-su-chat", label: "Lịch sử chat", icon: History },
-      { href: "/quan-tri/ai", label: "Cấu hình AI", icon: Sparkles },
-      { href: "/quan-tri/bai-viet-ai", label: "Bài viết AI", icon: Sparkles },
+      { href: "/quan-tri/ai", label: "Cấu hình AI", icon: SlidersHorizontal },
+      { href: "/quan-tri/bai-viet-ai", label: "Bài viết AI", icon: PenTool },
     ],
   },
 ];
@@ -214,6 +216,11 @@ export function AdminShell({
         </div>
 
         <div className="admin-sidebar-actions">
+          <Link href="/quan-tri/tai-khoan" className="admin-sidebar-action" aria-current={path === "/quan-tri/tai-khoan" ? "page" : undefined}
+            title={collapsed ? "Đổi mật khẩu" : undefined} onClick={() => setMobileOpen(false)}>
+            <span className="admin-sidebar-icon" aria-hidden="true"><KeyRound size={17} strokeWidth={1.9} /></span>
+            <span className="admin-sidebar-label">Đổi mật khẩu</span>
+          </Link>
           <Link href="/" className="admin-sidebar-action" title={collapsed ? "Xem website" : undefined}>
             <span className="admin-sidebar-icon" aria-hidden="true"><Globe size={17} strokeWidth={1.9} /></span>
             <span className="admin-sidebar-label">Xem website</span>

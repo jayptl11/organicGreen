@@ -7,6 +7,7 @@ import { contactDisplay, type SectionContent } from "@/lib/site-content";
 import { ContactLinkList } from "./contact-links";
 import { FarmPhoto, PublicMasthead } from "./public-layout";
 import { EditableSection, SiteEditor } from "./site-editor";
+import { ConsultationLink } from "./consultation-dialog";
 
 function refineHeading(text: string) {
   const trimmed = text.trim();
@@ -29,7 +30,7 @@ export function AboutContent({ admin, hero, story, callToAction }: {
       <EditableSection section="about-hero" content={hero}>{(value) =>
         <PublicMasthead title={<>{value.title}{value.accent && <> <em>{value.accent}</em></>}</>} crumbs={[[null, "Giới thiệu"]]}
           description={value.description} variant="scene" photo={{ src: value.photo, alt: value.alt }}>
-          <Link className="button gold" href={value.link || "/lien-he"}>{value.button} <ArrowRight size={17} aria-hidden="true" /></Link>
+          <ConsultationLink className="button gold" href={value.link || undefined}>{value.button} <ArrowRight size={17} aria-hidden="true" /></ConsultationLink>
         </PublicMasthead>}
       </EditableSection>
       <EditableSection section="about-story" content={story}>{(value) => {
@@ -51,6 +52,11 @@ export function AboutContent({ admin, hero, story, callToAction }: {
           </figure>
 
           <p className="og-about-chain-note">{value.chain}</p>
+
+          {(value.year1 || value.year2) && <dl className="og-about-milestones">
+            {value.year1 && <div><dt>{value.year1}</dt><dd>{value.milestone1}</dd></div>}
+            {value.year2 && <div><dt>{value.year2}</dt><dd>{value.milestone2}</dd></div>}
+          </dl>}
 
           <section className="og-about-mission-section" aria-labelledby="og-about-mission">
             <h2 id="og-about-mission">{refineHeading(value.missionHeading)}</h2>
@@ -81,7 +87,7 @@ export function AboutContent({ admin, hero, story, callToAction }: {
         <section className="og-public-ribbon">
           <div className="og-public-wrap">
             <div><h2>{value.title}</h2><p>{value.description}</p></div>
-            <Link className="button gold" href={value.link || "/san-pham"}>{value.button} <ArrowRight size={17} aria-hidden="true" /></Link>
+            <ConsultationLink className="button gold" href={value.link || "/san-pham"}>{value.button} <ArrowRight size={17} aria-hidden="true" /></ConsultationLink>
           </div>
         </section>}
       </EditableSection>

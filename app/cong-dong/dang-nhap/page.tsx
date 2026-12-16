@@ -17,6 +17,5 @@ export default async function PartnerLoginPage() {
         <span>Chưa có tài khoản?</span>
         <Link className="button outline" href="/cong-dong/dang-ky">Đăng ký đối tác</Link>
       </div>}
-      <Link className="inline-link error-return" href="/cong-dong">← Quay lại Cộng đồng</Link>
   </PartnerAccessLayout>;
 }

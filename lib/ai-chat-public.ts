@@ -26,9 +26,8 @@ function passages(source: Source): IndexedSource[] {
   return result;
 }
 
-const archivedPrivacy = passages({ kind: "website", title: "Chính sách bảo mật lưu trữ của website cũ",
-  href: "/chinh-sach-bao-mat", excerpt: htmlText(privacy.body) })
-  .map(entry => ({ ...entry, excerpt: `Nội dung lưu trữ từ website cũ. ${entry.excerpt}` }));
+const privacyPolicySources = passages({ kind: "website", title: "Chính sách bảo mật Organic Green",
+  href: "/chinh-sach-bao-mat", excerpt: htmlText(privacy.body) });
 
 const installSources = installGuides.map(({ id, platform, browser, steps }) => ({ kind: "website" as const,
   title: `Cài Organic Green trên ${platform}`, href: `/tai-ve#${id}-heading`,
@@ -138,6 +137,6 @@ export async function chatPublicSources(question: Question, query: Set<string>):
 
   const pages = [...company, ...home, { kind: "website" as const, title: help.title, href: "/lien-he#nhan-tu-van", excerpt: help.description },
     ...installSources].map(indexed);
-  const privacySources = /\b(bao mat|luu tru|web cu|website cu)\b/.test(question.key) ? archivedPrivacy : [];
+  const privacySources = /\b(bao mat|quyen rieng tu|du lieu ca nhan|cookie)\b/.test(question.key) ? privacyPolicySources : [];
   return bestSources([...pages, ...privacySources], query, 5);
 }

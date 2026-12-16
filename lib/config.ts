@@ -26,6 +26,12 @@ export function publicSiteOrigin() {
   } catch {}
 }
 
+export function authSiteOrigin() {
+  if (process.env.VERCEL_ENV !== "preview") return publicSiteOrigin();
+  const previewHost = (process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL)?.trim();
+  if (previewHost && /^[a-z0-9.-]+\.vercel\.app$/i.test(previewHost)) return `https://${previewHost}`;
+}
+
 function httpsUrl(input?: string) {
   if (!input) return null;
   try {

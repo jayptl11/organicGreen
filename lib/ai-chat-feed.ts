@@ -69,15 +69,22 @@ export function askChatField(field: ChatField, state: ChatConversation) {
   }
 }
 
-export function feedAnswer(state: ChatConversation, products: Product[], browse: boolean): ChatReply | null {
+export function feedAnswer(state: ChatConversation, products: Product[], browse: boolean, excluded?: string[]): ChatReply | null {
   if (!state.species) {
     state.pending = "animal";
     return { answer: askChatField("animal", state), sources: [], needsContact: false };
   }
   const { species, age, weight, stage } = state;
-  const feeds = feedFor(species, products);
+  const allFeeds = feedFor(species, products);
+  const feeds = allFeeds.filter(item => !excluded?.includes(item.code));
   const catalog = catalogueLink(species);
-  if (!feeds.length) return null;
+  const canAsk = (field: ChatField) => !state.skipped?.includes(field);
+  if (!allFeeds.length) return null;
+  if (!feeds.length) {
+    state.offered = excluded?.filter(code => allFeeds.some(item => item.code === code));
+    return { answer: "Đó là các mã mình tìm được trong danh mục hiện tại. Bạn có thể mở danh mục để xem lại từng mã.",
+      sources: [catalog], needsContact: false };
+  }
 
   const representatives = new Map<string, Product>();
   for (const product of feeds) {
@@ -88,11 +95,13 @@ export function feedAnswer(state: ChatConversation, products: Product[], browse:
   if (browse || (!age && weight === undefined && !stage)) {
     const items = byStage.slice(0, 3);
     state.offered = items.map(item => item.code);
-    const question = browse ? null : "age";
-    state.pending = question ?? undefined;
+    const fields: ChatField[] = ["age", "weight", species.key === "heo" ? "weaning" : "stage"];
+    const field = browse ? undefined : fields.find(canAsk);
+    state.pending = field;
     const lines = items.map(item => `• ${item.code} – ${item.stage || item.name}.`);
-    return { answer: [`Organic Green hiện có ${feeds.length} mã thức ăn cho ${species.label}. Một số mã theo từng giai đoạn:`, ...lines,
-      ...(question ? ["", askChatField(question, state)] : [])].join("\n"),
+    const intro = excluded?.length ? `Ngoài các mã vừa xem, bạn có thể tham khảo các mã sau cho ${species.label}:` :
+      `Organic Green hiện có ${feeds.length} mã thức ăn cho ${species.label}. Một số mã theo từng giai đoạn:`;
+    return { answer: [intro, ...lines, ...(field ? ["", askChatField(field, state)] : [])].join("\n"),
     sources: [...items.map(productLink), catalog], needsContact: false };
   }
 
@@ -112,7 +121,11 @@ export function feedAnswer(state: ChatConversation, products: Product[], browse:
   }).sort((first, second) => second.score - first.score);
 
   if (!candidates.length) {
-    const field: ChatField | undefined = weight === undefined ? "weight" : !age ? "age" : !stage ? "stage" : undefined;
+    const missing: ChatField[] = [];
+    if (weight === undefined) missing.push("weight");
+    if (!age) missing.push("age");
+    if (!stage) missing.push("stage");
+    const field = missing.find(canAsk);
     state.pending = field;
     state.offered = undefined;
     return { answer: `Mình chưa đối chiếu được mã phù hợp với dữ kiện của đàn ${species.label}.${field ?
@@ -122,16 +135,18 @@ export function feedAnswer(state: ChatConversation, products: Product[], browse:
 
   const shown = candidates.slice(0, 3);
   state.offered = shown.map(({ item }) => item.code);
-  const askWeight = weight === undefined && shown.some(({ label }) => label.weight);
-  const askAge = !age && shown.some(({ label }) => label.day || label.month);
-  const askWeaning = species.key === "heo" && !stage && weight !== undefined && shown.some(({ item }) => /\bcai sua\b/.test(chatKey(item.stage ?? "")));
+  const askWeight = canAsk("weight") && weight === undefined && shown.some(({ label }) => label.weight);
+  const askAge = canAsk("age") && !age && shown.some(({ label }) => label.day || label.month);
+  const askWeaning = canAsk("weaning") && species.key === "heo" && !stage &&
+    (weight !== undefined || !canAsk("weight")) && shown.some(({ item }) => /\bcai sua\b/.test(chatKey(item.stage ?? "")));
   const field = askWeight ? "weight" : askAge ? "age" : askWeaning ? "weaning" : undefined;
   state.pending = field;
   const animal = `đàn ${species.label}${age ? ` ${quantityText.format(age.value)} ${age.unit === "day" ? "ngày" : "tháng"} tuổi` : ""}`;
   const facts = weight === undefined ? animal : `${animal}, nặng khoảng ${quantityText.format(weight)} kg`;
   const lines = shown.map(({ item }) => `• ${labelFor(item)}.`);
   return { answer: [`Với ${facts}, bạn có thể đối chiếu các mã sau theo điều kiện ghi trên nhãn:`, ...lines,
-    ...(askWeight ? ["", "Cần đối chiếu thêm giới hạn cân nặng trên nhãn để chọn mã."] : []),
+    ...(weight === undefined && shown.some(({ label }) => label.weight) ?
+      ["", "Cần đối chiếu thêm giới hạn cân nặng trên nhãn để chọn mã."] : []),
     ...(field ? ["", askChatField(field, state)] : [])].join("\n"),
   sources: [...shown.map(({ item }) => productLink(item)), catalog], needsContact: false };
 }

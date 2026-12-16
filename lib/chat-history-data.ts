@@ -5,8 +5,9 @@ import { localDemo } from "./config";
 import { localAIStore, localAITransaction } from "./ai-store";
 import type { ChatConversation } from "./ai-chat-conversation";
 import type { ChatHistorySession } from "./chat-history";
-import { maskChatIdentifiers } from "./chat-privacy";
+import { chatContactAllowlist, maskChatIdentifiers } from "./chat-privacy";
 import { cleanChatMessage, type ChatDisplayMessage } from "./chat-tab-storage";
+import { readSiteContact } from "./site-content-data";
 import { randomUUID } from "node:crypto";
 
 export type AdminChatSession = ChatHistorySession & { user_id: string; displayName?: string };
@@ -16,6 +17,17 @@ const sessionFields = "id,title,updated_at,user_id";
 const turnFields = "id,question,reply,created_at";
 
 type NewTurn = { question: string; reply: ChatDisplayMessage; context?: ChatConversation };
+
+async function readPublicContacts() {
+  try { return chatContactAllowlist(await readSiteContact()); }
+  catch { return undefined; }
+}
+
+async function cleanSavedTurns(rows: SavedChatTurn[]) {
+  if (!rows.length) return rows;
+  const contacts = await readPublicContacts();
+  return rows.map(row => ({ ...row, question: maskChatIdentifiers(row.question), reply: cleanChatMessage(row.reply, contacts) }));
+}
 
 export async function chatHistoryOwner(request: Request) {
   const cookies = request.headers.get("cookie") ?? "";
@@ -104,7 +116,7 @@ export async function readChatTurns(owner: string | null, id: string, limit: num
     if (error) throw error;
     rows = data as SavedChatTurn[];
   }
-  const turns = rows.slice(0, limit).reverse();
+  const turns = await cleanSavedTurns(rows.slice(0, limit).reverse());
   return { session, turns, before: rows.length > limit ? turns[0].id : undefined };
 }
 
@@ -113,19 +125,19 @@ export async function readChatForReply(owner: string, id: string) {
   if (localDemo()) {
     const rows = demoStore().prepare(`select ${turnFields}, context from chat_history_turns where session_id=? order by id desc limit 5`).all(id);
     const context = rows[0]?.context ? JSON.parse(String(rows[0].context)) as ChatConversation : undefined;
-    return { turns: rows.map(readLocalTurn).reverse(), context };
+    return { turns: await cleanSavedTurns(rows.map(readLocalTurn).reverse()), context };
   }
   const db = await historyDatabase(owner);
   const { data, error } = await db.from("og_chat_history_turns").select(`${turnFields},context`).eq("session_id", id)
     .order("id", { ascending: false }).limit(5);
   if (error) throw error;
-  return { turns: [...data].reverse() as SavedChatTurn[], context: (data[0]?.context ?? undefined) as ChatConversation | undefined };
+  return { turns: await cleanSavedTurns([...data].reverse() as SavedChatTurn[]), context: (data[0]?.context ?? undefined) as ChatConversation | undefined };
 }
 
 export async function saveChatTurn(owner: string, id: string | undefined, turn: NewTurn): Promise<string> {
   const question = maskChatIdentifiers(turn.question).trim().slice(0, 1000) || "[thông tin riêng]";
   const title = question.replace(/\s+/g, " ").slice(0, 160);
-  const reply = cleanChatMessage({ ...turn.reply, content: turn.reply.content.slice(0, 1800), proof: undefined });
+  const reply = cleanChatMessage({ ...turn.reply, content: turn.reply.content.slice(0, 1800), proof: undefined }, await readPublicContacts());
   reply.content = reply.content.slice(0, 1800);
   if (localDemo()) {
     demoStore();

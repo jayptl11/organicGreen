@@ -161,10 +161,11 @@ export function demoImportProducts(rows: ProductInput[]) {
 }
 
 export function demoAddLead(input: LeadInput, submission: string) {
-  store().prepare(`insert into leads (id, submission_id, name, phone, product_id, product_label, message, status, created_at)
+  const result = store().prepare(`insert into leads (id, submission_id, name, phone, product_id, product_label, message, status, created_at)
     values (?, ?, ?, ?, ?, ?, ?, 'new', ?) on conflict (submission_id) do nothing`).run(
     randomUUID(), submission, input.name, input.phone, input.product_id, input.product_label, input.message, new Date().toISOString(),
   );
+  return Number(result.changes) > 0;
 }
 
 export function demoLeads(status?: LeadStatus) {

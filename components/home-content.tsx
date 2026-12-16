@@ -8,6 +8,7 @@ import { HomeJourney } from "./home-journey";
 import type { HomeProductPreview } from "./home-product-carousel";
 import { ProductImageDisplay } from "./product-packaging";
 import { EditableSection } from "./site-editor";
+import { ConsultationLink } from "./consultation-dialog";
 
 export function HomeHeroContent({ content }: { content: SectionContent<"home-hero"> }) {
   return <EditableSection section="home-hero" content={content}>{(value) =>
@@ -73,7 +74,7 @@ export function HomeContactContent({ content }: { content: SectionContent<"home-
           <h2 id="home-contact-title" data-home-reveal="heading">{value.title}</h2>
           <p>{value.description}</p>
         </div>
-        <Link className="button gold og-home-contact-btn" href={value.link || "/lien-he#nhan-tu-van"}>{value.button} <span aria-hidden="true">→</span></Link>
+        <ConsultationLink className="button gold og-home-contact-btn" href={value.link || undefined}>{value.button} <span aria-hidden="true">→</span></ConsultationLink>
       </div>
     </section>}
   </EditableSection>;

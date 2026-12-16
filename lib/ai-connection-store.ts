@@ -43,25 +43,66 @@ export async function insertAIConnection(values: Omit<StoredConnection, "id" | "
   return id;
 }
 
-export async function editAIConnection(id: string, revision: number, label: string, encrypted: string | null, actor: string) {
+export async function editAIConnection(
+  id: string, revision: number, label: string, encrypted: string | null, actor: string,
+  extra?: { account_id?: string; base_url?: string },
+) {
+  const accountId = extra?.account_id ?? "";
+  const baseUrl = extra?.base_url ?? "";
   if (localDemo()) {
     localConnections();
     return localAITransaction(db => {
-      const updated = db.prepare(`update ${table} set label=?,encrypted_key=coalesce(?,encrypted_key),revision=revision+1 where id=? and revision=?`)
-        .run(label, encrypted, id, revision).changes;
-      if (updated && encrypted) {
+      const existing = db.prepare(`select provider,base_url,account_id from ${table} where id=? and revision=?`).get(id, revision) as
+        { provider: string; base_url: string; account_id: string } | undefined;
+      if (!existing) return false;
+      const nextAccount = existing.provider === "cloudflare" ? (accountId || existing.account_id) : "";
+      const nextBase = existing.provider === "compatible" ? (baseUrl || existing.base_url) : "";
+      const updated = db.prepare(`update ${table} set label=?,encrypted_key=coalesce(?,encrypted_key),account_id=?,base_url=?,revision=revision+1 where id=? and revision=?`)
+        .run(label, encrypted, nextAccount, nextBase, id, revision).changes;
+      if (updated && (encrypted || nextBase !== existing.base_url)) {
         const row = db.prepare("select content from settings where id=1").get();
         const config = row ? JSON.parse(String(row.content)) as StoredAISettings : null;
         if (config?.connection_id === id) db.prepare("update settings set content=? where id=1")
-          .run(JSON.stringify({ ...config, revision: config.revision + 1, encrypted_key: encrypted }));
+          .run(JSON.stringify({ ...config, revision: config.revision + 1, ...(encrypted ? { encrypted_key: encrypted } : {}),
+            ...(config.provider === "compatible" ? { base_url: nextBase } : {}) }));
       }
       return Boolean(updated);
     });
   }
-  const { data, error } = await serviceDatabase().rpc("og_ai_update_connection",
+  const db = serviceDatabase();
+  const v2 = await db.rpc("og_ai_update_connection_v2", {
+    p_id: id, p_revision: revision, p_label: label, p_encrypted: encrypted,
+    p_account_id: accountId, p_base_url: baseUrl, p_actor: actor,
+  });
+  if (!v2.error) return v2.data === true;
+  if (v2.error.code !== "PGRST202") throw v2.error;
+  const { data, error } = await db.rpc("og_ai_update_connection",
     { p_id: id, p_revision: revision, p_label: label, p_encrypted: encrypted, p_actor: actor });
   if (error) throw error;
   return data === true;
+}
+
+export async function deleteAIConnection(id: string): Promise<"deleted" | "in_use" | "missing"> {
+  if (localDemo()) {
+    localConnections();
+    return localAITransaction(db => {
+      const settingsRow = db.prepare("select content from settings where id=1").get();
+      const chatSettings = settingsRow ? JSON.parse(String(settingsRow.content)) as StoredAISettings : null;
+      if (chatSettings?.connection_id === id) return "in_use";
+      const postTable = db.prepare("select name from sqlite_master where type='table' and name='og_ai_post_settings'").get();
+      if (postTable) {
+        const postRow = db.prepare("select writer_id,image_id from og_ai_post_settings where id=1").get() as
+          { writer_id?: string | null; image_id?: string | null } | undefined;
+        if (postRow?.writer_id === id || postRow?.image_id === id) return "in_use";
+      }
+      const removed = db.prepare(`delete from ${table} where id=?`).run(id).changes;
+      return removed ? "deleted" : "missing";
+    });
+  }
+  const db = serviceDatabase();
+  const { data, error } = await db.rpc("og_ai_delete_connection", { p_id: id });
+  if (error) throw error;
+  return data === "deleted" || data === "in_use" ? data : "missing";
 }
 
 export async function assignChatConnection(connection: StoredConnection, values: AIConfiguration, revision: number, actor: string) {

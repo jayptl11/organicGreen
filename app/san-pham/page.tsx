@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicMasthead, ProductCard } from "@/components/public";
+import { ConsultationLink } from "@/components/consultation-dialog";
 import { CatalogFilters } from "@/components/product-finder";
 import { animals, catalogUrl, categories, dupeKey, param, type Category, type Query } from "@/lib/catalog";
 import { readPublicProductCards } from "@/lib/public-product-cache";
@@ -47,7 +48,7 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
           <p>{available.length ? "Thử từ khóa khác hoặc xem lại các sản phẩm trong danh mục." : "Bạn có thể xem các danh mục khác hoặc liên hệ Organic Green để được hỗ trợ."}</p>
           <div className="product-actions">
             {available.length > 0 && <Link className="button outline" href={categoryLink} scroll={false}>Bỏ bộ lọc</Link>}
-            <Link className="button" href="/lien-he#nhan-tu-van">Nhận tư vấn</Link>
+            <ConsultationLink className="button">Nhận tư vấn</ConsultationLink>
           </div>
         </section>}
       {pages > 1 && <nav className="pager filters" aria-label="Trang kết quả">

@@ -46,10 +46,11 @@ export async function callCompatibleAI(base: string, key: string, signal: AbortS
     : !globalIPv6.check(address, "ipv6") || privateAddresses.check(address, "ipv6"))) {
     throw new Error("AI_ENDPOINT_INVALID");
   }
-  // Connect to the validated IP while retaining the original TLS name and Host header.
+  // Connect to a validated IP (prefer IPv4 for IPv4-only serverless egress) while retaining TLS SNI and Host header.
+  const target = addresses.find(({ family }) => family === 4) ?? addresses[0];
   const payload = body ? JSON.stringify(body) : undefined;
   return new Promise<unknown>((resolve, reject) => {
-    const req = request({ hostname: addresses[0].address, port: url.port || 443, path: url.pathname, method: body ? "POST" : "GET",
+    const req = request({ hostname: target.address, port: url.port || 443, path: url.pathname, method: body ? "POST" : "GET",
       servername: url.hostname, checkServerIdentity: (_host, cert) => checkServerIdentity(url.hostname, cert), agent: false, signal,
       headers: { host: url.host, authorization: `Bearer ${key}`,
         ...(payload ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } : {}) },

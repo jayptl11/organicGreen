@@ -45,6 +45,14 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
   const [link, setLink] = useState<string | null>(null);
   const [bubble, setBubble] = useState<BubblePosition | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const isDirty = title !== (article?.title ?? "") || excerpt !== (article?.excerpt ?? "") ||
+    category !== (article?.category ?? "kien-thuc") || cover !== (article?.image ?? "") || body !== (article?.body ?? "");
+  useEffect(() => {
+    if (!isDirty || pending) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty, pending]);
   const editorBoxRef = useRef<HTMLDivElement>(null);
   const linkInputRef = useRef<HTMLInputElement>(null);
   const extraToolsRef = useRef<HTMLDivElement>(null);
@@ -370,8 +378,15 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
     {uploading && <p className="dim" role="status">Đang tải ảnh…</p>}
     {mediaError && <p className="form-message error-message" role="alert">{mediaError}</p>}
     <ActionFeedback result={state} success="Đã lưu bài viết." />
+    {isDirty && <p className="dim" role="status">Bạn có thay đổi chưa lưu.</p>}
     <div className="product-actions">
-      <button type="submit" className="button" disabled={pending || uploading || !editor}>{pending ? "Đang lưu…" : !article || article.status === "draft" ? "Lưu nháp" : "Lưu thay đổi"}</button>
+      <button type="submit" className="button" disabled={pending || uploading || !editor}>
+        {pending ? "Đang lưu…" : !article || article.status === "draft" ? "Lưu nháp" : "Lưu thay đổi"}
+      </button>
+      {(!article || article.status !== "published") && <button type="submit" name="publish_after_save" value="1" className="button outline"
+        disabled={pending || uploading || !editor}>
+        {pending ? "Đang xử lý…" : "Lưu và xuất bản"}
+      </button>}
       {article && <Link className="button outline" href={`/quan-tri/bai-viet/${id}/xem-truoc`}>Xem trước bản đã lưu</Link>}
     </div>
   </form>;

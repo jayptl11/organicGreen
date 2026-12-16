@@ -31,7 +31,7 @@ function apiError(error: unknown) {
   }
   if (error instanceof Error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "Máy chủ thiếu tệp mẫu để thử ảnh hoặc video.";
-    if (error.message === "AI_ENCRYPTION_MISSING") return "Máy chủ cần cấu hình OG_AI_ENCRYPTION_KEY trước khi lưu API key.";
+    if (error.message === "AI_ENCRYPTION_MISSING") return "Máy chủ chưa được cấu hình khóa bảo mật để lưu API key. Vui lòng liên hệ kỹ thuật viên.";
     if (error.message === "AI_CONFIG_CHANGED") return "Cấu hình vừa thay đổi. Tải lại trang trước khi lưu.";
     if (error.message === "AI_ENDPOINT_INVALID" || error instanceof TypeError && error.message.includes("Invalid URL")) return "Địa chỉ API phải là HTTPS công khai.";
     if (error.name === "TimeoutError" || error.name === "AbortError") return "Quá thời gian thử kết nối. Hãy thử lại.";

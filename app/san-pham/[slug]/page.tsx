@@ -6,7 +6,7 @@ import { Breadcrumb, ProductCard, ProductConsultLink } from "@/components/public
 import { ProductContactLinks } from "@/components/product-contact-links";
 import { ProductPackGallery, ProductPicture } from "@/components/product-packaging";
 import { ShareButton } from "@/components/share-button";
-import { catalogUrl, categories, labelFor } from "@/lib/catalog";
+import { animals, catalogUrl, categories, labelFor } from "@/lib/catalog";
 import { publicSiteOrigin } from "@/lib/config";
 import { readPublicProduct, readPublicProductCards } from "@/lib/public-product-cache";
 import { productImages } from "@/lib/packaging";
@@ -74,8 +74,17 @@ export default async function ProductPage({ params }: Props) {
           <figure className="packshot">{packVisual}</figure>
         )}
         <section className="product-copy">
-          <span className="tag">{categories[product.category].name}</span>
+          <div className="og-product-meta-tags">
+            <span className="tag">{categories[product.category].name}</span>
+            <span className="tag og-product-code-tag">Mã: {product.code}</span>
+          </div>
           <h1>{product.name}</h1>
+          {product.summary && <p className="dim">{product.summary}</p>}
+          {(product.animal || product.stage || product.group_name) && <dl className="product-facts">
+            {product.animal && <div><dt>Vật nuôi</dt><dd>{animals[product.animal]}</dd></div>}
+            {product.stage && <div><dt>Giai đoạn nuôi</dt><dd>{product.stage}</dd></div>}
+            {product.group_name && <div><dt>Nhóm sản phẩm</dt><dd>{product.group_name}</dd></div>}
+          </dl>}
           <div className="product-actions"><ProductConsultLink product={product} /><ShareButton title={labelFor(product)} publicUrl={shareUrl} /></div>
           <ProductContactLinks />
         </section>
@@ -94,7 +103,7 @@ export default async function ProductPage({ params }: Props) {
     </div>
     {related.length > 0 && <section className="og-product-related">
       <div className="og-public-wrap og-public-section">
-        <div className="section-heading"><h2>Sản phẩm liên quan</h2><Link className="inline-link" href="/san-pham">Xem danh mục</Link></div>
+        <div className="section-heading"><h2>Sản phẩm liên quan</h2><Link className="inline-link" href={catalogUrl({ danhmuc: product.category })}>Xem danh mục</Link></div>
         <div className="product-grid">{related.map((item) => <ProductCard item={item} key={item.id} />)}</div>
       </div>
     </section>}

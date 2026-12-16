@@ -47,11 +47,13 @@ export function casualChatReply(question: string) {
   }
 }
 
-function catalogueAnswer(items: Product[]): ChatReply {
+function catalogueAnswer(items: Product[], includeStage = false): ChatReply {
   const matches = items.slice(0, 3);
   const descriptions = matches.map((item) => `• ${item.code} – ${item.name}.`).join("\n");
   const remaining = items.length > matches.length ? `\nCòn ${items.length - matches.length} mã khác. Bạn có thể nhập mã hoặc giai đoạn rõ hơn.` : "";
-  const answer = matches.length === 1 ? `${matches[0].code} là ${matches[0].name.charAt(0).toLocaleLowerCase("vi") + matches[0].name.slice(1)}.`
+  const [first] = matches;
+  const stage = includeStage && first.stage && !chatKey(first.name).includes(chatKey(first.stage)) ? ` Giai đoạn: ${first.stage}.` : "";
+  const answer = matches.length === 1 ? `${first.code} là ${first.name.charAt(0).toLocaleLowerCase("vi") + first.name.slice(1)}.${stage}`
     : `Mình tìm thấy các mã sau:\n${descriptions}${remaining}\nBạn muốn hỏi mã nào?`;
   return { answer, sources: matches.map((item) => ({ title: `${item.code} – ${item.name}`, href: `/san-pham/${item.slug}` })), needsContact: false };
 }
@@ -65,11 +67,20 @@ type ChatSearch = {
   conversation?: ChatConversation;
 };
 
-export async function chatSources(question: string, previous: string[], conversation?: ChatConversation): Promise<ChatSearch> {
+export async function chatSources(question: string, previous: string[], conversation?: ChatConversation, recentQuestion?: string): Promise<ChatSearch> {
   const products = (await listProducts()).filter((item) => item.status === "published" && !item.deleted_at);
-  const { state, hints, isList, select, needsReference, missingReference } = resolveChatConversation(question, chatQuestion(question, previous, products), conversation, products);
+  const resolved = resolveChatConversation(question, chatQuestion(question, previous, products), conversation, products);
+  const { state, isList, select, needsReference, missingReference, overviewCode, excluded } = resolved;
+  let { hints } = resolved;
+  const lastKey = chatKey(recentQuestion ?? "");
+  const keepsSupportTopic = recentQuestion && hints.intent === "product" && !hints.codes.length && !hints.species &&
+    !isList && !select && /^(?:the|vay|roi|con|neu)\b|\b(?:do|viec nay|truong hop nay)\b/.test(hints.key);
+  if (keepsSupportTopic) {
+    hints = { ...hints, follows: true, context: `${hints.normalized}\n${recentQuestion.slice(0, 450)}` };
+  }
   const summary = overview(products);
-  const missingAnimal = hints.missingAnimal ?? ((isList || select) && hints.species && !feedFor(hints.species, products).length ? hints.species.label : undefined);
+  const missingAnimal = hints.codes.length ? undefined : hints.missingAnimal ??
+    ((isList || select) && hints.species && !feedFor(hints.species, products).length ? hints.species.label : undefined);
   const missingFeed = missingAnimal
     ? `Danh mục đang công khai của Organic Green hiện chưa có sản phẩm thức ăn cho ${missingAnimal}. Bạn có thể liên hệ đội tư vấn để hỏi thêm nhé.`
     : undefined;
@@ -80,7 +91,9 @@ export async function chatSources(question: string, previous: string[], conversa
     if (!state.species && !summary.needsContact) state.pending = "animal";
     return early(state.species ? { ...summary, answer: summary.answer.replace(/\nBạn đang nuôi con nào\?$/, "") } : summary);
   }
-  const install = publicInstallAnswer(hints);
+  const sameInstallTopic = /\b(cai|tai|them|man hinh chinh|app|ung dung)\b/.test(lastKey) && hints.intent === "website" &&
+    /^(?:(?:the|vay|con) )?(?:tren )?(?:may )?(?:android|iphone|ipad|ios|safari|chrome)(?: thi sao| the nao| a| nha| nhe)?$/.test(hints.key);
+  const install = publicInstallAnswer(sameInstallTopic ? { ...hints, key: `cai ${hints.key}` } : hints);
   if (install) return early(install);
   const contact = await publicContactAnswer(hints);
   if (contact) return early(contact);
@@ -102,21 +115,23 @@ export async function chatSources(question: string, previous: string[], conversa
   }
   if (!hints.documentRequest && missingFeed) return early({ answer: missingFeed, sources: [], needsContact: true });
   if (hints.intent === "product" && (isList || select)) {
-    const answer = feedAnswer(state, products, Boolean(isList));
+    const answer = feedAnswer(state, products, Boolean(isList), excluded);
     if (answer) return early(answer);
   }
-  const referencedDetail = hints.intent === "product" && Boolean(state.code) && /^\s*(?:(?:ma|loai|san pham|bao) (?:thu |so )?(?:[1-3]|nhat|mot|hai|ba|do|nay|kia)|thu (?:nhat|hai|ba))\s*$/.test(hints.key);
-  if (hints.intent === "product" && !hints.documentRequest && (hints.directCodes.length || referencedDetail)) {
-    const codes = referencedDetail ? hints.codes : hints.directCodes;
+  if (hints.intent === "product" && !hints.documentRequest && (hints.directCodes.length || overviewCode)) {
+    const codes = overviewCode ? hints.codes : hints.directCodes;
     if (codes.length) {
       if (codes.length > 1) { state.offered = codes.slice(0, 3).map(item => item.code); state.pending = "code"; }
-      return early(catalogueAnswer(codes));
+      const overview = catalogueAnswer(codes, Boolean(overviewCode));
+      const wanted = overviewCode && codes[0].animal && hints.names.find(({ key }) => key !== codes[0].animal);
+      if (wanted) overview.answer += ` Trang sản phẩm chưa ghi mã này dùng cho ${wanted.label}.`;
+      return early(overview);
     }
   }
 
-  const documents = await findAIDocumentExcerpts(query, hints.normalized, hints.codes.map(({ code }) => code));
-
-  const [website, recommendations] = await Promise.all([chatPublicSources(hints, query), articles]);
+  const [documents, website, recommendations] = await Promise.all([
+    findAIDocumentExcerpts(query, hints.context, hints.codes.map(({ code }) => code)), chatPublicSources(hints, query), articles,
+  ]);
   const codeSet = new Set(hints.codes.map(({ code }) => code));
   const stageCodes = new Set(hints.stageFeed.map(({ code }) => code));
   const ranked = indexProducts(products).map((item) => {

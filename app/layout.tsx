@@ -3,11 +3,15 @@ import { Suspense } from "react";
 import { FloatingContact } from "@/components/floating-contact";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
-import { canIndex, publicSiteOrigin } from "@/lib/config";
+import { ConsultationProvider } from "@/components/consultation-dialog";
+import { canIndex, localDemo, publicSiteOrigin } from "@/lib/config";
 import { readChatAvailability } from "@/lib/ai-chat-availability";
 import { readSiteContact } from "@/lib/site-content-data";
+import { chatContactAllowlist } from "@/lib/chat-privacy";
 import "./globals.css";
 import "./brand.css";
+import "./public-type.css";
+import "./consultation.css";
 
 export const revalidate = 60;
 
@@ -20,7 +24,10 @@ export function generateMetadata(): Metadata {
     applicationName: "Organic Green",
     manifest: "/manifest.webmanifest",
     appleWebApp: { capable: true, title: "Organic Green", statusBarStyle: "default" },
-    icons: { apple: { url: "/assets/app-icon-180.png", sizes: "180x180" } },
+    icons: {
+      icon: { url: "/assets/app-icon-192.png", sizes: "192x192", type: "image/png" },
+      apple: { url: "/assets/app-icon-180.png", sizes: "180x180" },
+    },
     robots: { index: canIndex(), follow: canIndex() },
     openGraph: { siteName: "Organic Green", locale: "vi_VN", type: "website", description, images: ["/assets/home/toan-canh.webp"] },
   };
@@ -29,11 +36,13 @@ export function generateMetadata(): Metadata {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="vi" data-scroll-behavior="smooth">
     <body>
-      <a href="#noi-dung" className="skip-link">Đến nội dung chính</a>
-      <SiteNav />
-      <main id="noi-dung">{children}</main>
-      <Suspense fallback={null}><SiteFooter /></Suspense>
-      <Suspense fallback={null}><SiteContactWidget /></Suspense>
+      <ConsultationProvider demo={localDemo()}>
+        <a href="#noi-dung" className="skip-link">Đến nội dung chính</a>
+        <SiteNav />
+        <main id="noi-dung">{children}</main>
+        <Suspense fallback={null}><SiteFooter /></Suspense>
+        <Suspense fallback={null}><SiteContactWidget /></Suspense>
+      </ConsultationProvider>
     </body>
   </html>;
 }
@@ -44,5 +53,6 @@ async function SiteContactWidget() {
     { number: contact.phone, href: contact.phoneHref },
     { number: contact.backupPhone, href: contact.backupPhoneHref },
   ].filter((phone): phone is { number: string; href: string } => Boolean(phone.href));
-  return <FloatingContact phones={phones} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={chatEnabled} />;
+  return <FloatingContact phones={phones} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={chatEnabled}
+    publicContacts={chatContactAllowlist(contact)} />;
 }

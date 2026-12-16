@@ -1,17 +1,21 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { requestConsultation } from "@/app/actions";
 import { ActionFeedback } from "./action-feedback";
 
-export function ConsultForm({ product, slug, submission, demo }: { product: string; slug: string; submission: string; demo: boolean }) {
+export function ConsultForm({ product, slug, submission, demo, inDialog = false }: {
+  product: string; slug: string; submission: string; demo: boolean; inDialog?: boolean;
+}) {
   const [result, action, pending] = useActionState(requestConsultation, {});
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [label, setLabel] = useState(product);
   const [message, setMessage] = useState("");
-  if (result.success) return <section className="form-message success-message" role="status">
+  const success = useRef<HTMLElement>(null);
+  useEffect(() => { if (result.success && inDialog) success.current?.focus(); }, [result.success, inDialog]);
+  if (result.success) return <section ref={success} tabIndex={inDialog ? -1 : undefined} className="form-message success-message" role="status">
     <strong>Đã nhận yêu cầu tư vấn.</strong>
     <p>{demo ? "Yêu cầu đã lưu vào trang quản trị của bản nghiệm thu." : "Organic Green sẽ dùng thông tin bạn cung cấp để liên hệ."}</p>
   </section>;
@@ -26,7 +30,7 @@ export function ConsultForm({ product, slug, submission, demo }: { product: stri
       value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Số để liên hệ" /></label>
     <label className="field">{slug ? "Sản phẩm quan tâm" : "Sản phẩm quan tâm (không bắt buộc)"}<input name="product_label" readOnly={Boolean(slug)} maxLength={220}
       value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ví dụ 1101S" /></label>
-    {slug && <Link className="inline-link" href="/san-pham">Chọn sản phẩm khác</Link>}
+    {slug && !inDialog && <Link className="inline-link" href="/san-pham">Chọn sản phẩm khác</Link>}
     <label className="field">Lời nhắn (không bắt buộc)<textarea name="message" rows={3} maxLength={1000} value={message}
       onChange={(e) => setMessage(e.target.value)} placeholder="Bạn muốn được tư vấn về điều gì?" /></label>
     <ActionFeedback result={result} />

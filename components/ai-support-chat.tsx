@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight, CircleCheck, History, Phone, Send } from "lucide-react";
 import { Fragment, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { requestConsultation } from "@/app/actions";
+import { ConsultationLink } from "./consultation-dialog";
+import type { PublicChatContacts } from "@/lib/chat-privacy";
 import type { ChatPhone, ChatRecommendation, ChatSource } from "@/lib/ai-config";
 import { clearTabChat, readTabChat, saveTabChat, type ChatDisplayMessage } from "@/lib/chat-tab-storage";
 import type { ChatHistoryDetail, ChatHistoryPage } from "@/lib/chat-history";
@@ -62,8 +64,17 @@ async function fetchHistory<T>(values: Record<string, string>, signal?: AbortSig
   return payload as T;
 }
 
-export function AISupportChat({ open, enabled = true, welcome, phones, zalo, messenger, children }: {
-  open: boolean; enabled?: boolean; welcome: string; phones: ChatPhone[]; zalo: string; messenger: string; children: ReactNode;
+function newSubmissionId() {
+  if (typeof window !== "undefined" && typeof window.crypto?.randomUUID === "function") return window.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    return (ch === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+export function AISupportChat({ open, enabled = true, welcome, phones, zalo, messenger, publicContacts, onNavigate, children }: {
+  open: boolean; enabled?: boolean; welcome: string; phones: ChatPhone[]; zalo: string; messenger: string; publicContacts: PublicChatContacts;
+  onNavigate?: () => void; children: ReactNode;
 }) {
   const pathname = usePathname();
   const [messages, setMessages] = useState<ChatDisplayMessage[]>([]);
@@ -114,7 +125,7 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
 
     function useGuestTab() {
       let saved: ReturnType<typeof readTabChat>;
-      try { saved = readTabChat(window.sessionStorage); } catch { /* Storage can be restricted. */ }
+      try { saved = readTabChat(window.sessionStorage, Date.now(), publicContacts); } catch { /* Storage can be restricted. */ }
       session.current = saved ? { conversation: saved.conversation, expires: saved.expires } : {};
       setMessages(saved?.messages ?? []);
       setBefore(undefined);
@@ -213,7 +224,7 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
         setHistoryError("Chưa lưu được lượt chat vừa rồi.");
       } else if (!signedIn && data.conversation) {
         session.current = { conversation: data.conversation, expires: data.contextReset ? undefined : session.current.expires };
-        try { session.current.expires = saveTabChat(window.sessionStorage, next, data.conversation, session.current.expires); }
+        try { session.current.expires = saveTabChat(window.sessionStorage, next, data.conversation, session.current.expires, Date.now(), publicContacts); }
         catch { /* The current tab can keep chatting in memory. */ }
       }
       setOutgoingMessage("");
@@ -296,7 +307,7 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
     </div>}
     {zalo && <a href={zalo} target="_blank" rel="noopener noreferrer">Nhắn Zalo</a>}
     {messenger && <a href={messenger} target="_blank" rel="noopener noreferrer">Nhắn Messenger</a>}
-    <button type="button" className="ai-chat-request-button" onClick={() => setConsultation(crypto.randomUUID())}>Để lại số điện thoại</button>
+    <button type="button" className="ai-chat-request-button" onClick={() => setConsultation(newSubmissionId())}>Để lại số điện thoại</button>
   </div>;
 
   if (restored && consultation) return <div className="ai-chat ai-chat-consult-view">
@@ -332,14 +343,20 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
       {restored && messages.map((message, index) => <Fragment key={index}>
         <div className={`ai-chat-message ${message.role}`}>
           <p>{message.content}</p>
-          {message.sources?.length ? <ul aria-label="Nguồn tham khảo">{message.sources.map((source, index) => <li key={index}>
-            {source.href ? <Link href={source.href}>{source.title}</Link> : <span>Tài liệu · {source.title}</span>}
+          {message.sources?.length ? <ul aria-label="Nguồn tham khảo">{message.sources.map((source, sourceIndex) => <li key={sourceIndex}>
+            {source.href && /mở form|gửi yêu cầu tư vấn/i.test(source.title) ?
+              <ConsultationLink href={source.href}>{source.title}</ConsultationLink> :
+              source.href && /^https:\/\//i.test(source.href) ?
+                <a href={source.href} target="_blank" rel="noopener noreferrer">{source.title}</a> :
+                source.href && /^(?:tel|mailto):/i.test(source.href) ?
+                  <a href={source.href}>{source.title}</a> :
+                  source.href ? <Link href={source.href} onClick={onNavigate}>{source.title}</Link> : <span>Tài liệu · {source.title}</span>}
           </li>)}</ul> : null}
           {message.recommendations?.length ? <div className="ai-chat-recommendations">
             <strong>Bài viết liên quan</strong>
             <ul aria-label="Bài viết liên quan">{message.recommendations.map(({ title, href }) => <li key={href}>
               <small>Cộng đồng</small>
-              <Link href={href}>{title}</Link>
+              <Link href={href} onClick={onNavigate}>{title}</Link>
             </li>)}</ul>
           </div> : null}
         </div>

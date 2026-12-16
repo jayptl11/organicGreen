@@ -105,7 +105,10 @@ export async function saveSiteSection(key: SectionKey, revision: number, form: F
 
     updateTag(siteContentTag);
     if (key === "contact-details") revalidatePath("/", "layout");
-    else revalidatePath(key.startsWith("about-") ? "/gioi-thieu" : key.startsWith("home-") ? "/" : "/lien-he");
+    else if (key === "about-story") {
+      revalidatePath("/gioi-thieu");
+      revalidatePath("/");
+    } else revalidatePath(key.startsWith("about-") ? "/gioi-thieu" : key.startsWith("home-") ? "/" : "/lien-he");
     return { values, revision: revision + 1 };
   } catch (failure) {
     if (uploaded.length) {

@@ -16,7 +16,7 @@ export function clarifyChatTurn(requested: "animal" | "stage" | "code" | "questi
   else if (!state.age && (requested === "stage" || state.weight !== undefined)) field = "age";
   else if (state.weight === undefined) field = "weight";
   else if (!state.stage) field = "stage";
-  if (!field || state.pending === field) return null;
+  if (!field || state.pending === field || state.skipped?.includes(field)) return null;
   state.pending = field;
   return askChatField(field, state);
 }

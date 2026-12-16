@@ -148,7 +148,9 @@ export async function importProducts(rows: ProductInput[]) {
 export async function addLead(input: LeadInput, submission: string) {
   if (localDemo()) return demoAddLead(input, submission);
   const { error } = await serviceDatabase().from("leads").insert({ ...input, submission_id: submission });
-  if (error && error.code !== "23505") throw error;
+  if (error?.code === "23505") return false;
+  if (error) throw error;
+  return true;
 }
 
 export async function listLeads(status?: LeadStatus) {
@@ -159,6 +161,41 @@ export async function listLeads(status?: LeadStatus) {
   const { data, error } = await request;
   if (error) throw error;
   return data as Lead[];
+}
+
+export async function leadsPageForAdmin({ status, search = "", page = 1, size = 25 }: {
+  status?: LeadStatus; search?: string; page?: number; size?: number;
+}) {
+  const session = await requireAdmin();
+  const safeSize = Math.max(1, Math.min(size, 50));
+  const safePage = Math.max(1, Math.floor(page));
+  const queryText = search.trim().slice(0, 120);
+  if (session.demo) {
+    const term = dupeKey(queryText);
+    const filtered = demoLeads(status).filter((lead) =>
+      !term || dupeKey(`${lead.name} ${lead.phone} ${lead.product_label || ""} ${lead.message || ""}`).includes(term),
+    );
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / safeSize));
+    const current = Math.min(safePage, totalPages);
+    const offset = (current - 1) * safeSize;
+    return { items: filtered.slice(offset, offset + safeSize), total, page: current, totalPages };
+  }
+  const offset = (safePage - 1) * safeSize;
+  let request = session.db.from("leads").select("*", { count: "exact" }).order("created_at", { ascending: false });
+  if (status) request = request.eq("status", status);
+  if (queryText) {
+    const safeLike = queryText.replace(/[%_,()]/g, " ").trim();
+    if (safeLike) {
+      const pattern = `%${safeLike}%`;
+      request = request.or(`name.ilike.${pattern},phone.ilike.${pattern},product_label.ilike.${pattern},message.ilike.${pattern}`);
+    }
+  }
+  const { data, count, error } = await request.range(offset, offset + safeSize - 1);
+  if (error) throw error;
+  const total = count ?? data.length;
+  const totalPages = Math.max(1, Math.ceil(total / safeSize));
+  return { items: data as Lead[], total, page: Math.min(safePage, totalPages), totalPages };
 }
 
 export async function leadForAdmin(id: string) {

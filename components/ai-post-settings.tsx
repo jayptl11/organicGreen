@@ -14,6 +14,10 @@ function Feedback({ state }: { state: { error?: string; message?: string } }) {
 
 export function AIPostSettingsForm({ settings, connections }: { settings: AIPostSettings; connections: AIConnection[] }) {
   const [state, save, pending] = useActionState(saveAIPostSettingsAction, {});
+  const [mode, setMode] = useState(settings.mode);
+  const [runTime, setRunTime] = useState(settings.run_time);
+  const [topic, setTopic] = useState(settings.topic);
+  const [subjects, setSubjects] = useState(settings.subjects.join("\n"));
   const [writer, setWriter] = useState(settings.writer_id ?? "");
   const [writerModel, setWriterModel] = useState(settings.writer_model);
   const [image, setImage] = useState(settings.image_id ?? "");
@@ -21,16 +25,16 @@ export function AIPostSettingsForm({ settings, connections }: { settings: AIPost
   return <form action={save} className="form">
     <input type="hidden" name="revision" value={settings.revision} />
     <div className="fields-grid">
-      <label className="field">Chế độ<select name="mode" defaultValue={settings.mode}>
+      <label className="field">Chế độ<select name="mode" value={mode} onChange={event => setMode(event.target.value as AIPostSettings["mode"])}>
         {Object.entries(aiPostModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
-      <label className="field">Giờ chạy tại Việt Nam<input name="run_time" type="time" defaultValue={settings.run_time} required /></label>
-      <label className="field">Chuyên mục<select name="topic" defaultValue={settings.topic}>
+      <label className="field">Giờ chạy tại Việt Nam<input name="run_time" type="time" value={runTime} onChange={event => setRunTime(event.target.value)} required /></label>
+      <label className="field">Chuyên mục<select name="topic" value={topic} onChange={event => setTopic(event.target.value as AIPostSettings["topic"])}>
         {Object.entries(topics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </div>
     <label className="field">Chủ đề được phép, mỗi dòng một chủ đề
-      <textarea name="subjects" rows={5} required maxLength={3400} defaultValue={settings.subjects.join("\n")} />
+      <textarea name="subjects" rows={5} required maxLength={3400} value={subjects} onChange={event => setSubjects(event.target.value)} />
     </label>
     <div className="fields-grid">
       <fieldset className="ai-settings-group form">
@@ -91,10 +95,12 @@ export function AIPostRetry({ date }: { date: string }) {
 
 export function AIReviewEditor({ id, revision, content }: { id: string; revision: number; content: PostContent }) {
   const [state, save, pending] = useActionState(editAIPendingPostAction, {});
+  const [title, setTitle] = useState(content.title);
+  const [body, setBody] = useState(content.body);
   return <form action={save} className="form">
     <input type="hidden" name="id" value={id} /><input type="hidden" name="revision" value={revision} />
-    <label className="field">Tiêu đề<input name="title" defaultValue={content.title} maxLength={communityTitleLimit} required /></label>
-    <label className="field">Nội dung<textarea name="body" rows={6} defaultValue={content.body} maxLength={6000} required /></label>
+    <label className="field">Tiêu đề<input name="title" value={title} onChange={event => setTitle(event.target.value)} maxLength={communityTitleLimit} required /></label>
+    <label className="field">Nội dung<textarea name="body" rows={6} value={body} onChange={event => setBody(event.target.value)} maxLength={6000} required /></label>
     <Feedback state={state} />
     <div className="product-actions"><button className="button outline" disabled={pending}>{pending ? "Đang lưu…" : "Lưu bản chờ duyệt"}</button></div>
   </form>;

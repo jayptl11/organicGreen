@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { cookies } from "next/headers";
@@ -18,9 +18,28 @@ import { imageFile } from "./validation";
 
 const bucket = "community-images";
 const visitor = "og_community_visitor";
-const visitorToken = /^[a-f0-9-]{36}$/;
+const visitorToken = /^([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/;
 export const communityFilename = /^[a-f0-9-]{36}\.(png|jpg|webp)$/;
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+
+function visitorSecret() {
+  return (localDemo() ? process.env.OG_DEMO_SESSION_SECRET : process.env.SUPABASE_SECRET_KEY) || "";
+}
+
+function signVisitorToken(token: string) {
+  const secret = visitorSecret();
+  if (!secret) return "";
+  return createHmac("sha256", secret).update("og-community-visitor-v1\0" + token).digest("base64url");
+}
+
+function verifyVisitorCookie(raw?: string) {
+  const match = raw?.match(visitorToken);
+  if (!match) return null;
+  const [, token, sig] = match;
+  const expected = signVisitorToken(token);
+  if (!expected || expected.length !== sig.length) return null;
+  return timingSafeEqual(Buffer.from(sig), Buffer.from(expected)) ? token : null;
+}
 
 export async function communityFeed({ slug, topic, author, offset = 0, limit = communityPageSize }: {
   slug?: string; topic?: Topic; author?: string; offset?: number; limit?: number;
@@ -193,12 +212,15 @@ export async function readCommunityImage(id: string, file: string) {
 
 async function guestKey(create: boolean) {
   const jar = await cookies();
-  const current = jar.get(visitor)?.value;
-  if (current && visitorToken.test(current)) return digest(current);
+  const verified = verifyVisitorCookie(jar.get(visitor)?.value);
+  if (verified) return digest(verified);
   if (!create) return null;
   const token = randomUUID();
-  jar.set(visitor, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
-    path: "/cong-dong", maxAge: 365 * 24 * 60 * 60 });
+  const sig = signVisitorToken(token);
+  if (sig) {
+    jar.set(visitor, `${token}.${sig}`, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
+      path: "/cong-dong", maxAge: 365 * 24 * 60 * 60 });
+  }
   return digest(token);
 }
 

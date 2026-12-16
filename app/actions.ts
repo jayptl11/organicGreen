@@ -1,16 +1,18 @@
 "use server";
 
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
-import { requireAdmin, signInAdmin, signOutAdmin } from "@/lib/auth";
+import { changeAdminPassword, completeAdminPasswordReset, requestAdminPasswordReset, requireAdmin, safeAdminNext, signInAdmin, signOutAdmin } from "@/lib/auth";
 import { leadStatuses, productStatuses, labelFor, type LeadStatus, type ProductImageView, type ProductStatus } from "@/lib/catalog";
 import { addLead, changeLeadStatus, deleteProduct, productForAdmin, publishedProduct, saveProduct, uuid } from "@/lib/data";
+import { notifyLeadByEmail } from "@/lib/lead-notify";
 import { publicProductTag } from "@/lib/public-product-cache";
 import { acceptPublicForm } from "@/lib/public-form-limit";
 import { field, parseProduct } from "@/lib/validation";
 import { productImageLimit, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
 
-export type ActionResult = { error?: string; success?: boolean };
+export type ActionResult = { error?: string; success?: boolean; message?: string };
 
 export async function requestConsultation(_state: ActionResult, form: FormData): Promise<ActionResult> {
   const name = field(form, "name");
@@ -26,10 +28,15 @@ export async function requestConsultation(_state: ActionResult, form: FormData):
   try {
     if (!await acceptPublicForm("consultation")) return { error: "Bạn đã gửi nhiều yêu cầu. Vui lòng thử lại sau ít phút." };
     const product = slug ? await publishedProduct(slug) : null;
-    await addLead({
+    const leadInput = {
       name, phone, product_id: product?.id || null, product_label: product ? labelFor(product) : label || null,
       message: message || null,
-    }, submission);
+    };
+    const created = await addLead(leadInput, submission);
+    if (created) {
+      const createdAt = new Date().toISOString();
+      after(async () => { await notifyLeadByEmail(leadInput, createdAt); });
+    }
     return { success: true };
   } catch {
     return { error: "Chưa lưu được yêu cầu. Vui lòng thử lại sau." };
@@ -39,6 +46,7 @@ export async function requestConsultation(_state: ActionResult, form: FormData):
 export async function login(_state: ActionResult, form: FormData): Promise<ActionResult> {
   const email = field(form, "email").toLowerCase();
   const password = form.get("password");
+  const next = safeAdminNext(field(form, "next")) || "/quan-tri/san-pham";
   if (!email || email.length > 254 || typeof password !== "string" || !password || password.length > 256) {
     return { error: "Nhập email và mật khẩu." };
   }
@@ -49,7 +57,71 @@ export async function login(_state: ActionResult, form: FormData): Promise<Actio
     return { error: "Chưa kết nối được dịch vụ đăng nhập. Vui lòng thử lại." };
   }
   if (!signedIn) return { error: "Email hoặc mật khẩu chưa đúng, hoặc tài khoản chưa có quyền quản trị." };
+  redirect(next);
+}
+
+export async function requestAdminResetAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
+  const email = field(form, "email").toLowerCase();
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { error: "Nhập địa chỉ email quản trị hợp lệ." };
+  }
+  try {
+    if (!await acceptPublicForm("admin-reset")) {
+      return { error: "Bạn đã yêu cầu nhiều lần. Vui lòng thử lại sau ít phút." };
+    }
+    const result = await requestAdminPasswordReset(email);
+    if (result.demo) {
+      return { message: "Môi trường thử cục bộ dùng mật khẩu in trong cửa sổ chạy npm run demo." };
+    }
+    return {
+      success: true,
+      message: "Nếu email này có quyền quản trị, liên kết đặt lại mật khẩu đã được gửi vào hộp thư.",
+    };
+  } catch {
+    return { error: "Chưa gửi được email đặt lại mật khẩu. Kiểm tra cấu hình SMTP hoặc thử lại sau." };
+  }
+}
+
+export async function completeAdminResetAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
+  const token = field(form, "token");
+  const password = form.get("password");
+  const confirm = form.get("confirm_password");
+  if (!token || token.length > 256) return { error: "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn." };
+  if (typeof password !== "string" || password.length < 10 || Buffer.byteLength(password) > 72) {
+    return { error: "Mật khẩu mới cần từ 10 đến 72 ký tự." };
+  }
+  if (password !== confirm) return { error: "Mật khẩu xác nhận chưa khớp." };
+  try {
+    const ok = await completeAdminPasswordReset(token, password);
+    if (!ok) return { error: "Liên kết đặt lại mật khẩu đã hết hạn hoặc tài khoản không có quyền quản trị." };
+  } catch {
+    return { error: "Chưa cập nhật được mật khẩu. Vui lòng yêu cầu liên kết mới." };
+  }
   redirect("/quan-tri/san-pham");
+}
+
+export async function changeAdminPasswordAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
+  const current = form.get("current_password");
+  const next = form.get("new_password");
+  const confirm = form.get("confirm_password");
+  if (typeof current !== "string" || !current || current.length > 256) {
+    return { error: "Nhập mật khẩu hiện tại." };
+  }
+  if (typeof next !== "string" || next.length < 10 || Buffer.byteLength(next) > 72) {
+    return { error: "Mật khẩu mới cần từ 10 đến 72 ký tự." };
+  }
+  if (next !== confirm) return { error: "Mật khẩu xác nhận chưa khớp." };
+  if (next === current) return { error: "Mật khẩu mới cần khác mật khẩu hiện tại." };
+  try {
+    const ok = await changeAdminPassword(current, next);
+    if (!ok) return { error: "Mật khẩu hiện tại chưa đúng." };
+    return { success: true, message: "Đã cập nhật mật khẩu quản trị." };
+  } catch (error) {
+    if (error instanceof Error && error.message === "DEMO_ACCOUNT") {
+      return { error: "Tài khoản kiểm thử cục bộ không hỗ trợ đổi mật khẩu tại đây." };
+    }
+    return { error: "Chưa đổi được mật khẩu. Vui lòng thử lại." };
+  }
 }
 
 export async function logout() {

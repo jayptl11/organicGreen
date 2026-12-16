@@ -55,8 +55,10 @@ function numericalFacts(text: string) {
   const dates = text.match(datePattern) ?? [];
   const facts = (text.replace(datePattern, " ").match(quantity) ?? []).map((entry) => {
     const value = entry.toLocaleLowerCase("vi").replace(/\s+/g, "");
-    return value.replace(/^(\d{1,3}(?:[.,]\d{3})+)(đồng|vnđ|vnd|đ)$/, (_, digits: string) => `${digits.replace(/[.,]/g, "")}đồng`)
+    const currency = value.replace(/^(\d{1,3}(?:[.,]\d{3})+)(đồng|vnđ|vnd|đ)$/, (_, digits: string) => `${digits.replace(/[.,]/g, "")}đồng`)
       .replace(/(vnđ|vnd|đ)$/u, "đồng");
+    // Normalize single decimal comma (e.g. 18,5% -> 18.5%) without flattening 3-digit thousand groups.
+    return currency.replace(/^(\d+),(\d{1,2})([^\d.,]*)$/, "$1.$2$3");
   });
   return [...dates, ...facts];
 }
@@ -70,8 +72,14 @@ function datesIn(text: string) {
 }
 
 function passageMatchesQuestion(question: Question, excerpt: string, quote: string) {
-  const queryTerms = new Set(aiSearchTokens(question.key).filter(term => term !== "ma"));
-  const matchesTopic = (passage: string) => new Set(aiSearchTokens(passage).filter(term => queryTerms.has(term))).size >= 2;
+  const topicTerms = (value: string) => aiSearchTokens(value).filter(term => !["ma", "the", "vay", "roi", "con", "neu", "do", "kia", "ai"].includes(term));
+  const queryTerms = new Set(topicTerms(question.key));
+  const priorTerms = question.follows ? new Set(topicTerms(question.context).filter(term => !queryTerms.has(term))) : new Set<string>();
+  const matchesTopic = (passage: string) => {
+    const terms = new Set(aiSearchTokens(passage));
+    const direct = [...queryTerms].filter(term => terms.has(term)).length;
+    return direct >= 2 || (direct === 1 && [...priorTerms].some(term => terms.has(term)));
+  };
   return matchesTopic(quote) || excerpt.split(/(?<=[.!?])\s+|\n+/).some(sentence =>
     oneLine(sentence).includes(oneLine(quote)) && matchesTopic(sentence));
 }
@@ -146,6 +154,7 @@ export function groundedReply(reply: Extract<ModelReply, { status: "answered" }>
     evidence.push({ source, quote: oneLine(quote) });
   }
   const supplied = new Set(evidence.flatMap(({ quote }) => numericalFacts(quote)));
+  const answerForNumbers = oneLine(reply.answer.replace(/(?:^|\n)\s*\d+[.)]\s+/g, "\n"));
   const answerWithoutTitles = evidence.reduce((text, { source }) => {
     const title = oneLine(source.title);
     if (source.kind !== "document" || !title) return text;
@@ -154,7 +163,7 @@ export function groundedReply(reply: Extract<ModelReply, { status: "answered" }>
       const [fact] = numericalFacts(answer.slice(offset, offset + label.length + 24));
       return hasPhrase(title, label) && fact === label.split(" ")[1] ? " " : label;
     });
-  }, oneLine(reply.answer));
+  }, answerForNumbers);
   if (!numericalFacts(answerWithoutTitles).every(fact => supplied.has(fact))) return null;
 
   const answerIntent = chatIntent(reply.answer);

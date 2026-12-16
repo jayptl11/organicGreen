@@ -19,8 +19,10 @@ function Feedback({ state }: { state: CommunityState }) {
 
 export function PartnerLoginForm() {
   const [state, action, pending] = useActionState(partnerLoginAction, {});
+  const [email, setEmail] = useState("");
   return <form action={action} className="form">
-    <label className="field">Email<input type="email" name="email" autoComplete="username" required maxLength={254} /></label>
+    <label className="field">Email<input type="email" name="email" autoComplete="username" required maxLength={254}
+      value={email} onChange={(event) => setEmail(event.target.value)} /></label>
     <label className="field">Mật khẩu<input type="password" name="password" autoComplete="current-password" required maxLength={256} /></label>
     <Feedback state={state} />
     <button className="button" disabled={pending}>{pending ? "Đang đăng nhập…" : "Đăng nhập"}</button>
@@ -132,11 +134,18 @@ export function CommentForm({ id, displayName, compact = false }: { id: string; 
 
 export function InvitePartnerForm({ partner }: { partner?: Partner }) {
   const [state, action, pending] = useActionState(invitePartnerAction, {});
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  useEffect(() => {
+    if (state.message) { setEmail(""); setName(""); }
+  }, [state]);
   return <form action={action} className={partner ? "form compact-form" : "form"}>
     {partner ? <input type="hidden" name="resend" value={partner.user_id} /> : <>
       <div className="fields-grid">
-        <label className="field">Email đối tác<input type="email" name="email" required maxLength={254} /></label>
-        <label className="field">Tên hiển thị<input name="name" required maxLength={80} /></label>
+        <label className="field">Email đối tác<input type="email" name="email" required maxLength={254}
+          value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+        <label className="field">Tên hiển thị<input name="name" required maxLength={80}
+          value={name} onChange={(event) => setName(event.target.value)} /></label>
       </div>
     </>}
     <Feedback state={state} />
@@ -158,11 +167,13 @@ export function PartnerStatusForm({ partner }: { partner: Partner }) {
 
 export function ModeratePostForm({ post }: { post: CommunityPost }) {
   const [state, action, pending] = useActionState(postDecisionAction, {});
+  const [reason, setReason] = useState("");
+  useEffect(() => { if (state.message) setReason(""); }, [state]);
   return <form action={action} className="form">
     <input type="hidden" name="id" value={post.id} />
     <input type="hidden" name="revision" value={post.revision} />
     {post.review_state === "pending" && <label className="field">Lý do cần sửa<textarea name="reason" rows={2} maxLength={500}
-      placeholder="Điền khi trả bài cho đối tác" /></label>}
+      value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Điền khi trả bài cho đối tác" /></label>}
     <Feedback state={state} />
     <div className="product-actions">
       {post.review_state === "pending" && <>

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { animals, labelFor, type Product, type ProductCardData } from "@/lib/catalog";
 import { ProductPicture } from "@/components/product-packaging";
 import { MotionLink } from "./motion-link";
+import { ConsultationLink } from "./consultation-dialog";
 import { Breadcrumb, FarmPhoto } from "./public-layout";
 
 export { Breadcrumb, FarmPhoto, PublicMasthead } from "./public-layout";
@@ -34,7 +35,9 @@ export function ProductCard({ item, eager = false }: { item: ProductCardData; ea
 
 export function ProductConsultLink({ product }: { product: Product }) {
   const query = new URLSearchParams({ "san-pham": product.slug });
-  return <MotionLink className="button" label={"Nhận tư vấn " + labelFor(product)} href={"/lien-he?" + query + "#nhan-tu-van"}>
+  const label = labelFor(product);
+  return <ConsultationLink className="button" label={"Nhận tư vấn " + label} href={"/lien-he?" + query + "#nhan-tu-van"}
+    product={{ slug: product.slug, label }}>
     Nhận tư vấn
-  </MotionLink>;
+  </ConsultationLink>;
 }

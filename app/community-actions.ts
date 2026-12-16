@@ -280,6 +280,7 @@ export async function commentAction(_state: CommunityState, form: FormData): Pro
     return { error: "Nhập tên hiển thị tối đa 60 ký tự và bình luận tối đa 800 ký tự." };
   }
   try {
+    if (!await acceptPublicForm("community-comment")) return { error: "Bạn đã gửi nhiều bình luận. Vui lòng thử lại sau ít phút." };
     const partner = await partnerSession();
     const name = partner ? partner.display_name.trim().slice(0, 60) : field(form, "name");
     if (!name || name.length > 60) return { error: "Nhập tên hiển thị tối đa 60 ký tự." };
@@ -315,6 +316,7 @@ export async function likeAction(_state: CommunityState, form: FormData): Promis
     return { error: "Bài viết không hợp lệ." };
   }
   try {
+    if (!await acceptPublicForm("community-like")) return { error: "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút." };
     await setCommunityLike(id, liked === "on");
     updateTag(publicCommunityFeedTag);
     revalidatePath(postPath(slug));

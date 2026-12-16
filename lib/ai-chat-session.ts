@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { isIP } from "node:net";
+import { extractClientIp } from "./client-ip";
 import type { ChatMessage } from "./ai-config";
 import type { ChatConversation } from "./ai-chat-conversation";
 import { maskChatIdentifiers } from "./chat-privacy";
@@ -63,8 +63,7 @@ export function trustedChatHistory(session: string, messages: ChatTurn[]): ChatM
 }
 
 export function chatBuckets(headers: Headers, session: string) {
-  const forwarded = process.env.VERCEL === "1" ? headers.get("x-vercel-forwarded-for")?.trim() : undefined;
-  const ip = forwarded && isIP(forwarded) ? forwarded.toLowerCase() : "unknown";
+  const ip = extractClientIp(headers);
   return { session: `session:${createHash("sha256").update(session).digest("hex")}`,
     ip: `ip:${keyedDigest("og-ai-chat-ip-v1", ip)}` };
 }
