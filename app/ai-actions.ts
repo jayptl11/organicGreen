@@ -9,13 +9,15 @@ import { requireAdmin } from "@/lib/auth";
 import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, deepSeekModels, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
 import { AIProviderError, askAI, compatibleBaseURL } from "@/lib/ai-provider";
 import { decryptAIKey, encryptAIKey, readAISettings, writeAISettings } from "@/lib/ai-store";
-import { addAIDocument, changeAIDocument } from "@/lib/ai-documents";
+import { addAIDocument, changeAIDocument, setAIDocumentPublishing } from "@/lib/ai-documents";
 import { aiDocumentType, InvalidAIDocument, readDocumentText } from "@/lib/ai-document-text";
 import { scheduleAIReview } from "@/lib/ai-moderation";
 import { uuid } from "@/lib/data";
 import { field } from "@/lib/validation";
 import { serviceDatabase } from "@/lib/supabase";
 import { chatReplySchema, parseModelReply } from "@/lib/ai-chat-evidence";
+import { assignChatConnection, readAIConnection } from "@/lib/ai-connection-store";
+import { supportsVideoInput } from "@/lib/ai-connections";
 
 export type AIConfigFeedback = { error?: string; message?: string; saved?: boolean };
 const aiDocumentBucket = "og-ai-document-uploads";
@@ -30,7 +32,7 @@ function apiError(error: unknown) {
   }
   if (error instanceof Error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "Máy chủ thiếu tệp mẫu để thử ảnh hoặc video.";
-    if (error.message === "AI_ENCRYPTION_MISSING") return "Máy chủ cần cấu hình OG_AI_ENCRYPTION_KEY trước khi lưu API key.";
+    if (error.message === "AI_ENCRYPTION_MISSING") return "Máy chủ chưa được cấu hình khóa bảo mật để lưu API key. Vui lòng liên hệ kỹ thuật viên.";
     if (error.message === "AI_CONFIG_CHANGED") return "Cấu hình vừa thay đổi. Tải lại trang trước khi lưu.";
     if (error.message === "AI_ENDPOINT_INVALID" || error instanceof TypeError && error.message.includes("Invalid URL")) return "Địa chỉ API phải là HTTPS công khai.";
     if (error.name === "TimeoutError" || error.name === "AbortError") return "Quá thời gian thử kết nối. Hãy thử lại.";
@@ -64,9 +66,10 @@ async function verifyConnection(values: AIConfiguration, key: string) {
 
 export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {
   const admin = await requireAdmin();
-  const provider = field(form, "provider");
+  const provider = field(form, "provider") as AIProvider;
   const model = field(form, "model");
   const mode = field(form, "moderation_mode");
+  const connectionId = field(form, "connection_id");
   const chatLimit = Number(field(form, "chat_daily_limit"));
   const moderationLimit = Number(field(form, "moderation_daily_limit"));
   const apiKey = field(form, "api_key");
@@ -74,29 +77,33 @@ export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Pr
   const intent = field(form, "intent");
   if (!Object.hasOwn(aiProviders, provider) || !/^[\w./:@+-]{1,160}$/.test(model) || !Object.hasOwn(moderationModes, mode) ||
     ![chatLimit, moderationLimit].every((limit) => Number.isInteger(limit) && limit >= 1 && limit <= 10000) ||
-    !Number.isSafeInteger(revision) || revision < 0 || apiKey.length > 1600 || !["test", "save"].includes(intent)) {
+    !Number.isSafeInteger(revision) || revision < 0 || apiKey.length > 1600 || !["test", "save"].includes(intent) ||
+    (connectionId && !uuid.test(connectionId))) {
     return { error: "Kiểm tra nhà cung cấp, mã model và hạn mức mỗi ngày." };
   }
 
   try {
     const current = await readAISettings();
     if ((current?.revision ?? 0) !== revision) throw new Error("AI_CONFIG_CHANGED");
-    const base = provider === "compatible" ? compatibleBaseURL(field(form, "base_url")) : "";
-    const video = provider === "gemini" && field(form, "video") === "1";
+    const connection = connectionId ? await readAIConnection(connectionId) : null;
+    if (connectionId && (!connection || connection.provider !== provider)) return { error: "Chọn lại kết nối AI." };
+    const base = connection?.base_url ?? (provider === "compatible" ? compatibleBaseURL(field(form, "base_url")) : "");
+    const video = supportsVideoInput({ provider, base_url: base }) && field(form, "video") === "1";
     const images = field(form, "images") === "1" && (provider !== "deepseek" || model !== deepSeekModels.pro);
-    const values: AIConfiguration = { provider: provider as AIProvider, model, base_url: base,
+    const values: AIConfiguration = { provider, model, base_url: base,
       capabilities: { images: video || images, video, chatJSON: current?.capabilities.chatJSON }, chat_enabled: field(form, "chat_enabled") === "1",
       moderation_mode: mode as ModerationMode, chat_daily_limit: chatLimit, moderation_daily_limit: moderationLimit };
     const providerChanged = !current || current.provider !== provider || current.base_url !== base;
-    if (!apiKey && providerChanged) return { error: "Nhập API key cho nhà cung cấp đang chọn." };
+    if (!connection && !apiKey && providerChanged) return { error: "Nhập API key cho nhà cung cấp đang chọn." };
     const strictChange = providerChanged || current?.model !== model || current?.capabilities.images !== values.capabilities.images ||
-      current?.capabilities.video !== video || Boolean(apiKey);
-    const encryptedKey = apiKey ? (intent === "save" ? encryptAIKey(apiKey) : "") : current?.encrypted_key || "";
+      current?.capabilities.video !== video || Boolean(apiKey) || (connection && connection.id !== current?.connection_id);
+    const encryptedKey = connection?.encrypted_key ?? (apiKey ? (intent === "save" ? encryptAIKey(apiKey) : "") : current?.encrypted_key || "");
     if (strictChange || intent === "test" || (values.chat_enabled && current?.capabilities.chatJSON === undefined)) {
-      values.capabilities.chatJSON = await verifyConnection(values, apiKey || decryptAIKey(encryptedKey));
+      values.capabilities.chatJSON = await verifyConnection(values, (connection ? "" : apiKey) || decryptAIKey(encryptedKey));
     }
     if (intent === "test") return { message: "Kết nối thành công với các khả năng đã chọn." };
-    await writeAISettings(values, encryptedKey, revision, admin.userId);
+    if (connection) await assignChatConnection(connection, values, revision, admin.userId);
+    else await writeAISettings(values, encryptedKey, revision, admin.userId, current?.connection_id ? null : undefined);
     updateTag(chatAvailabilityTag);
     revalidatePath("/", "layout");
     return { message: "Đã lưu cấu hình AI.", saved: true };
@@ -176,4 +183,12 @@ export async function manageAIDocumentAction(_state: AIConfigFeedback, form: For
   } catch {
     return { error: "Chưa cập nhật được tài liệu. Hãy thử lại." };
   }
+}
+
+export async function setAIDocumentPublishingAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const id = field(form, "id");
+  if (!uuid.test(id)) return;
+  await setAIDocumentPublishing(id, field(form, "allow_public_posts") === "1");
+  revalidatePath("/quan-tri/ai");
 }

@@ -10,7 +10,7 @@ export type AIConfiguration = {
   capabilities: AICapabilities; chat_enabled: boolean; moderation_mode: ModerationMode;
   chat_daily_limit: number; moderation_daily_limit: number;
 };
-export type AISettingsView = AIConfiguration & { hasKey: boolean; revision: number };
+export type AISettingsView = AIConfiguration & { hasKey: boolean; revision: number; connection_id?: string | null };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { title: string; href?: string };
 export type ChatRecommendation = { title: string; href: string; section: "community" };
@@ -18,7 +18,7 @@ export type ChatPhone = { number: string; href: string };
 export const aiDocumentMaxBytes = 5_000_000;
 export const aiDocumentInlineMaxBytes = 4_000_000;
 export const aiDocumentSizeError = "Chọn tệp có nội dung và dung lượng dưới 5 MB.";
-export type AIDocument = { id: string; title: string; file_name: string; enabled: boolean; created_at: string };
+export type AIDocument = { id: string; title: string; file_name: string; enabled: boolean; allow_public_posts?: boolean; created_at: string };
 export type ReviewKind = "post" | "comment";
 export type ReviewVerdict = "clean" | "spam" | "review";
 export type AIReview = {

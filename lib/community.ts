@@ -2,7 +2,7 @@ export const topics = { "nhat-ky": "Nhật ký", "hoi-dap": "Hỏi đáp", "kinh
 export type Topic = keyof typeof topics;
 export type PostContent = {
   title?: string; topic: Topic; body: string; images: string[];
-  image_sizes?: Record<string, number>; video: string | null; video_file?: string | null;
+  image_sizes?: Record<string, number>; video: string | null; video_file?: string | null; ai_generated?: true;
 };
 export type PartnerStatus = "invited" | "active" | "disabled";
 export type Partner = { user_id: string; email: string; display_name: string; status: PartnerStatus };
@@ -15,7 +15,7 @@ export type ProfileFields = { display_name: string; farm_name: string; bio: stri
 export type PartnerProfile = Partner & ProfileFields & { profile_hidden: boolean };
 export type ReviewState = "pending" | "changes" | "approved" | "deleted";
 export type CommunityPost = {
-  id: string; slug: string; author_id: string; approved: PostContent | null; pending: PostContent | null;
+  id: string; slug: string; author_id: string | null; approved: PostContent | null; pending: PostContent | null;
   review_state: ReviewState; review_reason: string | null; revision: number; hidden: boolean; pinned: boolean;
   published_at: string | null; updated_at: string; reviewed_at: string | null; reviewed_by: string | null;
 };
@@ -36,6 +36,7 @@ export const partnerLabels: Record<PartnerStatus, string> = { invited: "Đã m�
 export const reviewLabels: Record<ReviewState, string> = { pending: "Chờ duyệt", changes: "Cần sửa", approved: "Đã đăng", deleted: "Đã xóa" };
 export const commentLabels: Record<CommentStatus, string> = { pending: "Chờ duyệt", approved: "Công khai", hidden: "Đã ẩn", deleted: "Đã xóa" };
 export const communityPageSize = 8;
+export const communityTitleLimit = 120;
 export const feedCommentPageSize = 5;
 export const communityVideoLimit = 50 * 1024 * 1024;
 export const communityVideoBucket = "community-videos";

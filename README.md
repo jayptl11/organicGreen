@@ -49,3 +49,9 @@ Chế độ nghiệm thu dùng SQLite và ảnh lưu dưới `.local/`. Chế đ
 1. Áp dụng migration AI trên đúng dự án Supabase. Tạo `OG_AI_ENCRYPTION_KEY` riêng cho mỗi môi trường bằng `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Lưu giá trị vào `.env.local` hoặc biến môi trường máy chủ trên Vercel và giữ ổn định để đọc lại API key đã mã hóa.
 2. Trong **Quản trị → Cấu hình AI**, nhập nhà cung cấp, mã model và API key, chọn khả năng đọc ảnh hoặc video cần thử. Với API tương thích OpenAI, nhập URL gốc công khai trước phần `/chat/completions`. Dùng Gemini hỗ trợ video để kiểm tra MP4. Lần thử video dùng clip công khai trên Trang chủ.
 3. Bật **Chatbox** và chọn **Chỉ ghi đề xuất** để nghiệm thu trước. Xem nhãn và lý do trong **Kiểm duyệt**. Chỉ chọn **Tự công khai nội dung sạch** sau khi duyệt kết quả thử. Khi AI lỗi hoặc model thiếu khả năng đọc tệp, nội dung ở trạng thái **Chờ duyệt** để quản trị viên xử lý.
+
+### Bài viết AI tự động
+
+1. Trong **Quản trị → Cấu hình AI → Kết nối AI**, thêm kết nối Cloudflare bằng Account ID và API Token có quyền Workers AI trên tài khoản đó. Chọn `@cf/black-forest-labs/flux-2-klein-4b` và thử tạo ảnh. Cấu hình chữ có thể dùng kết nối DeepSeek đã lưu trong chat.
+2. Trên từng môi trường, đặt `OG_AI_POSTS_CRON_SECRET` trên Vercel bằng giá trị ngẫu nhiên từ 32 ký tự. Trong Supabase Vault của cùng môi trường, lưu giá trị đó với tên `og_ai_posts_cron_secret` và địa chỉ HTTPS đầy đủ của `/api/cron/ai-community` với tên `og_ai_posts_cron_url`. Điểm gọi API cần truy cập được từ Supabase và tự kiểm tra khóa. Dùng URL nghiệm thu cho cron nghiệm thu.
+3. Mở **Quản trị → Bài viết AI**, chọn các kết nối và giờ chạy theo giờ Việt Nam. Dùng **Tạo thử** để xem nội dung và ảnh với lịch ở chế độ **Tắt**. Sau khi xác nhận model hoạt động, bật **Chờ duyệt** để chạy nghiệm thu. Chỉ bật **Tự đăng** khi đã duyệt kết quả.

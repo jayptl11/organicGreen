@@ -14,20 +14,23 @@ export function PostPhotos({ id, content, cover = false }: { id: string; content
   </div>;
 }
 
-export function PostAuthor({ author, published, profile, permalink }: { author: string; published: string; profile?: string | null; permalink?: string }) {
+export function PostAuthor({ author, published, profile, permalink, generated }: {
+  author: string; published: string; profile?: string | null; permalink?: string; generated?: boolean;
+}) {
   const date = dateInVietnam(published);
   return <div className="community-author"><span className="author-avatar" aria-hidden="true">
     {author.trim().split(/\s+/).slice(-2).map((name) => name[0]?.toUpperCase()).join("") || "ĐT"}
   </span>
     <div><strong>{profile ? <Link className="inline-link" href={partnerProfilePath(profile)}>{author}</Link> : author}</strong>
-      <span className="dim">Đối tác · {permalink ? <Link className="post-permalink" href={permalink}><time dateTime={published}>{date}</time></Link> : date}</span></div>
+      <span className="dim">{generated ? "Có AI hỗ trợ" : "Đối tác"} · {permalink ? <Link className="post-permalink" href={permalink}><time dateTime={published}>{date}</time></Link> : date}</span></div>
   </div>;
 }
 
 type FeedViewer = { likes: Set<string>; displayName?: string };
 
 async function ViewerAuthor({ post, viewer }: { post: PublicPost; viewer: Promise<string | undefined> }) {
-  return <PostAuthor author={post.author_name} published={post.published_at} profile={await viewer ? post.author_id : null} permalink={postPath(post.slug)} />;
+  return <PostAuthor author={post.author_name} published={post.published_at} profile={await viewer ? post.author_id : null}
+    permalink={postPath(post.slug)} generated={post.content.ai_generated} />;
 }
 
 async function ViewerInteractions({ post, viewer }: { post: PublicPost; viewer: Promise<FeedViewer> }) {
@@ -44,9 +47,10 @@ export function PublicPostCard({ post, featured = false, liked = false, displayN
   const hasMedia = content.images.length > 0 || content.video_file || content.video;
   return <article className="feed-post" aria-label={postLabel(content)}>
     <div className="feed-copy">
-      {viewerName ? <Suspense fallback={<PostAuthor author={post.author_name} published={post.published_at} permalink={url} />}>
+      {viewerName ? <Suspense fallback={<PostAuthor author={post.author_name} published={post.published_at} permalink={url} generated={content.ai_generated} />}>
         <ViewerAuthor post={post} viewer={viewerName} />
-      </Suspense> : <PostAuthor author={post.author_name} published={post.published_at} profile={displayName ? post.author_id : null} permalink={url} />}
+      </Suspense> : <PostAuthor author={post.author_name} published={post.published_at} profile={displayName ? post.author_id : null}
+        permalink={url} generated={content.ai_generated} />}
       <span className="tag">{post.content.images.includes("minh-hoa.webp") ? "Bài minh họa"
         : featured && post.pinned ? "Bài được ghim" : topics[post.content.topic]}</span>
       {content.title && <h2><Link href={url}>{content.title}</Link></h2>}

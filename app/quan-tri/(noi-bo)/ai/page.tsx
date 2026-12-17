@@ -6,6 +6,9 @@ import { aiSettingsView, aiUsageToday, listUnanswered, readAISettings } from "@/
 import { listAIDocuments } from "@/lib/ai-documents";
 import { requireAdmin } from "@/lib/auth";
 import { dateInVietnam } from "@/lib/catalog";
+import { listAIConnections } from "@/lib/ai-connection-store";
+import { AIConnectionPanel } from "@/components/ai-connection-panel";
+import "@/app/ai-admin.css";
 
 const reasons = { missing_data: "Thiếu dữ liệu", missing_feed: "Chưa có thức ăn phù hợp", bad_evidence: "Nguồn chưa đủ căn cứ",
   invalid_reply: "Phản hồi AI chưa hợp lệ", unavailable: "Dịch vụ gián đoạn" };
@@ -15,8 +18,9 @@ export const maxDuration = 180;
 
 export default async function AISettingsPage() {
   const admin = await requireAdmin();
-  const [stored, usage, documents, unanswered] = await Promise.all([
+  const [stored, usage, documents, unanswered, connections] = await Promise.all([
     readAISettings(), aiUsageToday(), listAIDocuments().catch(() => null), listUnanswered().catch(() => null),
+    listAIConnections().catch(() => null),
   ]);
   const config = aiSettingsView(stored);
   return <>
@@ -25,8 +29,9 @@ export default async function AISettingsPage() {
       <p className="dim">{config.hasKey ? `${aiProviders[config.provider]} · ${config.model} · Đã lưu key` : "Chưa gắn API key."}</p>
       <p className="dim">Chatbox {config.chat_enabled ? "đang bật" : "đang tắt"} · Kiểm duyệt {moderationModes[config.moderation_mode].toLowerCase()}</p>
       <p className="dim">Hôm nay dùng {usage.chat}/{config.chat_daily_limit} lượt gọi AI cho chatbox và {usage.moderation}/{config.moderation_daily_limit} lượt duyệt.</p>
-      <AISettingsForm config={config} />
+      <AISettingsForm config={config} connections={connections ?? []} />
     </section>
+    <AIConnectionPanel connections={connections} />
     <AIKnowledgePanel documents={documents} demo={admin.demo} />
     <section className="detail-panel admin-panel ai-settings-panel">
       <h2>Câu hỏi chưa trả lời được</h2>

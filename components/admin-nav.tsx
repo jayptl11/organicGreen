@@ -52,6 +52,7 @@ const navGroups: readonly AdminNavGroup[] = [
       { href: "/quan-tri/doi-tac", label: "Đối tác", icon: Users },
       { href: "/quan-tri/kiem-duyet", label: "Kiểm duyệt", icon: ShieldCheck },
       { href: "/quan-tri/ai", label: "Cấu hình AI", icon: Sparkles },
+      { href: "/quan-tri/bai-viet-ai", label: "Bài viết AI", icon: Sparkles },
     ],
   },
 ];

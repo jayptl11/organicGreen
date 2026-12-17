@@ -1,0 +1,193 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
+import { generateCommunityImage, loadProviderModels, connectionError } from "@/lib/ai-connection-provider";
+import { fluxModel, openRouterBaseURL } from "@/lib/ai-connections";
+import { isDailyPostDue, vietnamDate, type AIPostRun, type AIPostSettings } from "@/lib/ai-post-config";
+import { parseWritingDraft, nextPostSubject } from "@/lib/ai-post-generation";
+import { readAIConnection } from "@/lib/ai-connection-store";
+import { claimAIPostRun, finishAIPostRun, listAIPostRuns, readAIPostSettings, updateAIPostRun } from "@/lib/ai-post-store";
+import { askAI } from "@/lib/ai-provider";
+import { uploadGeneratedCommunityImage } from "@/lib/community-data";
+import { runAIPost } from "@/lib/ai-post-runner";
+import { POST } from "@/app/api/cron/ai-community/route";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn }));
+vi.mock("@/lib/data", () => ({ listProducts: async () => [] }));
+vi.mock("@/lib/site-content-data", () => ({ readSections: async () => ({
+  "about-hero": { values: { description: "Organic Green cung cấp thức ăn chăn nuôi." } },
+  "about-story": { values: { description: "Organic Green đồng hành cùng người chăn nuôi." } },
+}) }));
+vi.mock("@/lib/ai-documents", () => ({ publicWritingExcerpts: async () => [] }));
+vi.mock("@/lib/ai-store", () => ({ decryptAIKey: () => "fixture-key", readAISettings: async () => ({
+  provider: "deepseek", model: "deepseek-flash", base_url: "", encrypted_key: "ciphertext",
+}) }));
+vi.mock("@/lib/ai-connection-store", () => ({ readAIConnection: vi.fn() }));
+vi.mock("@/lib/community-data", () => ({ uploadGeneratedCommunityImage: vi.fn(), discardGeneratedCommunityImage: vi.fn() }));
+vi.mock("@/lib/ai-post-store", () => ({
+  claimAIPostRun: vi.fn(), finishAIPostRun: vi.fn(), listAIPostRuns: vi.fn(), readAIPostSettings: vi.fn(), updateAIPostRun: vi.fn(),
+}));
+vi.mock("@/lib/ai-provider", async original => ({ ...await original<typeof import("@/lib/ai-provider")>(), askAI: vi.fn() }));
+
+const cloud = { provider: "cloudflare" as const, base_url: "", account_id: "a".repeat(32) };
+const router = { provider: "compatible" as const, base_url: openRouterBaseURL, account_id: "" };
+const source = { id: "1", title: "Giới thiệu Organic Green", text: "Organic Green cung cấp thức ăn chăn nuôi." };
+const modelReply = {
+  title: "Tìm thức ăn chăn nuôi cùng Organic Green", body: "Organic Green cung cấp thức ăn chăn nuôi. Bạn có thể tham khảo danh mục sản phẩm của Organic Green.",
+  imagePrompt: "Clean farm feed warehouse in Vietnam, editorial photo, no labels", evidence: [{ id: "1", quote: source.text }],
+};
+const config: AIPostSettings = {
+  mode: "auto", run_time: "08:00", topic: "kinh-nghiem", revision: 1, subjects: ["Tìm thức ăn chăn nuôi"],
+  writer_id: null, writer_model: "", image_id: "image", image_model: fluxModel,
+};
+const job: AIPostRun = {
+  run_date: "2026-12-14", state: "running", post_id: "post", attempt: "attempt", subject: null, draft: null,
+  image_file: null, image_size: null, error: null, lease_until: "", updated_at: "",
+};
+const photo = async () => sharp({ create: { width: 8, height: 8, channels: 3, background: "#556644" } }).png().toBuffer();
+
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("AI post provider integration", () => {
+  it("lists OpenRouter text models and supported image models from their own catalogues", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ data: [
+      { id: "google/gemini-3.1-flash-lite", architecture: { output_modalities: ["text"] } },
+      { id: "google/gemini-3.1-flash-lite-image", architecture: { output_modalities: ["image", "text"] } },
+    ] })).mockResolvedValueOnce(Response.json({ data: [
+      { id: "google/gemini-3.1-flash-lite-image", name: "Nano Banana 2 Lite" },
+      { id: "unintegrated/image" },
+    ] }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadProviderModels(router, "token")).resolves.toEqual([
+      { id: "google/gemini-3.1-flash-lite", name: "google/gemini-3.1-flash-lite", text: true, image: false },
+      { id: "google/gemini-3.1-flash-lite-image", name: "Nano Banana 2 Lite", text: false, image: true },
+    ]);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`${openRouterBaseURL}/models`, `${openRouterBaseURL}/images/models`]);
+  });
+
+  it("calls the OpenRouter image endpoint and keeps other compatible endpoints isolated", async () => {
+    const model = "openai/gpt-image-2.5-flare";
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ data: [{ b64_json: (await photo()).toString("base64") }] }));
+    vi.stubGlobal("fetch", fetcher);
+    const image = await generateCommunityImage(router, "token", model, "A farm supply room");
+    expect(fetcher.mock.calls[0][0]).toBe(`${openRouterBaseURL}/images`);
+    expect(new Headers(fetcher.mock.calls[0][1].headers).get("authorization")).toBe("Bearer token");
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ model, prompt: "A farm supply room", aspect_ratio: "1:1" });
+    expect(image.type).toBe("image/jpeg");
+    await expect(generateCommunityImage({ ...router, base_url: "https://example.test/v1" }, "token", model, "A farm supply room"))
+      .rejects.toThrow("AI_IMAGE_MODEL");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists only implemented Cloudflare image models and follows catalogue pagination", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ success: true, result_info: { total_pages: 2 }, result: [
+      { name: "@cf/black-forest-labs/flux-2-klein-9b" },
+    ] })).mockResolvedValueOnce(Response.json({ success: true, result_info: { total_pages: 2 }, result: [{ id: "catalog-uuid", name: fluxModel }] }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadProviderModels(cloud, "token")).resolves.toEqual([{ id: fluxModel, name: fluxModel, image: true, text: false }]);
+    expect(fetcher.mock.calls[1][0]).toContain("page=2");
+    expect(new Headers(fetcher.mock.calls[0][1].headers).get("authorization")).toBe("Bearer token");
+  });
+
+  it("calls FLUX as multipart with one 1024-square image and decodes and re-encodes its response", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ success: true, result: { image: (await photo()).toString("base64") } }));
+    vi.stubGlobal("fetch", fetcher);
+    const image = await generateCommunityImage(cloud, "token", fluxModel, "A farm supply room");
+    expect(fetcher.mock.calls[0][0]).toContain(`/ai/run/${fluxModel}`);
+    const data = fetcher.mock.calls[0][1].body as FormData;
+    expect([data.get("width"), data.get("height"), data.get("prompt")]).toEqual(["1024", "1024", "A farm supply room"]);
+    expect(image.type).toBe("image/jpeg");
+    expect(image.size).toBeLessThanOrEqual(2 * 1024 * 1024);
+  });
+
+  it.each([[401, 0, /không hợp lệ/], [403, 5018, /thiếu quyền/], [429, 3036, /hết Neurons/], [429, 3040, /quá tải/]])(
+    "distinguishes Cloudflare HTTP %d and code %d", async (status, code, message) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ errors: [{ code }] }, { status })));
+      await expect(generateCommunityImage(cloud, "token", fluxModel, "A farm supply room").catch(connectionError)).resolves.toMatch(message);
+    });
+
+  it("rejects an invalid image and a model without an image adapter", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ success: true, result: { image: "bm90LWFuLWltYWdl" } }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(generateCommunityImage(cloud, "token", fluxModel, "A farm supply room")).rejects.toThrow("AI_IMAGE_OUTPUT");
+    await expect(generateCommunityImage(cloud, "token", "@cf/other/model", "A farm supply room")).rejects.toThrow("AI_IMAGE_MODEL");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("daily Community publication", () => {
+  function fixture(state: AIPostRun = job) {
+    vi.mocked(readAIPostSettings).mockResolvedValue(config);
+    vi.mocked(claimAIPostRun).mockResolvedValue(state);
+    vi.mocked(listAIPostRuns).mockResolvedValue([]);
+    vi.mocked(readAIConnection).mockResolvedValue({ ...cloud, id: "image", label: "Cloudflare", encrypted_key: "ciphertext", revision: 1 });
+    vi.mocked(updateAIPostRun).mockResolvedValue(true);
+    vi.mocked(askAI).mockResolvedValue(JSON.stringify(modelReply));
+    vi.mocked(uploadGeneratedCommunityImage).mockResolvedValue({ filename: "cover.jpg", size: 120 });
+    vi.mocked(finishAIPostRun).mockResolvedValue("published");
+  }
+
+  it("writes once, saves text before requesting the image, and publishes an attributed post", async () => {
+    fixture();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ result: { image: (await photo()).toString("base64") } })));
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("published");
+    const textSave = vi.mocked(updateAIPostRun).mock.calls[0][1];
+    expect(textSave.draft).toMatchObject({ title: modelReply.title });
+    expect(vi.mocked(updateAIPostRun).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(fetch).mock.invocationCallOrder[0]);
+    expect(finishAIPostRun).toHaveBeenCalledWith(job, config.revision, expect.objectContaining({
+      images: ["cover.jpg"], ai_generated: true, title: modelReply.title,
+    }));
+  });
+
+  it("does not create anything when another runner already claimed the day", async () => {
+    fixture();
+    vi.mocked(claimAIPostRun).mockResolvedValue(null);
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("skipped");
+    expect(askAI).not.toHaveBeenCalled();
+  });
+
+  it("keeps the draft if the image fails and can retry without a second text call", async () => {
+    fixture();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ errors: [{ code: 3036 }] }, { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ result: { image: (await photo()).toString("base64") } })));
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("error");
+    const draft = vi.mocked(updateAIPostRun).mock.calls[0][1].draft;
+    expect(draft).toBeDefined();
+    expect(updateAIPostRun).toHaveBeenLastCalledWith(job, { state: "error", error: expect.stringContaining("hết Neurons") });
+    vi.mocked(claimAIPostRun).mockResolvedValue({ ...job, draft: draft! });
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("published");
+    expect(askAI).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not request an image if an admin turns off the schedule after generation starts", async () => {
+    fixture();
+    vi.stubGlobal("fetch", vi.fn());
+    vi.mocked(readAIPostSettings).mockResolvedValueOnce(config).mockResolvedValueOnce({ ...config, mode: "off", revision: 2 });
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("error");
+    expect(updateAIPostRun).toHaveBeenCalledWith(job, expect.objectContaining({ draft: expect.any(Object) }));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(finishAIPostRun).not.toHaveBeenCalled();
+  });
+
+  it("uses Vietnam date and rejects unauthenticated cron calls", async () => {
+    vi.stubEnv("OG_AI_POSTS_CRON_SECRET", "x".repeat(32));
+    const date = new Date("2026-12-13T17:03:00Z");
+    expect(vietnamDate(date)).toBe("2026-12-14");
+    expect(isDailyPostDue("00:00", date)).toBe(true);
+    expect(isDailyPostDue("00:04", date)).toBe(false);
+    const denied = await POST(new Request("http://example.test/api/cron/ai-community", { method: "POST" }));
+    expect(denied.status).toBe(401);
+    expect(claimAIPostRun).not.toHaveBeenCalled();
+  });
+});
+
+it("rotates subjects and rejects unattributed claims and quotes that are not in the source", () => {
+  expect(nextPostSubject(["A", "B", "C"], ["B", "A"])).toBe("C");
+  expect(nextPostSubject(["A", "B"], ["B", "A"])).toBe("A");
+  expect(parseWritingDraft(JSON.stringify(modelReply), [source]).sources).toEqual([source.title]);
+  expect(() => parseWritingDraft(JSON.stringify({ ...modelReply, body: modelReply.body + " Tăng trọng 30%." }), [source])).toThrow("AI_POST_EVIDENCE");
+  expect(() => parseWritingDraft(JSON.stringify({ ...modelReply, evidence: [{ id: "1", quote: "Nguồn tự tạo về thức ăn." }] }), [source])).toThrow("AI_POST_EVIDENCE");
+});

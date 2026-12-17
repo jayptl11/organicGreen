@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AIReviewForm } from "@/components/ai-review-form";
 import { AIReviewResult } from "@/components/ai-review-result";
+import { AIReviewEditor } from "@/components/ai-post-settings";
 import { ModeratePostForm } from "@/components/community-forms";
 import { PostPhotos, PostVideo } from "@/components/community-view";
 import { partnersForAdmin } from "@/lib/community-auth";
@@ -27,12 +28,13 @@ export default async function ReviewPost({ params }: { params: Promise<{ id: str
     aiReviews("post", [id]).catch(() => new Map()), readAISettings().catch(() => null)]);
   if (!post) notFound();
   const author = partners.find((partner) => partner.user_id === post.author_id);
+  const generated = Boolean((post.pending ?? post.approved)?.ai_generated);
   const latest = reviews.get(id);
   const review = post.review_state !== "pending" || latest?.revision === post.revision ? latest : undefined;
   return <>
     <Link href="/quan-tri/kiem-duyet" className="inline-link">← Kiểm duyệt cộng đồng</Link>
     <h1>Duyệt bài viết</h1>
-    <p className="dim">{author?.display_name || "Đối tác"} · {reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}</p>
+    <p className="dim">{generated ? "Organic Green · Có AI hỗ trợ" : author?.display_name || "Đối tác"} · {reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}</p>
     {post.approved && !post.hidden && post.review_state !== "deleted" &&
       <Link href={postPath(post.slug)} className="inline-link">Xem bài công khai ↗</Link>}
     <div className={"review-layout" + (post.pending && post.approved ? " compare" : "")}>
@@ -40,6 +42,10 @@ export default async function ReviewPost({ params }: { params: Promise<{ id: str
       {post.approved && <ReviewCopy id={id} content={post.approved} label="Bản đã duyệt" />}
     </div>
     {post.review_reason && <p className="review-reason">Lý do cần sửa: {post.review_reason}</p>}
+    {post.pending?.ai_generated && ["pending", "changes"].includes(post.review_state) && <section className="detail-panel admin-panel">
+      <h2>Sửa bài AI chờ duyệt</h2>
+      <AIReviewEditor key={post.revision} id={post.id} revision={post.revision} content={post.pending} />
+    </section>}
     {(review || (post.review_state === "pending" && ai && ai.moderation_mode !== "off")) && <section className="detail-panel admin-panel">
       <h2>Kiểm tra bằng AI</h2>
       <AIReviewResult review={review} detailed />

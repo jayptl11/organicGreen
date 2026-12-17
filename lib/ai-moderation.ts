@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { publicCommunityFeedTag, publicCommunityJournalTag } from "./public-community-cache";
 import type { AIReview, ReviewKind, ReviewVerdict } from "./ai-config";
+import { supportsVideoInput } from "./ai-connections";
 import { askAI, type AIMedia } from "./ai-provider";
 import { decryptAIKey, localAIStore, localAITransaction, localIncrement, localUsage, readAISettings, usageWindows, type StoredAISettings } from "./ai-store";
 import { communityVideoBucket, communityVideoFilename, communityVideoLimit, type CommunityPost } from "./community";
@@ -56,7 +57,7 @@ async function finish(target: Target, config: StoredAISettings, attempt: string,
         if (target.kind === "comment") applied = localApproveAIComment(target.id);
         else {
           const post = localPost(target.id);
-          if (post?.review_state === "pending" && !post.hidden && post.revision === target.revision && localPartner(post.author_id)?.status === "active") {
+          if (post?.review_state === "pending" && !post.hidden && post.revision === target.revision && post.author_id && localPartner(post.author_id)?.status === "active") {
             localModerate(post.id, post.revision, null, "approve", "");
             applied = true;
           }
@@ -100,7 +101,7 @@ async function mediaFor(post: CommunityPost) {
   }));
   if (content.video_file) {
     const file = content.video_file;
-    if (!communityVideoFilename.test(file)) throw new Error("AI_MEDIA_INVALID");
+    if (!post.author_id || !communityVideoFilename.test(file)) throw new Error("AI_MEDIA_INVALID");
     const mediaPath = videoObject(post.author_id, post.id, file);
     const mime = "video/mp4";
     if (localDemo()) media.push({ mime, data: await readFile(localCommunityVideo(post.author_id, post.id, file)) });
@@ -143,7 +144,7 @@ export async function runAIReview(target: Target, retry = false) {
   let failed = false;
   try {
     const content = post?.pending;
-    if (content?.video || (content?.video_file && (config.provider !== "gemini" || !config.capabilities.video)) ||
+    if (content?.video || (content?.video_file && (!supportsVideoInput(config) || !config.capabilities.video)) ||
       (content?.images.length && !config.capabilities.images)) {
       result = { verdict: "review", reason: "Model hiện tại chưa kiểm tra được toàn bộ tệp đính kèm." };
     } else result = await classify(config, content ? [content.title, content.body].filter(Boolean).join("\n") : String(comment), post ? await mediaFor(post) : []);

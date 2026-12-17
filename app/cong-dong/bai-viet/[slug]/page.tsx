@@ -42,7 +42,7 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
         <Breadcrumb items={[["/cong-dong", "Cộng đồng"], [null, topics[content.topic]]]} />
         <span className="tag">{topics[content.topic]}</span>
         <h1 className={!content.title && content.body ? "skip-visual" : undefined}>{title}</h1>
-        <PostAuthor author={post.author_name} published={post.published_at} profile={partner ? post.author_id : null} />
+        <PostAuthor author={post.author_name} published={post.published_at} profile={partner ? post.author_id : null} generated={content.ai_generated} />
       </div>
     </header>
     {content.images.length > 0 && <div className="og-public-wrap og-article-media"><PostPhotos id={post.id} content={content} /></div>}

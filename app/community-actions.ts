@@ -8,7 +8,7 @@ import { acceptPartnerInvite, invitePartner, partnerSession, requirePartner, set
 import {
   addCommunityComment, communityFilename, moderateCommunityComment, moderatePost, partnerPost, publishedComments, savePost, setCommunityLike,
 } from "@/lib/community-data";
-import { communityVideoFilename, feedCommentPageSize, partnerProfilePath, postPath, topics, type CommentDecision, type PostDecision, type Topic } from "@/lib/community";
+import { communityTitleLimit, communityVideoFilename, feedCommentPageSize, partnerProfilePath, postPath, topics, type CommentDecision, type PostDecision, type Topic } from "@/lib/community";
 import { savePartnerProfile } from "@/lib/community-profile";
 import { checkCommunityVideo } from "@/lib/community-video";
 import { uuid } from "@/lib/data";
@@ -187,12 +187,14 @@ export async function saveProfileAction(_state: CommunityState, form: FormData):
 export async function submitPostAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
   const partner = await requirePartner();
   const id = field(form, "id");
+  const submittedTitle = form.has("title") ? field(form, "title").replace(/\s+/gu, " ") : undefined;
   const body = field(form, "body");
   const topic = field(form, "topic") || "nhat-ky";
   const videoFile = field(form, "video_file");
   const rawRevision = field(form, "revision");
   const revision = Number(rawRevision);
   if (!uuid.test(id) || !/^\d{1,9}$/.test(rawRevision)) return { error: "Bài viết không hợp lệ." };
+  if (submittedTitle && submittedTitle.length > communityTitleLimit) return { error: `Tiêu đề tối đa ${communityTitleLimit} ký tự.` };
   if (body.length > 6000 || !Object.hasOwn(topics, topic)) {
     return { error: "Chọn chủ đề hợp lệ và nhập nội dung tối đa 6.000 ký tự." };
   }
@@ -201,6 +203,7 @@ export async function submitPostAction(_state: CommunityState, form: FormData): 
     return { error: "Bài đã thay đổi hoặc đang chờ duyệt. Mở lại bài trước khi gửi." };
   }
   const previous = existing?.pending ?? existing?.approved;
+  const title = submittedTitle ?? previous?.title;
   const link = !videoFile && field(form, "keep_video") === "1" ? previous?.video || null : null;
   const keeps = new Set(form.getAll("keep_image").filter((file): file is string => typeof file === "string"));
   const images = previous?.images.filter((file) => keeps.has(file)) ?? [];
@@ -223,10 +226,10 @@ export async function submitPostAction(_state: CommunityState, form: FormData): 
   } catch (error) {
     return { error: typeof reason(error) === "string" && reason(error) ? String(reason(error)) : "Ảnh đính kèm không hợp lệ." };
   }
-  const base = dupeKey(body.slice(0, 120)).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 64) || "bai-viet";
+  const base = dupeKey((title || body).slice(0, 120)).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 64) || "bai-viet";
   const slug = existing?.slug || base + "-" + id.replaceAll("-", "").slice(0, 12);
   try {
-    await savePost(partner, id, slug, revision, { title: previous?.title, body, topic: topic as Topic, video: link,
+    await savePost(partner, id, slug, revision, { title: title || undefined, body, topic: topic as Topic, video: link,
       video_file: videoFile || null, images, image_sizes: imageSizes }, uploads);
   } catch (error) {
     if (reason(error) === "PARTNER_INACTIVE") return { error: "Tài khoản đã bị tắt quyền đăng bài." };

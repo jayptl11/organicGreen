@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { Upload } from "lucide-react";
-import { manageAIDocumentAction, prepareAIDocumentUpload, uploadAIDocumentAction } from "@/app/ai-actions";
+import { manageAIDocumentAction, prepareAIDocumentUpload, setAIDocumentPublishingAction, uploadAIDocumentAction } from "@/app/ai-actions";
 import { aiDocumentInlineMaxBytes, aiDocumentMaxBytes, aiDocumentSizeError, type AIDocument } from "@/lib/ai-config";
 
 function DocumentRow({ document }: { document: AIDocument }) {
@@ -26,6 +26,12 @@ function DocumentRow({ document }: { document: AIDocument }) {
       </button>
       <button className="button outline" name="intent" value="delete" disabled={pending}>Xoá</button>
     </form>
+    {document.allow_public_posts !== undefined && <form action={setAIDocumentPublishingAction}>
+      <input type="hidden" name="id" value={document.id} />
+      <button className="button outline" name="allow_public_posts" value={document.allow_public_posts ? "0" : "1"}>
+        {document.allow_public_posts ? "Ngừng dùng để viết bài công khai" : "Cho phép dùng để viết bài công khai"}
+      </button>
+    </form>}
     {state.error && <p className="form-message error-message" role="alert">{state.error}</p>}
     {state.message && <p className="form-message success-message" role="status">{state.message}</p>}
   </li>;

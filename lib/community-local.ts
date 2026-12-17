@@ -206,11 +206,23 @@ export function localFeed({ slug, topic, author, offset, limit }: { slug?: strin
   if (topic) { filters.push("json_extract(p.approved, '$.topic') = ?"); args.push(topic); }
   if (author) { filters.push("p.author_id = ?"); args.push(author); }
   const rows = db().prepare(`select p.id, p.slug, p.approved as content, p.published_at, p.pinned,
-    a.display_name as author_name, case when a.status = 'active' and not a.profile_hidden then a.user_id end as author_id,
+    coalesce(a.display_name,'Organic Green') as author_name, case when a.status = 'active' and not a.profile_hidden then a.user_id end as author_id,
     (select count(*) from likes l where l.post_id = p.id) as likes
-    from posts p join partners a on a.user_id = p.author_id where ${filters.join(" and ")}
+    from posts p left join partners a on a.user_id = p.author_id where ${filters.join(" and ")}
     order by p.pinned desc, p.published_at desc, p.id limit ? offset ?`).all(...args, limit, offset);
   return rows.map((row) => ({ ...row, content: JSON.parse(String(row.content)), pinned: Boolean(row.pinned) }) as PublicPost);
+}
+
+export function localSaveGeneratedPost(id: string, slug: string, content: PostContent, publish: boolean) {
+  db().prepare(`insert or ignore into posts(id,author_id,slug,approved,pending,review_state,published_at,updated_at) values(?,?,?,?,?,?,?,?)`)
+    .run(id, "organic-green-ai", slug, publish ? JSON.stringify(content) : null, publish ? null : JSON.stringify(content),
+      publish ? "approved" : "pending", publish ? now() : null, now());
+}
+
+export function localEditGeneratedPost(id: string, revision: number, title: string, body: string) {
+  return Boolean(db().prepare(`update posts set pending=json_set(pending,'$.title',?,'$.body',?),
+    review_state='pending',review_reason=null,revision=revision+1,updated_at=?
+    where id=? and revision=? and author_id='organic-green-ai' and review_state in ('pending','changes')`).run(title, body, now(), id, revision).changes);
 }
 
 export function localSubmit(id: string, author: string, slug: string, content: PostContent, revision: number) {
