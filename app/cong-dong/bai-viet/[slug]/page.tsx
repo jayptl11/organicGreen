@@ -3,11 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Breadcrumb } from "@/components/public";
-import { CommentForm, LikeArticle } from "@/components/community-forms";
+import { CommentForm, CommentLoginPrompt, LikeArticle } from "@/components/community-forms";
 import { PostAuthor, PostPhotos, PostVideo } from "@/components/community-view";
 import { ShareButton } from "@/components/share-button";
 import { communityPost, likedByVisitor, publishedComments } from "@/lib/community-data";
-import { partnerSession } from "@/lib/community-auth";
+import { communityMemberSession } from "@/lib/community-auth";
 import { postExcerpt, postImagePath, postLabel, postPath, topics } from "@/lib/community";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
 
@@ -33,7 +33,9 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
   if (!post) notFound();
   const query = await searchParams;
   const page = Math.max(1, Math.min(10000, Number.parseInt(param(query, "binh-luan"), 10) || 1));
-  const [liked, comments, partner] = await Promise.all([likedByVisitor(post.id), publishedComments(post.id, (page - 1) * 20, 21), partnerSession()]);
+  const [liked, comments, member] = await Promise.all([
+    likedByVisitor(post.id), publishedComments(post.id, (page - 1) * 20, 21), communityMemberSession().catch(() => null),
+  ]);
   const content = post.content;
   const title = postLabel(content);
   return <article className="og-public og-article">
@@ -42,7 +44,7 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
         <Breadcrumb items={[["/cong-dong", "Cộng đồng"], [null, topics[content.topic]]]} />
         <span className="tag">{topics[content.topic]}</span>
         <h1 className={!content.title && content.body ? "skip-visual" : undefined}>{title}</h1>
-        <PostAuthor author={post.author_name} published={post.published_at} profile={partner ? post.author_id : null} generated={content.ai_generated} />
+        <PostAuthor author={post.author_name} published={post.published_at} profile={member?.partner ? post.author_id : null} generated={content.ai_generated} />
       </div>
     </header>
     {content.images.length > 0 && <div className="og-public-wrap og-article-media"><PostPhotos id={post.id} content={content} /></div>}
@@ -63,7 +65,7 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
           {page > 1 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page - 1) + "#binh-luan"}>← Trang trước</Link>}
           {comments.length > 20 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page + 1) + "#binh-luan"}>Trang sau →</Link>}
         </nav>}
-        <CommentForm id={post.id} displayName={partner?.display_name} />
+        {member ? <CommentForm id={post.id} /> : <CommentLoginPrompt slug={post.slug} />}
       </section>
     </div>
   </article>;

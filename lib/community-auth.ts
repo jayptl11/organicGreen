@@ -3,13 +3,28 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { requireAdmin } from "./auth";
-import { localDemo } from "./config";
+import { localDemo, supabaseConnection } from "./config";
 import { localAcceptInvite, localInvite, localPartner, localPartnerLogin, localPartners, localSetPartner } from "./community-local";
 import { authenticatedDatabase, authenticatedUser, serviceDatabase } from "./supabase";
 import type { Partner } from "./community";
 
 const cookieName = "og_demo_partner";
 const fields = "user_id,email,display_name,status";
+
+export function communityRegistrationAvailable() {
+  return !localDemo() && process.env.OG_COMMUNITY_OTP_ENABLED === "1" &&
+    Boolean(supabaseConnection() && process.env.SUPABASE_SECRET_KEY);
+}
+
+async function readCommunityPartner(id: string) {
+  const db = await authenticatedDatabase();
+  if (!db) return null;
+  const { data, error } = await db.from("community_partners").select(fields).eq("user_id", id).maybeSingle();
+  if (error) throw error;
+  return data as Partner | null;
+}
+
+const signedInCommunityPartner = cache(readCommunityPartner);
 
 function signature(value: string) {
   return createHmac("sha256", process.env.OG_DEMO_SESSION_SECRET!).update("partner:" + value).digest("base64url");
@@ -32,13 +47,24 @@ export const partnerSession = cache(async function partnerSession(): Promise<Par
     const row = localPartner(id);
     return row?.status === "active" ? row : null;
   }
-  const db = await authenticatedDatabase();
-  if (!db) return null;
   const user = await authenticatedUser();
   if (!user) return null;
-  const { data, error } = await db.from("community_partners").select(fields).eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (error) throw error;
-  return data as Partner | null;
+  const partner = await signedInCommunityPartner(user.id);
+  return partner?.status === "active" ? partner : null;
+});
+
+export const communityMemberSession = cache(async function communityMemberSession() {
+  if (localDemo()) {
+    const partner = await partnerSession();
+    return partner ? { id: partner.user_id, displayName: partner.display_name, partner: true } : null;
+  }
+  const user = await authenticatedUser();
+  if (!user?.email_confirmed_at) return null;
+  const partner = await signedInCommunityPartner(user.id);
+  if (partner && partner.status !== "active") return null;
+  const name = user.user_metadata?.community_display_name;
+  return { id: user.id, displayName: partner?.display_name || (typeof name === "string" && name.trim().slice(0, 60)) || "Thành viên",
+    partner: Boolean(partner) };
 });
 
 export async function requirePartner() {
@@ -52,14 +78,45 @@ export async function signInPartner(email: string, password: string) {
     const id = localPartnerLogin(email, password);
     if (!id) return false;
     await setLocalPartnerCookie(id);
-    return true;
+    return "partner" as const;
   }
   const db = await authenticatedDatabase();
   if (!db) return false;
   const { data, error } = await db.auth.signInWithPassword({ email, password });
   if (error || !data.user) return false;
-  const { data: role } = await db.from("community_partners").select("status").eq("user_id", data.user.id).maybeSingle();
-  if (role?.status === "active") return true;
+  if (data.user.email_confirmed_at) {
+    const role = await readCommunityPartner(data.user.id);
+    if (!role) return "member" as const;
+    if (role.status === "active") return "partner" as const;
+  }
+  await db.auth.signOut({ scope: "local" });
+  return false;
+}
+
+export async function sendCommunityRegistrationCode(email: string, details?: { name: string; password: string }) {
+  const db = await authenticatedDatabase();
+  if (!db) throw new Error("COMMUNITY_REGISTRATION_UNAVAILABLE");
+  if (!details) {
+    const { error } = await db.auth.resend({ type: "signup", email });
+    if (error) throw error;
+    return;
+  }
+  const { data, error } = await db.auth.signUp({ email, password: details.password,
+    options: { data: { community_display_name: details.name } } });
+  if (error) throw error;
+  if (data.session) {
+    await db.auth.signOut({ scope: "local" });
+    throw new Error("COMMUNITY_EMAIL_CONFIRMATION_REQUIRED");
+  }
+}
+
+export async function verifyCommunityRegistrationCode(email: string, token: string) {
+  const db = await authenticatedDatabase();
+  if (!db) return false;
+  const { data, error } = await db.auth.verifyOtp({ type: "email", email, token });
+  if (error || !data.user?.email_confirmed_at || !data.session) return false;
+  const partner = await readCommunityPartner(data.user.id);
+  if (!partner || partner.status === "active") return true;
   await db.auth.signOut({ scope: "local" });
   return false;
 }

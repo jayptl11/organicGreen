@@ -5,9 +5,9 @@ import { Heart, Send } from "lucide-react";
 import Link from "next/link";
 import {
   acceptInviteAction, commentAction, commentDecisionAction, invitePartnerAction, likeAction, partnerAccessAction,
-  partnerLoginAction, postDecisionAction, reviewPartnerApplicationAction, submitPartnerApplicationAction, type CommunityState,
+  partnerLoginAction, postDecisionAction, registerCommunityAction, reviewPartnerApplicationAction, type CommunityState,
 } from "@/app/community-actions";
-import { type CommunityComment, type CommunityPost, type Partner, type PartnerApplication } from "@/lib/community";
+import { postPath, type CommunityComment, type CommunityPost, type Partner, type PartnerApplication } from "@/lib/community";
 
 function Feedback({ state }: { state: CommunityState }) {
   return <>
@@ -17,9 +17,10 @@ function Feedback({ state }: { state: CommunityState }) {
   </>;
 }
 
-export function PartnerLoginForm() {
+export function PartnerLoginForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState(partnerLoginAction, {});
   return <form action={action} className="form">
+    <input type="hidden" name="next" value={next} />
     <label className="field">Email<input type="email" name="email" autoComplete="username" required maxLength={254} /></label>
     <label className="field">Mật khẩu<input type="password" name="password" autoComplete="current-password" required maxLength={256} /></label>
     <Feedback state={state} />
@@ -27,26 +28,35 @@ export function PartnerLoginForm() {
   </form>;
 }
 
-export function PartnerRegistrationForm() {
-  const [state, action, pending] = useActionState(submitPartnerApplicationAction, {});
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [farmName, setFarmName] = useState("");
-  if (state.message) return <div className="form"><Feedback state={state} /></div>;
-  return <form action={action} className="form">
-    <label className="field">Họ và tên<input name="name" autoComplete="name" required maxLength={80}
-      value={name} onChange={(event) => setName(event.target.value)} /></label>
-    <label className="field">Email<input type="email" name="email" autoComplete="email" required maxLength={254}
-      value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-    <label className="field">Số điện thoại<input type="tel" name="phone" autoComplete="tel" required maxLength={24}
-      value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
-    <label className="field">Tên trang trại (không bắt buộc)<input name="farm_name" maxLength={100}
-      value={farmName} onChange={(event) => setFarmName(event.target.value)} /></label>
-    <label hidden>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label>
-    <p className="dim">Thông tin được dùng để xét đăng ký và liên hệ với bạn. <Link className="inline-link" href="/chinh-sach-bao-mat">Chính sách bảo mật</Link></p>
+export function PartnerRegistrationForm({ next }: { next?: string }) {
+  const [version, reset] = useState(0);
+  return <RegistrationSteps key={version} next={next} onReset={() => reset(version + 1)} />;
+}
+
+function RegistrationSteps({ next, onReset }: { next?: string; onReset: () => void }) {
+  const [state, action, pending] = useActionState(registerCommunityAction, {});
+  if (state.verificationEmail) return <form key="verify" action={action} className="form">
+    <input type="hidden" name="email" value={state.verificationEmail} />
+    <input type="hidden" name="next" value={next} />
+    <p className="dim">Nhập mã xác thực đã gửi đến <strong>{state.verificationEmail}</strong>.</p>
+    <label className="field">Mã xác thực<input name="otp" inputMode="numeric" autoComplete="one-time-code"
+      pattern="[0-9]{6}" maxLength={6} required /></label>
     <Feedback state={state} />
-    <button className="button" disabled={pending}>{pending ? "Đang gửi…" : "Gửi đăng ký"}</button>
+    <button className="button" name="intent" value="verify" disabled={pending}>{pending ? "Đang xử lý…" : "Xác thực và đăng nhập"}</button>
+    <div className="partner-access-links">
+      <button type="submit" className="link-button" name="intent" value="resend" formNoValidate disabled={pending}>Gửi lại mã</button>
+      <button type="button" className="link-button" onClick={onReset} disabled={pending}>Dùng email khác</button>
+    </div>
+  </form>;
+  return <form key="send" action={action} className="form">
+    <input type="hidden" name="next" value={next} />
+    <label className="field">Tên hiển thị<input name="name" autoComplete="nickname" required maxLength={60} /></label>
+    <label className="field">Email<input type="email" name="email" autoComplete="email" required maxLength={254} /></label>
+    <label className="field">Mật khẩu<input type="password" name="password" autoComplete="new-password" required minLength={10} maxLength={72} /></label>
+    <label hidden>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label>
+    <p className="dim">Xem <Link className="inline-link" href="/chinh-sach-bao-mat">chính sách bảo mật</Link> về cách sử dụng thông tin đăng ký.</p>
+    <Feedback state={state} />
+    <button className="button" name="intent" value="send" disabled={pending}>{pending ? "Đang gửi…" : "Gửi mã xác thực"}</button>
   </form>;
 }
 
@@ -107,16 +117,19 @@ export function LikeArticle({ id, slug, liked, count, compact = false }: { id: s
   </form>;
 }
 
-export function CommentForm({ id, displayName, compact = false }: { id: string; displayName?: string; compact?: boolean }) {
+export function CommentLoginPrompt({ slug }: { slug: string }) {
+  return <p className="dim"><Link className="inline-link" href={{
+    pathname: "/cong-dong/dang-nhap", query: { next: postPath(slug) + "#binh-luan" },
+  }}>Đăng nhập</Link> để bình luận.</p>;
+}
+
+export function CommentForm({ id, compact = false }: { id: string; compact?: boolean }) {
   const [state, action, pending] = useActionState(commentAction, {});
-  const [name, setName] = useState("");
   const [body, setBody] = useState("");
   useEffect(() => { if (state.message) setBody(""); }, [state]);
   return <form action={action} className={compact ? "form feed-comment-form" : "form"}>
     <input type="hidden" name="id" value={id} />
     <div className="trap" aria-hidden="true"><label>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label></div>
-    {!displayName && <label className="field">Tên hiển thị<input name="name" required maxLength={60} placeholder="Tên của bạn"
-      value={name} onChange={(event) => setName(event.target.value)} /></label>}
     <div className={compact ? "feed-comment-composer" : undefined}>
       <label className="field"><span className={compact ? "skip-visual" : undefined}>Nội dung bình luận</span>
         <textarea name="body" rows={compact ? 1 : 3} required maxLength={800} value={body}

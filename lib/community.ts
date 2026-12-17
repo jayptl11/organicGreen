@@ -6,6 +6,8 @@ export type PostContent = {
 };
 export type PartnerStatus = "invited" | "active" | "disabled";
 export type Partner = { user_id: string; email: string; display_name: string; status: PartnerStatus };
+export const safeCommunityNext = (value: string) =>
+  /^\/cong-dong\/bai-viet\/[a-z0-9-]{1,180}#binh-luan$/.test(value) ? value : "";
 export const applicationLabels = { pending: "Chờ duyệt", approved: "Đã duyệt", declined: "Từ chối" } as const;
 export type PartnerApplicationInput = { display_name: string; email: string; phone: string; farm_name: string };
 export type PartnerApplication = PartnerApplicationInput & {

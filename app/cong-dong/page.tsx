@@ -2,15 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { Suspense } from "react";
+import { partnerLogoutAction } from "@/app/community-actions";
 import { CommunityComposer } from "@/components/community-composer";
 import { PublicMasthead } from "@/components/public";
 import { PublicPostCard } from "@/components/community-view";
 import { communityPageSize, topics, type Topic } from "@/lib/community";
 import { likesByVisitor } from "@/lib/community-data";
 import { readPublicCommunityFeed } from "@/lib/public-community-cache";
-import { partnerSession } from "@/lib/community-auth";
+import { communityMemberSession, communityRegistrationAvailable, partnerSession } from "@/lib/community-auth";
 import { param, type Query } from "@/lib/catalog";
-import { partnerRegistrationAvailable } from "@/lib/partner-applications";
 
 export const metadata: Metadata = {
   title: "Nhật ký trang trại",
@@ -24,6 +24,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
   const topic = Object.hasOwn(topics, rawTopic) ? rawTopic as Topic : undefined;
   const page = Math.max(1, Math.min(10000, Number.parseInt(param(query, "trang"), 10) || 1));
   const partner = partnerSession().catch(() => null);
+  const member = communityMemberSession().catch(() => null);
   const url = (key = "", pageNumber = 1) => {
     const search = new URLSearchParams();
     if (key) search.set("chu-de", key);
@@ -33,7 +34,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
   return <div className="og-public og-community">
     <PublicMasthead title="Cộng đồng" crumbs={[[null, "Cộng đồng"]]}
       description="Nhật ký trang trại, hỏi đáp và kinh nghiệm từ đối tác Organic Green.">
-      <Suspense fallback={null}><PartnerAccess partner={partner} /></Suspense>
+      <Suspense fallback={null}><CommunityAccess member={member} /></Suspense>
     </PublicMasthead>
     <div className="og-public-wrap community-content">
       <section className="community-feed" aria-label="Bảng tin cộng đồng">
@@ -44,7 +45,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
               aria-current={(topic || "") === key ? "true" : undefined}>{label}</Link>)}
         </nav>
         <Suspense fallback={<div className="empty" role="status">Đang tải bảng tin…</div>}>
-          <CommunityPosts topic={topic} page={page} partner={partner} url={url} />
+          <CommunityPosts topic={topic} page={page} partner={partner} member={member} url={url} />
         </Suspense>
       </section>
       <aside className="community-side">
@@ -57,11 +58,14 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
 }
 
 type PartnerLookup = ReturnType<typeof partnerSession>;
+type MemberLookup = ReturnType<typeof communityMemberSession>;
 
-async function PartnerAccess({ partner }: { partner: PartnerLookup }) {
-  if (await partner) return null;
-  return <><Link className="button" href="/cong-dong/dang-nhap">Đăng nhập đối tác</Link>
-    {partnerRegistrationAvailable() && <Link className="button outline" href="/cong-dong/dang-ky">Đăng ký đối tác</Link>}</>;
+async function CommunityAccess({ member }: { member: MemberLookup }) {
+  const signedIn = await member;
+  if (signedIn?.partner) return null;
+  if (signedIn) return <form action={partnerLogoutAction}><button className="button outline">Đăng xuất</button></form>;
+  return <><Link className="button" href="/cong-dong/dang-nhap">Đăng nhập</Link>
+    {communityRegistrationAvailable() && <Link className="button outline" href="/cong-dong/dang-ky">Đăng ký</Link>}</>;
 }
 
 async function PartnerTools({ partner }: { partner: PartnerLookup }) {
@@ -78,18 +82,18 @@ async function PartnerSidebar({ partner }: { partner: PartnerLookup }) {
     <div className="profile-links"><Link className="inline-link" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
       <Link className="inline-link" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link></div></section> :
     <section className="sidebar-panel"><h2>Tham gia cộng đồng</h2>
-      <p>Bạn có thể đọc, thích và gửi bình luận. Đối tác có tài khoản đã kích hoạt có thể gửi bài để duyệt.</p></section>;
+      <p>Đăng nhập để bình luận. Đối tác có tài khoản đã kích hoạt có thể gửi bài để duyệt.</p></section>;
 }
 
-async function CommunityPosts({ topic, page, partner, url }: {
-  topic?: Topic; page: number; partner: PartnerLookup; url: (topic?: string, page?: number) => string;
+async function CommunityPosts({ topic, page, partner, member, url }: {
+  topic?: Topic; page: number; partner: PartnerLookup; member: MemberLookup; url: (topic?: string, page?: number) => string;
 }) {
   const rows = await readPublicCommunityFeed(topic, page).catch(() => null);
   if (!rows) return <div className="empty"><p>Chưa tải được bảng tin.</p><Link className="inline-link" href={url(topic, page)}>Thử lại</Link></div>;
   const posts = rows.slice(0, communityPageSize);
   const viewerName = partner.then(member => member?.display_name);
-  const viewer = Promise.all([viewerName, likesByVisitor(posts.map(({ id }) => id)).catch(() => new Set<string>())])
-    .then(([displayName, likes]) => ({ displayName, likes }));
+  const viewer = Promise.all([member, likesByVisitor(posts.map(({ id }) => id)).catch(() => new Set<string>())])
+    .then(([account, likes]) => ({ canComment: Boolean(account), likes }));
   return <>
     {posts.length ? posts.map(post => <PublicPostCard key={post.id} post={post} featured={post.pinned && page === 1} viewer={viewer} viewerName={viewerName} />)
       : <div className="empty"><h2>Chưa có bài viết</h2><p>{topic || page > 1 ? "Xem các bài ở chủ đề khác." : "Bài của đối tác sẽ xuất hiện sau khi được duyệt."}</p>

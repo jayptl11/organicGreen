@@ -233,8 +233,8 @@ export async function publishedComments(id: string, offset: number, limit: numbe
   return data as PublicComment[];
 }
 
-export async function addCommunityComment(id: string, name: string, body: string) {
-  const key = (await guestKey(true))!;
+export async function addCommunityComment(id: string, memberId: string, name: string, body: string) {
+  const key = "member:" + memberId;
   if (localDemo()) return localAddComment(id, key, name, body);
   const db = serviceDatabase();
   const args = { p_post_id: id, p_guest: key, p_name: name, p_body: body };

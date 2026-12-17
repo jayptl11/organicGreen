@@ -26,7 +26,7 @@ export function PostAuthor({ author, published, profile, permalink, generated }:
   </div>;
 }
 
-type FeedViewer = { likes: Set<string>; displayName?: string };
+type FeedViewer = { likes: Set<string>; canComment: boolean };
 
 async function ViewerAuthor({ post, viewer }: { post: PublicPost; viewer: Promise<string | undefined> }) {
   return <PostAuthor author={post.author_name} published={post.published_at} profile={await viewer ? post.author_id : null}
@@ -34,8 +34,8 @@ async function ViewerAuthor({ post, viewer }: { post: PublicPost; viewer: Promis
 }
 
 async function ViewerInteractions({ post, viewer }: { post: PublicPost; viewer: Promise<FeedViewer> }) {
-  const { likes, displayName } = await viewer;
-  return <FeedInteractions id={post.id} slug={post.slug} likes={post.likes} liked={likes.has(post.id)} displayName={displayName} />;
+  const { likes, canComment } = await viewer;
+  return <FeedInteractions id={post.id} slug={post.slug} likes={post.likes} liked={likes.has(post.id)} canComment={canComment} />;
 }
 
 export function PublicPostCard({ post, featured = false, liked = false, displayName, viewer, viewerName }: {
@@ -59,7 +59,7 @@ export function PublicPostCard({ post, featured = false, liked = false, displayN
     {hasMedia && <div className="feed-media"><PostPhotos id={post.id} content={content} /><PostVideo id={post.id} content={content} /></div>}
     {viewer ? <Suspense fallback={<div className="feed-actions" aria-hidden="true"><span className="feed-action">Thả tim</span><span className="feed-action">Bình luận</span></div>}>
       <ViewerInteractions post={post} viewer={viewer} />
-    </Suspense> : <FeedInteractions id={post.id} slug={post.slug} likes={post.likes} liked={liked} displayName={displayName} />}
+    </Suspense> : <FeedInteractions id={post.id} slug={post.slug} likes={post.likes} liked={liked} canComment={Boolean(displayName)} />}
   </article>;
 }
 

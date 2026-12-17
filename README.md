@@ -39,6 +39,8 @@ Chế độ nghiệm thu dùng SQLite và ảnh lưu dưới `.local/`. Chế đ
 
 ## Kiểm tra trước khi bàn giao
 
+- Đăng ký Cộng đồng cần custom SMTP và bật xác thực email trong Supabase Auth. Dùng nội dung `supabase/templates/community-signup.html` cho mẫu **Confirm sign up**, chọn mã 6 số và đặt `OG_COMMUNITY_OTP_ENABLED=1` ở môi trường đã cấu hình gửi thư.
+
 - Chạy `npm run typecheck` và `npm run build`. Trên Windows có thể dùng `npm run build -- --webpack` nếu sandbox hạn chế junction.
 - Kiểm tra đăng nhập, tạo sản phẩm, đổi trạng thái công khai/ẩn, nhập Excel hợp lệ và Excel có dòng lỗi. Dùng cửa sổ ẩn danh để kiểm tra danh mục chỉ có sản phẩm công khai và trang quản trị yêu cầu đăng nhập.
 - Trên Preview kiểm tra thư mời thật, liên kết hết hạn, quyền đối tác, ảnh chờ duyệt, bản sửa, trạng thái bài ẩn và bình luận. Sau khi khách duyệt, chuẩn bị bài thật được phép đăng, người duyệt nội dung, Supabase và biến môi trường Production. Chuyển tên miền sau khi đối chiếu URL cũ có dữ liệu, sau đó kiểm tra HTTPS, thư mời, lưu tư vấn và duyệt bài trên tên miền chính.

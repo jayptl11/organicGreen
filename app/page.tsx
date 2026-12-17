@@ -7,10 +7,9 @@ import { HomeProductCarousel } from "@/components/home-product-carousel";
 import { ProductFinder } from "@/components/product-finder";
 import { SiteEditor } from "@/components/site-editor";
 import { adminSession } from "@/lib/auth";
-import { partnerSession } from "@/lib/community-auth";
+import { communityMemberSession, communityRegistrationAvailable } from "@/lib/community-auth";
 import { postExcerpt, postLabel, postPath, topics, type PublicPost } from "@/lib/community";
 import { localDemo } from "@/lib/config";
-import { partnerRegistrationAvailable } from "@/lib/partner-applications";
 import { readPublicProductCards } from "@/lib/public-product-cache";
 import { readPublicCommunityJournal } from "@/lib/public-community-cache";
 import type { SectionContent } from "@/lib/site-content";
@@ -25,7 +24,7 @@ function HomePartnerInvitation() {
         <p>Bạn đang tìm thức ăn phù hợp cho đàn nuôi hay muốn kết nối với những người cùng nghề? Hãy cùng Organic Green trao đổi về nhu cầu tại trại và chia sẻ kinh nghiệm chăn nuôi.</p>
         <div className="og-home-partner-actions">
           <Link className="button og-home-glass og-home-glass-gold" href="/cong-dong/dang-ky">
-            Đăng ký làm đối tác <ArrowRight size={18} aria-hidden="true" />
+            Đăng ký Cộng đồng <ArrowRight size={18} aria-hidden="true" />
           </Link>
           <Link className="og-home-text-link" href="/cong-dong">Khám phá Cộng đồng</Link>
         </div>
@@ -90,7 +89,7 @@ async function HomeProductSections({ journey }: { journey: SectionContent<"home-
 async function HomeCommunitySections({ admin }: { admin: boolean }) {
   const [[featured, ...more], partner] = await Promise.all([
     readPublicCommunityJournal().catch(() => []),
-    !admin && partnerRegistrationAvailable() ? partnerSession().catch(() => undefined) : undefined,
+    !admin && communityRegistrationAvailable() ? communityMemberSession().catch(() => undefined) : undefined,
   ]);
   return <>
     {!admin && partner === null && <HomePartnerInvitation />}

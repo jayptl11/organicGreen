@@ -4,11 +4,12 @@ import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { scheduleAIReview } from "@/lib/ai-moderation";
-import { acceptPartnerInvite, invitePartner, partnerSession, requirePartner, setPartnerAccess, signInPartner, signOutPartner } from "@/lib/community-auth";
+import { acceptPartnerInvite, communityMemberSession, communityRegistrationAvailable, invitePartner, partnerSession, requirePartner,
+  sendCommunityRegistrationCode, setPartnerAccess, signInPartner, signOutPartner, verifyCommunityRegistrationCode } from "@/lib/community-auth";
 import {
   addCommunityComment, communityFilename, moderateCommunityComment, moderatePost, partnerPost, publishedComments, savePost, setCommunityLike,
 } from "@/lib/community-data";
-import { communityTitleLimit, communityVideoFilename, feedCommentPageSize, partnerProfilePath, postPath, topics, type CommentDecision, type PostDecision, type Topic } from "@/lib/community";
+import { communityTitleLimit, communityVideoFilename, feedCommentPageSize, partnerProfilePath, postPath, safeCommunityNext, topics, type CommentDecision, type PostDecision, type Topic } from "@/lib/community";
 import { savePartnerProfile } from "@/lib/community-profile";
 import { checkCommunityVideo } from "@/lib/community-video";
 import { uuid } from "@/lib/data";
@@ -19,6 +20,7 @@ import { publicCommunityFeedTag, publicCommunityJournalTag } from "@/lib/public-
 import { acceptPublicForm } from "@/lib/public-form-limit";
 
 export type CommunityState = { error?: string; message?: string; inviteLink?: string };
+export type CommunityRegistrationState = CommunityState & { verificationEmail?: string };
 const emailAddress = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const moderation = new Set(["approve", "return", "pin", "unpin", "hide", "restore", "delete"]);
 
@@ -43,12 +45,58 @@ export async function partnerLoginAction(_state: CommunityState, form: FormData)
   if (!emailAddress.test(email) || email.length > 254 || typeof password !== "string" || !password || password.length > 256) {
     return { error: "Nhập email và mật khẩu của đối tác." };
   }
+  let account: Awaited<ReturnType<typeof signInPartner>>;
   try {
-    if (!await signInPartner(email, password)) return { error: "Thông tin đăng nhập chưa đúng hoặc tài khoản chưa có quyền đối tác." };
+    account = await signInPartner(email, password);
+    if (!account) return { error: "Email, mật khẩu hoặc trạng thái tài khoản chưa hợp lệ." };
   } catch {
     return { error: "Chưa kết nối được dịch vụ đăng nhập. Vui lòng thử lại." };
   }
-  redirect("/cong-dong/bai-cua-toi");
+  redirect(safeCommunityNext(field(form, "next")) || (account === "partner" ? "/cong-dong/bai-cua-toi" : "/cong-dong"));
+}
+
+export async function registerCommunityAction(_state: CommunityRegistrationState, form: FormData): Promise<CommunityRegistrationState> {
+  const intent = field(form, "intent") || (form.has("otp") ? "verify" : "send");
+  const email = field(form, "email").toLowerCase();
+  const followUp = intent === "verify" || intent === "resend";
+  if (!communityRegistrationAvailable()) return { error: "Đăng ký Cộng đồng hiện chưa khả dụng." };
+  if (!emailAddress.test(email) || email.length > 254 || field(form, "company_site")) {
+    return { error: "Nhập địa chỉ email hợp lệ." };
+  }
+  const verificationEmail = followUp ? email : undefined;
+  if (intent === "verify") {
+    const token = field(form, "otp");
+    if (!/^\d{6}$/.test(token)) return { verificationEmail, error: "Nhập đúng 6 chữ số trong email." };
+    try {
+      if (!await verifyCommunityRegistrationCode(email, token)) return { verificationEmail, error: "Mã không đúng hoặc đã hết hạn. Bạn có thể gửi lại mã." };
+    } catch {
+      return { verificationEmail, error: "Chưa xác thực được tài khoản. Vui lòng thử lại." };
+    }
+    redirect(safeCommunityNext(field(form, "next")) || "/cong-dong");
+  }
+
+  const name = field(form, "name").replace(/\s+/gu, " ");
+  const password = form.get("password");
+  if (intent !== "resend" && (intent !== "send" || !name || name.length > 60)) {
+    return { error: "Nhập tên hiển thị từ 1 đến 60 ký tự." };
+  }
+  if (intent === "send" && (typeof password !== "string" || password.length < 10 || Buffer.byteLength(password) > 72)) {
+    return { error: "Dùng mật khẩu từ 10 ký tự, tối đa 72 byte." };
+  }
+  try {
+    if (await communityMemberSession()) return { error: "Bạn đã đăng nhập Cộng đồng." };
+    if (!await acceptPublicForm("partner-application")) {
+      return { verificationEmail, error: "Bạn đã yêu cầu nhiều mã. Vui lòng thử lại sau ít phút." };
+    }
+    await sendCommunityRegistrationCode(email, intent === "send" && typeof password === "string" ? { name, password } : undefined);
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code !== "user_already_exists" && code !== "email_exists") {
+      return { verificationEmail, error: code === "over_email_send_rate_limit" ? "Vui lòng chờ trước khi yêu cầu mã mới."
+        : "Chưa gửi được mã xác thực. Vui lòng thử lại sau." };
+    }
+  }
+  return { verificationEmail: email, message: "Kiểm tra hộp thư để lấy mã xác thực. Nếu email đã xác thực, bạn có thể đăng nhập." };
 }
 
 export async function partnerLogoutAction() {
@@ -277,13 +325,13 @@ export async function commentAction(_state: CommunityState, form: FormData): Pro
   const id = field(form, "id");
   const body = field(form, "body");
   if (!uuid.test(id) || field(form, "company_site") || !body || body.length > 800) {
-    return { error: "Nhập tên hiển thị tối đa 60 ký tự và bình luận tối đa 800 ký tự." };
+    return { error: "Nhập bình luận từ 1 đến 800 ký tự." };
   }
   try {
-    const partner = await partnerSession();
-    const name = partner ? partner.display_name.trim().slice(0, 60) : field(form, "name");
-    if (!name || name.length > 60) return { error: "Nhập tên hiển thị tối đa 60 ký tự." };
-    const commentId = await addCommunityComment(id, name, body);
+    const member = await communityMemberSession();
+    if (!member) return { error: "Bạn cần đăng nhập để bình luận." };
+    const name = member.displayName.trim().slice(0, 60) || "Thành viên";
+    const commentId = await addCommunityComment(id, member.id, name, body);
     if (commentId) scheduleAIReview({ kind: "comment", id: commentId, revision: 0 });
     revalidatePath("/quan-tri/kiem-duyet");
     return { message: "Đã gửi bình luận. Bình luận sẽ xuất hiện sau khi được duyệt." };

@@ -5,7 +5,7 @@ import { MessageCircle } from "lucide-react";
 import { loadFeedComments } from "@/app/community-actions";
 import { dateInVietnam } from "@/lib/catalog";
 import type { PublicComment } from "@/lib/community";
-import { CommentForm, LikeArticle } from "./community-forms";
+import { CommentForm, CommentLoginPrompt, LikeArticle } from "./community-forms";
 
 export function FeedText({ body }: { body: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -19,8 +19,8 @@ export function FeedText({ body }: { body: string }) {
   </div>;
 }
 
-export function FeedInteractions({ id, slug, likes, liked, displayName }: {
-  id: string; slug: string; likes: number; liked: boolean; displayName?: string;
+export function FeedInteractions({ id, slug, likes, liked, canComment = false }: {
+  id: string; slug: string; likes: number; liked: boolean; canComment?: boolean;
 }) {
   const panelId = useId();
   const [ready, setReady] = useState(false);
@@ -80,7 +80,7 @@ export function FeedInteractions({ id, slug, likes, liked, displayName }: {
         {error && <p className="form-message error-message" role="alert">{error}</p>}
         {(hasMore || error) && <button type="button" className="link-button feed-more" disabled={loading}
           onClick={() => void load(nextOffset)}>{error ? "Thử lại" : "Xem thêm bình luận"}</button>}
-        <CommentForm id={id} displayName={displayName} compact />
+        {canComment ? <CommentForm id={id} compact /> : <CommentLoginPrompt slug={slug} />}
     </section>
   </>;
 }
