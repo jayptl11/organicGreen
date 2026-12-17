@@ -37,9 +37,14 @@ Chế độ nghiệm thu dùng SQLite và ảnh lưu dưới `.local/`. Chế đ
 4. Trên Vercel của dự án, chọn thư mục ứng dụng Next.js và thêm các biến tương ứng cho **Preview**. Đặt `OG_SITE_URL` về URL xem thử ổn định khi đã biết, giữ `OG_ALLOW_INDEXING=0` và bật bảo vệ truy cập cho bản nghiệm thu. Kiểm tra hai luồng quản trị và tư vấn trên Preview trước khi gửi khách.
 5. Trong Supabase Auth, cấu hình SMTP bằng thông tin của nhà cung cấp thư cho dự án. Đặt Site URL trùng với `OG_SITE_URL`, chỉ gồm địa chỉ gốc HTTPS và không có dấu gạch chéo ở cuối. Thêm URL tuyệt đối `https://<dia-chi-duoc-duyet>/cong-dong/dat-mat-khau` vào danh sách redirect. Dán nội dung `supabase/templates/community-invite.html` vào mẫu Invite và `supabase/templates/community-recovery.html` vào mẫu Reset Password. Thử nhận cả thư mời đầu và thư gửi lại với địa chỉ do đội nghiệm thu kiểm soát trước khi mời đối tác thật.
 
-## Kiểm tra trước khi bàn giao
+## Gửi mã OTP qua Resend
 
-- Đăng ký Cộng đồng cần custom SMTP và bật xác thực email trong Supabase Auth. Dùng nội dung `supabase/templates/community-signup.html` cho mẫu **Confirm sign up**, chọn mã 6 số và đặt `OG_COMMUNITY_OTP_ENABLED=1` ở môi trường đã cấu hình gửi thư.
+1. Trong Resend, xác minh tên miền gửi mail và tạo API key có quyền gửi cho tên miền đó.
+2. Mở **Supabase → Authentication → Emails → SMTP Settings**. Bật custom SMTP, đặt host `smtp.resend.com`, port `465`, username `resend`. Nhập API key Resend vào ô Password. Dùng tên người gửi **Organic Green** và địa chỉ gửi thuộc tên miền đã xác minh. [Thông số SMTP Resend](https://resend.com/changelog/smtp-service)
+3. Giữ **Confirm email** bật trong Supabase Auth và đặt độ dài OTP là 6 số. Mở **Emails → Confirm sign up**, đặt tiêu đề **Mã xác thực Organic Green** và dán nội dung [mẫu email đăng ký](supabase/templates/community-signup.html).
+4. Trên Vercel, đặt `OG_COMMUNITY_OTP_ENABLED=1` cho môi trường đã cấu hình gửi mail rồi triển khai lại. Thử đăng ký bằng một địa chỉ email bạn kiểm soát, nhập mã nhận được và kiểm tra quyền bình luận. [Biến môi trường Vercel](https://vercel.com/docs/environment-variables)
+
+## Kiểm tra trước khi bàn giao
 
 - Chạy `npm run typecheck` và `npm run build`. Trên Windows có thể dùng `npm run build -- --webpack` nếu sandbox hạn chế junction.
 - Kiểm tra đăng nhập, tạo sản phẩm, đổi trạng thái công khai/ẩn, nhập Excel hợp lệ và Excel có dòng lỗi. Dùng cửa sổ ẩn danh để kiểm tra danh mục chỉ có sản phẩm công khai và trang quản trị yêu cầu đăng nhập.
