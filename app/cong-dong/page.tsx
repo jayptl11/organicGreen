@@ -9,7 +9,7 @@ import { PublicPostCard } from "@/components/community-view";
 import { communityPageSize, topics, type Topic } from "@/lib/community";
 import { likesByVisitor } from "@/lib/community-data";
 import { readPublicCommunityFeed } from "@/lib/public-community-cache";
-import { communityMemberSession, communityRegistrationAvailable, partnerSession } from "@/lib/community-auth";
+import { communityMemberSession, partnerSession } from "@/lib/community-auth";
 import { param, type Query } from "@/lib/catalog";
 
 export const metadata: Metadata = {
@@ -65,7 +65,7 @@ async function CommunityAccess({ member }: { member: MemberLookup }) {
   if (account?.partner) return null;
   if (account) return <form action={partnerLogoutAction}><button className="button outline">Đăng xuất</button></form>;
   return <><Link className="button" href="/cong-dong/dang-nhap?next=/cong-dong">Đăng nhập</Link>
-    {communityRegistrationAvailable() && <Link className="button outline" href="/cong-dong/dang-ky">Đăng ký</Link>}</>;
+    <Link className="button outline" href="/cong-dong/dang-ky">Đăng ký</Link></>;
 }
 
 async function PartnerTools({ partner }: { partner: PartnerLookup }) {

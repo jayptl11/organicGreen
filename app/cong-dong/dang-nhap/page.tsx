@@ -5,7 +5,7 @@ import { PartnerForgotPasswordForm, PartnerLoginForm } from "@/components/commun
 import { PartnerAccessLayout } from "@/components/public";
 import { param, type Query } from "@/lib/catalog";
 import { safePartnerNext } from "@/lib/community";
-import { communityMemberSession, communityRegistrationAvailable } from "@/lib/community-auth";
+import { communityMemberSession } from "@/lib/community-auth";
 import { localDemo, supabaseConnection } from "@/lib/config";
 
 export const metadata: Metadata = { title: "Đăng nhập Cộng đồng", robots: { index: false, follow: false } };
@@ -23,9 +23,9 @@ export default async function PartnerLoginPage({ searchParams }: { searchParams:
       <PartnerLoginForm next={next} />
       <PartnerForgotPasswordForm />
     </> : <p className="form-message error-message">Dịch vụ đăng nhập chưa được cấu hình.</p>}
-    {communityRegistrationAvailable() && <div className="partner-access-links">
+    <div className="partner-access-links">
       <span>Chưa có tài khoản?</span>
       <Link className="button outline" href={{ pathname: "/cong-dong/dang-ky", query: next ? { next } : {} }}>Đăng ký</Link>
-    </div>}
+    </div>
   </PartnerAccessLayout>;
 }
