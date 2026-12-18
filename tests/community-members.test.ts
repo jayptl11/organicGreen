@@ -238,3 +238,19 @@ it("uses the verified account identity and keeps comment moderation", async () =
   expect(test.addComment).toHaveBeenCalledWith(post, user.id, "Nguyễn A", "Bình luận thử");
   expect(test.review).toHaveBeenCalledWith({ kind: "comment", id: "pending-comment", revision: 0 });
 });
+
+it("blocks forbidden phrases before storing a comment or requesting AI review", async () => {
+  test.user.mockResolvedValue(user);
+  await expect(commentAction({}, form({ id: post, body: "ĐỊT... MẸ" }))).resolves.toHaveProperty("error", expect.stringContaining("từ ngữ"));
+  expect(test.addComment).not.toHaveBeenCalled();
+  expect(test.review).not.toHaveBeenCalled();
+});
+
+it("accepts consecutive comments and queues them separately", async () => {
+  test.user.mockResolvedValue(user);
+  test.addComment.mockResolvedValueOnce("first-comment").mockResolvedValueOnce("second-comment");
+  await expect(commentAction({}, form({ id: post, body: "Sản phẩm dùng cho gà con được không?" }))).resolves.toHaveProperty("message");
+  await expect(commentAction({}, form({ id: post, body: "Cảm ơn đội tư vấn." }))).resolves.toHaveProperty("message");
+  expect(test.review).toHaveBeenNthCalledWith(1, { kind: "comment", id: "first-comment", revision: 0 });
+  expect(test.review).toHaveBeenNthCalledWith(2, { kind: "comment", id: "second-comment", revision: 0 });
+});

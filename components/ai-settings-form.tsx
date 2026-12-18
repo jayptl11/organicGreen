@@ -91,6 +91,8 @@ export function AISettingsForm({ config, connections = [] }: { config: AISetting
       <label className="field">Kiểm duyệt bằng AI
         <select name="moderation_mode" defaultValue={config.moderation_mode}>{Object.entries(moderationModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </label>
+      {deepSeek && <label className="profile-check"><input type="checkbox" name="comment_moderation" value="1"
+        defaultChecked={config.capabilities.commentModeration} /> Tự duyệt riêng bình luận bằng DeepSeek</label>}
       <div className="fields-grid">
         <label className="field">Lượt chat mỗi ngày<input name="chat_daily_limit" type="number" min={1} max={10000} required defaultValue={config.chat_daily_limit} /></label>
         <label className="field">Lượt duyệt mỗi ngày<input name="moderation_daily_limit" type="number" min={1} max={10000} required defaultValue={config.moderation_daily_limit} /></label>

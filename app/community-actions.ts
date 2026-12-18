@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { scheduleAIReview } from "@/lib/ai-moderation";
+import { blockedCommunityComment } from "@/lib/community-comment-filter";
 import {
   acceptPartnerInvite, changePartnerPassword, communityEmailStatus, communityMemberSession, communityRegistrationAvailable, invitePartner, partnerSession, requestPartnerPasswordReset,
   requirePartner, sendCommunityRegistrationCode, sendPartnerPasswordResetByAdmin, setPartnerAccess, signInPartner, signOutPartner, verifyCommunityRegistrationCode,
@@ -472,14 +473,14 @@ export async function commentAction(_state: CommunityState, form: FormData): Pro
     if (!body || body.length > 800) return { error: "Nhập bình luận từ 1 đến 800 ký tự." };
     const name = member.displayName.trim().slice(0, 60) || "Thành viên";
     if (!await acceptPublicForm("community-comment")) return { error: "Bạn đã gửi nhiều bình luận. Vui lòng thử lại sau ít phút." };
+    if (blockedCommunityComment(body)) return { error: "Bình luận có từ ngữ không phù hợp. Bạn có thể chỉnh sửa và gửi lại." };
     const commentId = await addCommunityComment(id, member.id, name, body);
     if (commentId) scheduleAIReview({ kind: "comment", id: commentId, revision: 0 });
     revalidatePath("/quan-tri/kiem-duyet");
     revalidatePath("/quan-tri");
     return { message: "Đã gửi bình luận. Bình luận sẽ xuất hiện sau khi được duyệt." };
-  } catch (error) {
-    return { error: reason(error) === "COMMENT_RATE" ? "Chờ 30 giây trước khi gửi bình luận tiếp theo."
-      : "Chưa gửi được bình luận. Kiểm tra bài còn công khai và thử lại." };
+  } catch {
+    return { error: "Chưa gửi được bình luận. Kiểm tra bài còn công khai và thử lại." };
   }
 }
 

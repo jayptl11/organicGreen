@@ -4,7 +4,7 @@ export const moderationModes = { off: "Tắt", suggest: "Chỉ ghi đề xuất"
 
 export type AIProvider = keyof typeof aiProviders;
 export type ModerationMode = keyof typeof moderationModes;
-export type AICapabilities = { images: boolean; video: boolean; chatJSON?: boolean };
+export type AICapabilities = { images: boolean; video: boolean; chatJSON?: boolean; commentModeration?: boolean };
 export type AIConfiguration = {
   provider: AIProvider; model: string; base_url: string;
   capabilities: AICapabilities; chat_enabled: boolean; moderation_mode: ModerationMode;
@@ -20,7 +20,15 @@ export const aiDocumentInlineMaxBytes = 4_000_000;
 export const aiDocumentSizeError = "Chọn tệp có nội dung và dung lượng dưới 5 MB.";
 export type AIDocument = { id: string; title: string; file_name: string; enabled: boolean; allow_public_posts?: boolean; created_at: string };
 export type ReviewKind = "post" | "comment";
-export type ReviewVerdict = "clean" | "spam" | "review";
+export type ReviewVerdict = "clean" | "spam" | "review" | "reject";
+
+export function deepSeekCommentModeration(config: Pick<AIConfiguration, "provider" | "capabilities"> | null) {
+  return config?.provider === "deepseek" && config.capabilities.commentModeration === true;
+}
+
+export function moderationModeFor(config: AIConfiguration | null, kind: ReviewKind): ModerationMode {
+  return kind === "comment" && deepSeekCommentModeration(config) ? "auto" : config?.moderation_mode ?? "off";
+}
 export type AIReview = {
   subject_kind: ReviewKind; subject_id: string; revision: number; attempt: string; config_revision: number;
   provider: AIProvider; model: string; state: "running" | "complete" | "error";

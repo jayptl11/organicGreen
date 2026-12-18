@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { moderationModeFor } from "@/lib/ai-config";
 import Link from "next/link";
 import { AIReviewForm } from "@/components/ai-review-form";
 import { AIReviewResult } from "@/components/ai-review-result";
@@ -38,7 +39,7 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
     aiReviews(tab === "binh-luan" ? "comment" : "post", (tab === "binh-luan" ? shownComments : shownPosts).map(({ id }) => id)).catch(() => new Map()),
   ]);
   const authors = new Map(partners.map((partner) => [partner.user_id, partner.display_name]));
-  const aiEnabled = Boolean(ai && ai.moderation_mode !== "off");
+  const aiEnabled = moderationModeFor(ai, tab === "binh-luan" ? "comment" : "post") !== "off";
   const hasNext = posts.length > pageSize || comments.length > pageSize;
 
   const tabs = [

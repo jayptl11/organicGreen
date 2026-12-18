@@ -362,9 +362,6 @@ export function localComments(status: string, offset: number, limit: number) {
 export function localAddComment(id: string, guest: string, name: string, body: string) {
   return transaction((database) => {
     if (!database.prepare("select 1 from posts where id = ? and " + visible).get(id)) throw new Error("POST_UNAVAILABLE");
-    if (database.prepare("select 1 from comments where guest_key = ? and created_at > ?").get(guest, new Date(Date.now() - 30_000).toISOString())) {
-      throw new Error("COMMENT_RATE");
-    }
     const commentId = randomUUID();
     database.prepare("insert into comments (id, post_id, guest_key, display_name, body, created_at) values (?, ?, ?, ?, ?, ?)")
       .run(commentId, id, guest, name, body, now());
@@ -373,12 +370,12 @@ export function localAddComment(id: string, guest: string, name: string, body: s
 }
 
 export function localPendingComment(id: string) {
-  return db().prepare("select body from comments where id=? and status='pending'").get(id);
+  return db().prepare("select body, post_id from comments where id=? and status='pending'").get(id);
 }
 
-export function localApproveAIComment(id: string) {
-  const result = db().prepare(`update comments set status='approved',reviewed_at=?,reviewed_by=null where id=? and status='pending'
-    and exists (select 1 from posts where id=comments.post_id and ${visible})`).run(now(), id);
+export function localDecideAIComment(id: string, status: "approved" | "deleted") {
+  const result = db().prepare(`update comments set status=?,reviewed_at=?,reviewed_by=null where id=? and status='pending'
+    and exists (select 1 from posts where id=comments.post_id and ${visible})`).run(status, now(), id);
   return Boolean(result.changes);
 }
 

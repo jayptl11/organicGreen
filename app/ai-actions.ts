@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { revalidatePath, updateTag } from "next/cache";
 import { chatAvailabilityTag } from "@/lib/ai-chat-availability";
 import { requireAdmin } from "@/lib/auth";
-import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, deepSeekModels, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
+import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, deepSeekModels, moderationModeFor, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
 import { AIProviderError, askAI, compatibleBaseURL } from "@/lib/ai-provider";
 import { decryptAIKey, encryptAIKey, readAISettings, writeAISettings } from "@/lib/ai-store";
 import { addAIDocument, changeAIDocument, setAIDocumentPublishing } from "@/lib/ai-documents";
@@ -91,7 +91,8 @@ export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Pr
     const video = supportsVideoInput({ provider, base_url: base }) && field(form, "video") === "1";
     const images = field(form, "images") === "1" && (provider !== "deepseek" || model !== deepSeekModels.pro);
     const values: AIConfiguration = { provider, model, base_url: base,
-      capabilities: { images: video || images, video, chatJSON: current?.capabilities.chatJSON }, chat_enabled: field(form, "chat_enabled") === "1",
+      capabilities: { images: video || images, video, chatJSON: current?.capabilities.chatJSON,
+        commentModeration: provider === "deepseek" && field(form, "comment_moderation") === "1" }, chat_enabled: field(form, "chat_enabled") === "1",
       moderation_mode: mode as ModerationMode, chat_daily_limit: chatLimit, moderation_daily_limit: moderationLimit };
     const providerChanged = !current || current.provider !== provider || current.base_url !== base;
     if (!connection && !apiKey && providerChanged) return { error: "Nhập API key cho nhà cung cấp đang chọn." };
@@ -118,7 +119,7 @@ export async function retryAIReviewAction(_state: AIConfigFeedback, form: FormDa
   if (!uuid.test(id) || !Number.isSafeInteger(revision) ||
     !((kind === "post" && revision > 0) || (kind === "comment" && revision === 0))) return { error: "Nội dung yêu cầu kiểm tra chưa hợp lệ." };
   const config = await readAISettings().catch(() => null);
-  if (!config || config.moderation_mode === "off") return { error: "Bật kiểm duyệt AI trong phần Cấu hình AI trước." };
+  if (moderationModeFor(config, kind) === "off") return { error: "Bật kiểm duyệt AI trong phần Cấu hình AI trước." };
   scheduleAIReview({ id, kind, revision }, true);
   return { message: "Đã yêu cầu AI kiểm tra. Cập nhật lại trang để xem kết quả." };
 }

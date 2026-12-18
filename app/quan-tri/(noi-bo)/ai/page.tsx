@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AIKnowledgePanel } from "@/components/ai-knowledge-panel";
 import { AISettingsForm } from "@/components/ai-settings-form";
-import { aiProviders, moderationModes } from "@/lib/ai-config";
+import { aiProviders, deepSeekCommentModeration, moderationModes } from "@/lib/ai-config";
 import { aiSettingsView, aiUsageToday, readAISettings } from "@/lib/ai-store";
 import { listAIDocuments } from "@/lib/ai-documents";
 import { requireAdmin } from "@/lib/auth";
@@ -30,6 +30,7 @@ export default async function AISettingsPage() {
 
     <section className="detail-panel admin-panel ai-settings-panel" aria-label="Tóm tắt trạng thái AI">
       <p><strong>Trạng thái hiện tại:</strong> Chatbox {config.chat_enabled ? "đang bật" : "đang tắt"} · Kiểm duyệt cộng đồng: {moderationModes[config.moderation_mode].toLowerCase()}</p>
+      {deepSeekCommentModeration(config) && <p className="dim">DeepSeek đang tự duyệt riêng bình luận.</p>}
       <p className="dim">{config.hasKey ? `Đang kết nối: ${aiProviders[config.provider]} (${config.model})` : "Chưa gắn khóa kết nối AI."}</p>
       <p className="dim">Hôm nay đã dùng {usage.chat}/{config.chat_daily_limit} lượt chatbox và {usage.moderation}/{config.moderation_daily_limit} lượt kiểm duyệt.</p>
     </section>
