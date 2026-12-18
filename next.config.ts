@@ -9,7 +9,8 @@ const documentWorkerPackages = ["unpdf", "mammoth", "yauzl", "@xmldom/xmldom", "
 const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL) : null;
 const storageHost = supabase?.hostname.replace(/\.supabase\.co$/, ".storage.supabase.co");
 const restrictions = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'";
-const reportPolicy = ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'",
+const scriptSrc = process.env.NODE_ENV === "development" ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'";
+const contentPolicy = ["default-src 'self'", scriptSrc, "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:", "media-src 'self' blob: https:", "font-src 'self'", "frame-src 'none'",
   `connect-src 'self' ${supabase?.origin ?? ""} ${storageHost ? `https://${storageHost}` : ""}`.trim(), restrictions].join("; ");
 
@@ -27,8 +28,8 @@ const config: NextConfig = {
       { key: "X-Frame-Options", value: "DENY" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-      { key: "Content-Security-Policy", value: restrictions },
-      ...(process.env.VERCEL_ENV === "preview" ? [{ key: "Content-Security-Policy-Report-Only", value: reportPolicy }] : []),
+      { key: "Content-Security-Policy", value: contentPolicy },
+      ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
     ] }, {
       source: "/assets/home/:asset(organic-green-30s-480p\\.mp4|organic-green-30s-720p\\.mp4|organic-green-35s-poster\\.webp)",
       has: [{ type: "query", key: "v", value: "1" }],

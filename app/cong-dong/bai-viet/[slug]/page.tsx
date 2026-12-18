@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Breadcrumb } from "@/components/public";
-import { CommentForm, CommentLoginPrompt, LikeArticle } from "@/components/community-forms";
+import { CommentForm, LikeArticle } from "@/components/community-forms";
 import { PostAuthor, PostPhotos, PostVideo } from "@/components/community-view";
 import { ShareButton } from "@/components/share-button";
 import { communityPost, likedByVisitor, publishedComments } from "@/lib/community-data";
@@ -34,17 +34,22 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
   const query = await searchParams;
   const page = Math.max(1, Math.min(10000, Number.parseInt(param(query, "binh-luan"), 10) || 1));
   const [liked, comments, member] = await Promise.all([
-    likedByVisitor(post.id), publishedComments(post.id, (page - 1) * 20, 21), communityMemberSession().catch(() => null),
+    likedByVisitor(post.id).catch(() => false),
+    publishedComments(post.id, (page - 1) * 20, 21),
+    communityMemberSession().catch(() => null),
   ]);
   const content = post.content;
   const title = postLabel(content);
+  const profileId = !content.ai_generated && post.author_id && post.author_id !== "organic-green-ai" ? post.author_id : null;
+  const totalComments = post.comments ?? comments.slice(0, 20).length;
   return <article className="og-public og-article">
     <header className="og-article-heading">
       <div className="og-public-wrap">
         <Breadcrumb items={[["/cong-dong", "Cộng đồng"], [null, topics[content.topic]]]} />
         <span className="tag">{topics[content.topic]}</span>
-        <h1 className={!content.title && content.body ? "skip-visual" : undefined}>{title}</h1>
-        <PostAuthor author={post.author_name} published={post.published_at} profile={member?.partner ? post.author_id : null} generated={content.ai_generated} />
+        <h1 className={!content.title ? "skip-visual" : undefined}>{title}</h1>
+        <PostAuthor author={post.author_name} published={post.published_at} profile={profileId}
+          avatar={post.author_avatar} generated={content.ai_generated} />
       </div>
     </header>
     {content.images.length > 0 && <div className="og-public-wrap og-article-media"><PostPhotos id={post.id} content={content} /></div>}
@@ -53,19 +58,20 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
       <PostVideo id={post.id} content={content} preview />
       <div className="product-actions article-actions">
         <LikeArticle id={post.id} slug={post.slug} liked={liked} count={post.likes} />
-        <a className="button outline" href="#binh-luan">Bình luận</a>
-        <ShareButton title={title} />
+        <a className="button outline" href="#binh-luan">Bình luận{totalComments > 0 ? ` (${totalComments})` : ""}</a>
+        <ShareButton title={title} publicUrl={postPath(post.slug)} />
       </div>
       <section className="detail-panel comments-panel" id="binh-luan">
-        <h2>Bình luận</h2>
+        <h2>Bình luận{totalComments > 0 ? ` (${totalComments})` : ""}</h2>
+        <CommentForm id={post.id} slug={post.slug} displayName={member?.displayName} />
         {comments.length ? <ul className="comments-list">{comments.slice(0, 20).map((item) => <li key={item.id}>
           <strong>{item.display_name}</strong> <span className="dim">{dateInVietnam(item.created_at)}</span><p>{item.body}</p>
         </li>)}</ul> : <p className="dim">Chưa có bình luận công khai.</p>}
         {(page > 1 || comments.length > 20) && <nav className="filters pager" aria-label="Trang bình luận">
           {page > 1 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page - 1) + "#binh-luan"}>← Trang trước</Link>}
+          <span className="og-page-count">Trang {page}</span>
           {comments.length > 20 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page + 1) + "#binh-luan"}>Trang sau →</Link>}
         </nav>}
-        {member ? <CommentForm id={post.id} /> : <CommentLoginPrompt slug={post.slug} />}
       </section>
     </div>
   </article>;

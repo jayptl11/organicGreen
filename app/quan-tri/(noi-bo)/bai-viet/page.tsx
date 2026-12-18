@@ -50,6 +50,8 @@ export default async function AdminWebsiteArticles({ searchParams }: { searchPar
       </Link>
     </div>
 
+    {param(query, "da-xoa") === "1" && <p className="form-message success-message" role="status">Đã xóa bài viết.</p>}
+
     <form className="catalog-filter admin-filter" action={root}>
       <label className="field">Chuyên mục<select name="chuyen-muc" defaultValue={category ?? ""}>
         <option value="">Mọi chuyên mục</option>{Object.entries(websiteCategories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

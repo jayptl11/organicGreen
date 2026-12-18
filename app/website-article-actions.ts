@@ -11,7 +11,7 @@ import { field, imageFile } from "@/lib/validation";
 import { articleImagePath, websiteArticleImageBucket, websiteArticlePath, websiteArticleTitleSlug, websiteCategories, type WebsiteArticleFields, type WebsiteCategory } from "@/lib/website-article";
 import { readWebsiteArticleForAdmin, websiteArticlesTag } from "@/lib/website-article-data";
 import { hasArticleContent, sanitizeArticleHtml, validArticleImage } from "@/lib/website-article-html.cjs";
-import { demoCreateWebsiteArticle, demoSaveWebsiteArticle, demoSetWebsiteArticleStatus } from "@/lib/website-article-local";
+import { demoCreateWebsiteArticle, demoDeleteWebsiteArticle, demoSaveWebsiteArticle, demoSetWebsiteArticleStatus } from "@/lib/website-article-local";
 
 export type ArticleFeedback = { error?: string; success?: boolean };
 const adminRoot = "/quan-tri/bai-viet";
@@ -66,22 +66,27 @@ export async function saveWebsiteArticle(_previous: ArticleFeedback, form: FormD
 
   const fields: WebsiteArticleFields = { title, category: category as WebsiteCategory, excerpt, image: image || null, body: sanitizeArticleHtml(rawBody, id) };
   if (fields.body.length > 120000) return { error: "Nội dung vượt quá độ dài cho phép." };
+  const publishNow = field(form, "publish_after_save") === "1";
+  if (publishNow && !hasArticleContent(fields.body)) return { error: "Thêm nội dung trước khi xuất bản." };
   const now = new Date().toISOString();
   let slug = "";
   try {
     if (revision === 0) {
       const base = websiteArticleTitleSlug(title);
       slug = base;
+      const insertPayload = publishNow
+        ? { ...fields, id, slug, status: "published" as const, published_at: now }
+        : { ...fields, id, slug };
       if (admin.demo) {
-        if (!demoCreateWebsiteArticle(id, slug, fields, now)) {
+        if (!demoCreateWebsiteArticle(id, slug, fields, now, publishNow)) {
           slug = `${base}-${id.slice(0, 8)}`;
-          if (!demoCreateWebsiteArticle(id, slug, fields, now)) return staleArticle;
+          if (!demoCreateWebsiteArticle(id, slug, fields, now, publishNow)) return staleArticle;
         }
       } else {
-        let { error } = await admin.db.from("website_articles").insert({ ...fields, id, slug });
+        let { error } = await admin.db.from("website_articles").insert(insertPayload);
         if (error?.code === "23505") {
           slug = `${base}-${id.slice(0, 8)}`;
-          ({ error } = await admin.db.from("website_articles").insert({ ...fields, id, slug }));
+          ({ error } = await admin.db.from("website_articles").insert({ ...insertPayload, slug }));
         }
         if (error?.code === "23505") return staleArticle;
         if (error) throw error;
@@ -89,12 +94,14 @@ export async function saveWebsiteArticle(_previous: ArticleFeedback, form: FormD
     } else {
       const current = await readWebsiteArticleForAdmin(id);
       if (!current || current.revision !== revision) return staleArticle;
-      if (current.status === "published" && !hasArticleContent(fields.body)) return { error: "Bài đã xuất bản cần có nội dung." };
+      if ((current.status === "published" || publishNow) && !hasArticleContent(fields.body)) return { error: "Bài đã xuất bản cần có nội dung." };
       slug = current.slug;
+      const publishPatch = publishNow ? { status: "published" as const, published_at: current.published_at ?? now } : undefined;
       if (admin.demo) {
-        if (!demoSaveWebsiteArticle(id, revision, fields, now)) return staleArticle;
+        if (!demoSaveWebsiteArticle(id, revision, fields, now, publishPatch)) return staleArticle;
       } else {
-        const { data, error } = await admin.db.from("website_articles").update({ ...fields, updated_at: now, revision: revision + 1 })
+        const { data, error } = await admin.db.from("website_articles")
+          .update({ ...fields, ...(publishPatch ?? {}), updated_at: now, revision: revision + 1 })
           .eq("id", id).eq("revision", revision).select("id").maybeSingle();
         if (error) throw error;
         if (!data) return staleArticle;
@@ -105,8 +112,38 @@ export async function saveWebsiteArticle(_previous: ArticleFeedback, form: FormD
   }
 
   refreshArticle(slug, id);
-  if (revision === 0) redirect(`${adminRoot}/${id}?da-luu=1`);
+  revalidatePath("/quan-tri");
+  if (revision === 0) redirect(`${adminRoot}/${id}?da-luu=${publishNow ? "xuat-ban" : "1"}`);
   return { success: true };
+}
+
+export async function deleteWebsiteArticleAction(_previous: ArticleFeedback, form: FormData): Promise<ArticleFeedback> {
+  const admin = await requireAdmin();
+  const id = field(form, "id");
+  const revision = Number(field(form, "revision"));
+  if (!uuid.test(id) || !Number.isSafeInteger(revision) || revision < 1) return staleArticle;
+
+  let slug = "";
+  try {
+    const article = await readWebsiteArticleForAdmin(id);
+    if (!article || article.revision !== revision) return staleArticle;
+    if (article.status === "published") return { error: "Cần ẩn bài viết trước khi xóa." };
+    slug = article.slug;
+    if (admin.demo) {
+      if (!demoDeleteWebsiteArticle(id, revision)) return staleArticle;
+    } else {
+      const { data, error } = await admin.db.from("website_articles")
+        .delete().eq("id", id).eq("revision", revision).neq("status", "published").select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) return staleArticle;
+    }
+  } catch {
+    return { error: "Chưa xóa được bài viết. Vui lòng thử lại." };
+  }
+
+  refreshArticle(slug, id);
+  revalidatePath("/quan-tri");
+  redirect(`${adminRoot}?da-xoa=1`);
 }
 
 export async function changeWebsiteArticleStatus(_previous: ArticleFeedback, form: FormData): Promise<ArticleFeedback> {

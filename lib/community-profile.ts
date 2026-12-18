@@ -20,13 +20,15 @@ async function loadProfile(id: string) {
 }
 
 export async function partnerProfile(id: string) {
-  const partner = await partnerSession();
-  const admin = !partner || partner.user_id !== id ? await adminSession() : null;
-  if (!partner && !admin) return null;
+  const partner = await partnerSession().catch(() => null);
+  const admin = !partner || partner.user_id !== id ? await adminSession().catch(() => null) : null;
   const profile = await loadProfile(id);
   const privateView = Boolean(admin || partner?.user_id === id);
   if (!profile || (!privateView && (profile.status !== "active" || profile.profile_hidden))) return null;
-  return { profile, privateView };
+  return {
+    profile: privateView ? profile : { ...profile, email: "" },
+    privateView,
+  };
 }
 
 async function removeAvatar(id: string, file: string) {
@@ -77,11 +79,12 @@ export async function savePartnerProfile(id: string, fields: Omit<ProfileFields,
 export async function readProfileAvatar(id: string, file: string) {
   const result = await partnerProfile(id);
   if (result?.profile.avatar_file !== file) return null;
+  const isPublic = result.profile.status === "active" && !result.profile.profile_hidden;
   if (localDemo()) {
     const ext = file.split(".").at(-1);
     const bytes = await readFile(localCommunityProfileImage(id, file)).catch(() => null);
-    return bytes ? new Blob([bytes], { type: ext === "jpg" ? "image/jpeg" : `image/${ext}` }) : null;
+    return bytes ? { blob: new Blob([bytes], { type: ext === "jpg" ? "image/jpeg" : `image/${ext}` }), isPublic } : null;
   }
   const { data } = await serviceDatabase().storage.from(bucket).download(`${id}/${file}`);
-  return data;
+  return data ? { blob: data, isPublic } : null;
 }

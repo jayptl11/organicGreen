@@ -1,5 +1,5 @@
 import type { ChatMessage, ChatRecommendation, ChatSource } from "./ai-config";
-import { maskChatIdentifiers } from "./chat-privacy";
+import { contactDigits, maskChatIdentifiers, type PublicChatContacts } from "./chat-privacy";
 
 export type ChatDisplayMessage = ChatMessage & {
   sources?: ChatSource[]; recommendations?: ChatRecommendation[]; needsContact?: boolean; proof?: string;
@@ -7,21 +7,43 @@ export type ChatDisplayMessage = ChatMessage & {
 
 const lifespan = 86_400_000;
 const key = "og-chat-tab-v1";
+function safeRelativePath(value?: string) {
+  if (typeof value !== "string" || !/^\/(?!\/)/.test(value) || /[\\\s]/u.test(value)) return false;
+  try {
+    const decoded = decodeURIComponent(value);
+    return /^\/(?![/\\])/.test(decoded) && maskChatIdentifiers(decoded) === decoded;
+  } catch { return false; }
+}
 
-function cleanMessage(message: ChatDisplayMessage): ChatDisplayMessage {
-  const content = maskChatIdentifiers(message.content);
-  const safePath = (value?: string) => typeof value === "string" && /^\/(?![/\\])/.test(value) && maskChatIdentifiers(value) === value;
-  return { role: message.role, content, proof: content === message.content ? message.proof : undefined,
+function safeSourceHref(value?: string, contacts?: PublicChatContacts) {
+  if (typeof value !== "string") return false;
+  if (safeRelativePath(value)) return true;
+  if (/^tel:\+?\d{8,15}$/.test(value)) return contacts?.numbers.includes(contactDigits(value)) ?? false;
+  if (/^mailto:[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(value)) return contacts?.emails.includes(value.slice(7).toLowerCase()) ?? false;
+  return value.startsWith("https://") && (contacts?.links.includes(value) ?? false);
+}
+
+export function cleanChatMessage(message: ChatDisplayMessage, publicContacts?: PublicChatContacts): ChatDisplayMessage {
+  const contacts = message.role === "assistant" ? publicContacts : undefined;
+  const content = maskChatIdentifiers(message.content, contacts);
+  return {
+    role: message.role,
+    content,
+    proof: content === message.content ? message.proof : undefined,
     needsContact: message.needsContact === true,
-    sources: message.sources?.slice(0, 8).map(({ title, href }) => ({ title: maskChatIdentifiers(title), href: safePath(href) ? href : undefined })),
-    recommendations: message.recommendations?.slice(0, 3).filter(({ href }) => safePath(href) && href.startsWith("/cong-dong/bai-viet/"))
-      .map(({ title, href }) => ({ title: maskChatIdentifiers(title), href, section: "community" })),
+    sources: message.sources?.slice(0, 8).map(({ title, href }) => ({
+      title: maskChatIdentifiers(title, contacts),
+      href: safeSourceHref(href, contacts) ? href : undefined,
+    })),
+    recommendations: message.recommendations?.slice(0, 3)
+      .filter(({ href }) => safeRelativePath(href) && href.startsWith("/cong-dong/bai-viet/"))
+      .map(({ title, href }) => ({ title: maskChatIdentifiers(title, contacts), href, section: "community" })),
   };
 }
 
-function cleanHistory(messages: ChatDisplayMessage[]) {
+function cleanHistory(messages: ChatDisplayMessage[], contacts?: PublicChatContacts) {
   return messages.map((message, index) => {
-    const cleaned = cleanMessage(message);
+    const cleaned = cleanChatMessage(message, contacts);
     const user = messages[index - 1];
     if (message.role === "assistant" && user?.role === "user" && user.content !== maskChatIdentifiers(user.content)) {
       cleaned.proof = undefined;
@@ -30,7 +52,7 @@ function cleanHistory(messages: ChatDisplayMessage[]) {
   });
 }
 
-export function readTabChat(storage: Storage, now = Date.now()) {
+export function readTabChat(storage: Storage, now = Date.now(), contacts?: PublicChatContacts) {
   try {
     const raw = storage.getItem(key);
     if (!raw) return;
@@ -39,19 +61,19 @@ export function readTabChat(storage: Storage, now = Date.now()) {
       conversation.length <= 1544 && Array.isArray(messages) && messages.length <= 24 && messages.length % 2 === 0 &&
       messages.every((message, index) => message?.role === (index % 2 ? "assistant" : "user") &&
         typeof message.content === "string" && message.content.length <= (index % 2 ? 1800 : 1000))) {
-      return { messages: cleanHistory(messages), conversation, expires };
+      return { messages: cleanHistory(messages, contacts), conversation, expires };
     }
   } catch { /* Storage can be disabled or unreadable. */ }
   clearTabChat(storage);
 }
 
-export function saveTabChat(storage: Storage, messages: ChatDisplayMessage[], conversation: string, expires?: number, now = Date.now()) {
-  const deadline = expires && expires > now ? expires : now + lifespan;
-  try { storage.setItem(key, JSON.stringify({ messages: cleanHistory(messages.slice(-24)), conversation, expires: deadline })); }
-  catch { /* Continue in memory when the browser blocks persistence. */ }
-  return deadline;
+export function saveTabChat(storage: Storage, messages: ChatDisplayMessage[], conversation: string, expires?: number, now = Date.now(),
+  contacts?: PublicChatContacts) {
+  const validUntil = expires && expires > now ? expires : now + lifespan;
+  storage.setItem(key, JSON.stringify({ messages: cleanHistory(messages.slice(-24), contacts), conversation, expires: validUntil }));
+  return validUntil;
 }
 
 export function clearTabChat(storage: Storage) {
-  try { storage.removeItem(key); } catch { /* The chat still resets in memory. */ }
+  storage.removeItem(key);
 }

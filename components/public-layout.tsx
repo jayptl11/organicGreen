@@ -1,8 +1,13 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 
 export function Breadcrumb({ items }: { items: [string | null, string][] }) {
+  const parent = items.findLast(([href]) => href !== null);
   return <nav className="crumb" aria-label="Đường dẫn">
+    <Link className="crumb-back" href={parent?.[0] ?? "/"} aria-label={`Quay lại · ${parent?.[1] ?? "Trang chủ"}`}>
+      <ArrowLeft size={16} aria-hidden="true" /> Quay lại
+    </Link>
     <Link href="/">Trang chủ</Link>
     {items.map(([href, text], index) => <span className="crumb-item" key={index}>
       <span aria-hidden="true">/</span>

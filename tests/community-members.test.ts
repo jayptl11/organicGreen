@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { commentAction, partnerLoginAction, registerCommunityAction } from "@/app/community-actions";
-import { partnerSession } from "@/lib/community-auth";
+import { acceptPartnerInvite, partnerSession } from "@/lib/community-auth";
 
 const test = vi.hoisted(() => ({
   user: vi.fn(), signUp: vi.fn(), resend: vi.fn(), verifyOtp: vi.fn(),
-  signInWithPassword: vi.fn(), signOut: vi.fn(), partner: vi.fn(),
+  signInWithPassword: vi.fn(), signOut: vi.fn(), partner: vi.fn(), updateUser: vi.fn(), getUser: vi.fn(),
+  cookies: new Map<string, string>(),
   addComment: vi.fn(), review: vi.fn(), rateLimit: vi.fn(),
 }));
 
@@ -14,8 +15,16 @@ vi.mock("@/lib/config", () => ({
 vi.mock("@/lib/supabase", () => ({
   authenticatedUser: test.user,
   authenticatedDatabase: async () => ({
-    auth: { signUp: test.signUp, resend: test.resend, verifyOtp: test.verifyOtp, signInWithPassword: test.signInWithPassword, signOut: test.signOut },
+    auth: { signUp: test.signUp, resend: test.resend, verifyOtp: test.verifyOtp, signInWithPassword: test.signInWithPassword,
+      signOut: test.signOut, updateUser: test.updateUser, getUser: test.getUser },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: test.partner }) }) }),
+  }),
+  serviceDatabase: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: test.partner }) }) }) }),
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => ({ value: test.cookies.get(name) }),
+    set: (name: string, value: string) => test.cookies.set(name, value),
   }),
 }));
 vi.mock("@/lib/community-data", async (original) => ({
@@ -55,8 +64,23 @@ it("keeps public registration unavailable until email delivery is configured", a
 });
 
 afterEach(() => {
+  test.cookies.clear();
   vi.resetAllMocks();
   vi.unstubAllEnvs();
+});
+
+it("retries a password update after recovery without consuming the same code twice", async () => {
+  const token = "one-time-recovery-token";
+  test.verifyOtp.mockResolvedValueOnce({ data: { user }, error: null });
+  test.getUser.mockResolvedValue({ data: { user } });
+  test.updateUser.mockResolvedValueOnce({ error: new Error("Temporary password service error") })
+    .mockResolvedValueOnce({ error: null });
+
+  await expect(acceptPartnerInvite(token, "recovery", "test-password-2026")).rejects.toThrow("Temporary");
+  await expect(acceptPartnerInvite(token, "recovery", "test-password-2026")).resolves.toBe("member");
+  expect(test.verifyOtp).toHaveBeenCalledTimes(1);
+  expect(test.updateUser).toHaveBeenCalledTimes(2);
+  expect(test.cookies.get("og_partner_password_retry")).toBe("");
 });
 
 it("sends and resends a signup code without creating an invitation", async () => {

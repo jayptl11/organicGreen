@@ -96,11 +96,12 @@ export function AISettingsForm({ config, connections = [] }: { config: AISetting
         <label className="field">Lượt duyệt mỗi ngày<input name="moderation_daily_limit" type="number" min={1} max={10000} required defaultValue={config.moderation_daily_limit} /></label>
       </div>
     </fieldset>
+    {pending && video && <p className="dim" role="status">Đang kiểm tra kết nối và khả năng đọc video mẫu — quá trình này có thể mất 30–90 giây, vui lòng giữ nguyên trang.</p>}
     {state.error && <p className="form-message error-message" role="alert">{state.error}</p>}
     {state.message && <p className="form-message success-message" role="status">{state.message}</p>}
     <div className="product-actions">
-      <button className="button outline" name="intent" value="test" disabled={pending}>Thử kết nối</button>
-      <button className="button" name="intent" value="save" disabled={pending}>{pending ? "Đang xử lý…" : "Lưu cấu hình"}</button>
+      <button className="button outline" name="intent" value="test" disabled={pending}>{pending ? "Đang kiểm tra…" : "Thử kết nối"}</button>
+      <button className="button" name="intent" value="save" disabled={pending}>{pending ? "Đang lưu…" : "Lưu cấu hình"}</button>
     </div>
   </form>;
 }

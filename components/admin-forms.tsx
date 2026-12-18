@@ -1,20 +1,121 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { login, saveProductAction, updateLeadAction } from "@/app/actions";
+import { Eye, EyeOff } from "lucide-react";
+import {
+  changeAdminPasswordAction, completeAdminResetAction, login, publishAllDraftProductsAction,
+  requestAdminResetAction, saveProductAction, updateLeadAction,
+} from "@/app/actions";
 import { animals, categories, leadStatuses, productStatuses, type Category, type Lead, type LeadStatus, type Product, type ProductImage, type ProductImageView } from "@/lib/catalog";
 import { productImageLimit, productImageMaxBytes, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
 import { formatProductDetails, parseProductDetails, productDetailLabels, type ProductDetailFields } from "@/lib/product-details";
 import { ActionFeedback } from "./action-feedback";
 import { ProductImageDisplay } from "./product-packaging";
 
-export function LoginForm() {
+function AdminPasswordInput({
+  label, name, autoComplete, minLength, maxLength = 256, value, onChange,
+}: {
+  label: string; name: string; autoComplete: string; minLength?: number; maxLength?: number;
+  value?: string; onChange?: (value: string) => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  return <label className="field">
+    {label}
+    <span className="password-input-wrap">
+      <input
+        name={name}
+        type={visible ? "text" : "password"}
+        autoComplete={autoComplete}
+        required
+        minLength={minLength}
+        maxLength={maxLength}
+        {...(value !== undefined ? { value, onChange: (event) => onChange?.(event.target.value) } : {})}
+      />
+      <button type="button" className="password-toggle" onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"} aria-pressed={visible}>
+        {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+      </button>
+    </span>
+  </label>;
+}
+
+export function LoginForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState(login, {});
+  const [email, setEmail] = useState("");
   return <form className="form" action={action}>
-    <label className="field">Email<input name="email" type="email" autoComplete="username" required maxLength={254} /></label>
-    <label className="field">Mật khẩu<input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
+    {next && <input type="hidden" name="next" value={next} />}
+    <label className="field">Email<input name="email" type="email" autoComplete="username" required maxLength={254}
+      value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+    <AdminPasswordInput label="Mật khẩu" name="password" autoComplete="current-password" />
     <ActionFeedback result={state} />
     <button className="button" disabled={pending}>{pending ? "Đang đăng nhập…" : "Đăng nhập"}</button>
+  </form>;
+}
+
+export function AdminForgotPasswordForm() {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [state, action, pending] = useActionState(requestAdminResetAction, {});
+  if (!open) {
+    return <p className="source-note">
+      <button type="button" className="link-button" onClick={() => setOpen(true)}>Quên mật khẩu?</button>
+    </p>;
+  }
+  return <form className="form" action={action} style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
+    <p className="dim">Nhập email quản trị để nhận liên kết đặt lại mật khẩu.</p>
+    <label className="field">Email quản trị<input name="email" type="email" autoComplete="email" required maxLength={254}
+      value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+    <ActionFeedback result={state} />
+    <div className="product-actions">
+      <button className="button outline" disabled={pending}>{pending ? "Đang gửi…" : "Gửi liên kết đặt lại"}</button>
+      <button type="button" className="link-button" onClick={() => setOpen(false)}>Đóng</button>
+    </div>
+  </form>;
+}
+
+export function AdminResetPasswordForm() {
+  const [state, action, pending] = useActionState(completeAdminResetAction, {});
+  const [token, setToken] = useState<string | null | undefined>();
+  const read = useRef(false);
+  useEffect(() => {
+    if (read.current) return;
+    read.current = true;
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashToken = hashParams.get("token_hash") || searchParams.get("token_hash");
+    const type = hashParams.get("type") || searchParams.get("type");
+    setToken(hashToken && (!type || type === "recovery") ? hashToken : null);
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+  if (token === undefined) return <p className="dim">Đang kiểm tra liên kết…</p>;
+  if (!token) return <p className="form-message error-message" role="alert">Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu lại từ trang đăng nhập.</p>;
+  return <form className="form" action={action}>
+    <input type="hidden" name="token" value={token} />
+    <AdminPasswordInput label="Mật khẩu mới" name="password" autoComplete="new-password" minLength={10} maxLength={72} />
+    <AdminPasswordInput label="Xác nhận mật khẩu mới" name="confirm_password" autoComplete="new-password" minLength={10} maxLength={72} />
+    <ActionFeedback result={state} />
+    <button className="button" disabled={pending}>{pending ? "Đang cập nhật…" : "Đặt mật khẩu mới"}</button>
+  </form>;
+}
+
+export function AdminChangePasswordForm() {
+  const [state, action, pending] = useActionState(changeAdminPasswordAction, {});
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  useEffect(() => {
+    if (state.success) {
+      setCurrent("");
+      setNext("");
+      setConfirm("");
+    }
+  }, [state]);
+  return <form className="form" action={action}>
+    <AdminPasswordInput label="Mật khẩu hiện tại" name="current_password" autoComplete="current-password" value={current} onChange={setCurrent} />
+    <AdminPasswordInput label="Mật khẩu mới (tối thiểu 10 ký tự)" name="new_password" autoComplete="new-password" minLength={10} maxLength={72} value={next} onChange={setNext} />
+    <AdminPasswordInput label="Xác nhận mật khẩu mới" name="confirm_password" autoComplete="new-password" minLength={10} maxLength={72} value={confirm} onChange={setConfirm} />
+    <ActionFeedback result={state} />
+    <button className="button" disabled={pending}>{pending ? "Đang cập nhật…" : "Đổi mật khẩu"}</button>
   </form>;
 }
 
@@ -57,17 +158,26 @@ export function ProductForm({ product }: { product?: Product }) {
   });
   const [initialDetails] = useState(() => parseProductDetails(product?.details, product?.category).fields);
   const [detailFields, setDetailFields] = useState<ProductDetailFields>(initialDetails);
+  const [dirty, setDirty] = useState(false);
   const detailLabels = productDetailLabels(values.category);
   const unchangedDetails = values.category === product?.category &&
     Object.keys(initialDetails).every((key) => detailFields[key as keyof ProductDetailFields] === initialDetails[key as keyof ProductDetailFields]);
   const serializedDetails = unchangedDetails ? product?.details ?? "" : formatProductDetails(detailFields, values.category);
   const detailsTooLong = serializedDetails.length > 8000;
+  useEffect(() => {
+    if (!dirty || pending) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, pending]);
   const change = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
+    setDirty(true);
     setValues((current) => ({ ...current, [name]: value, ...(name === "animal" && !value ? { stage: "" } : {}) }));
   };
   const changeDetail = (key: keyof ProductDetailFields) => (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const { value } = e.target;
+    setDirty(true);
     setDetailFields((current) => ({ ...current, [key]: value }));
   };
   const coverId = slots.find((slot) => slot.file || slot.previous !== null)?.id;
@@ -76,8 +186,13 @@ export function ProductForm({ product }: { product?: Product }) {
   const imageError = oversized >= 0 ? `Ảnh ${oversized + 1} tối đa 2 MB.` :
     volume > productImagesMaxUpload ? "Tổng dung lượng ảnh mới mỗi lần lưu tối đa 3 MB." : "";
 
+  useEffect(() => {
+    if (state.error) setDirty(true);
+  }, [state]);
+
   function submit(form: FormData) {
     if (imageError || detailsTooLong) return;
+    setDirty(false);
     form.set("details", serializedDetails);
     const selected = slots.filter((slot) => slot.file || slot.previous !== null);
     form.set("image_slots", JSON.stringify(selected.map(({ previous, view }) => ({ previous, view }))));
@@ -88,7 +203,9 @@ export function ProductForm({ product }: { product?: Product }) {
   return <form className="form admin-form" action={submit}>
     {product && <><input type="hidden" name="id" value={product.id} /><input type="hidden" name="updated_at" value={product.updated_at} /></>}
     <div className="fields-grid">
-      <label className="field">Mã sản phẩm<input name="code" value={values.code} onChange={change} readOnly={!!product} required maxLength={40} /></label>
+      <label className="field">Mã sản phẩm<input name="code" value={values.code} onChange={change} readOnly={!!product} required maxLength={40} />
+        {product && <small>Mã sản phẩm được cố định để giữ nguyên đường dẫn trên website.</small>}
+      </label>
       <label className="field">Trạng thái<select name="status" value={values.status} onChange={change}>
         {Object.entries(productStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
@@ -152,6 +269,7 @@ export function ProductForm({ product }: { product?: Product }) {
           <label className="field">Tải ảnh {index + 1}
             <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => {
               const file = event.currentTarget.files?.[0] ?? null;
+              setDirty(true);
               setSlots((current) => current.map((entry) => entry.id === slot.id ? { ...entry, file } : entry));
             }} />
           </label>
@@ -159,20 +277,30 @@ export function ProductForm({ product }: { product?: Product }) {
           <label className="field">Hiển thị ảnh {index + 1}
             <select value={slot.view} onChange={(event) => {
               const view = event.currentTarget.value as ProductImageView;
+              setDirty(true);
               setSlots((current) => current.map((entry) => entry.id === slot.id ? { ...entry, view } : entry));
             }}>
               {Object.entries(productImageViews).map(([view, label]) => <option key={view} value={view}>{label}</option>)}
             </select>
+            <small>Chọn “Mặt trước / Mặt sau bao” nếu ảnh chụp riêng một mặt bao bì.</small>
           </label>
           <div className="product-image-slot-actions">
             {(slot.file || slot.previous !== null) && coverId !== slot.id &&
-              <button type="button" className="link-button" onClick={() => setSlots((current) => [slot, ...current.filter(({ id }) => id !== slot.id)])}>Đặt làm ảnh đại diện</button>}
-            <button type="button" className="link-button" onClick={() => setSlots((current) => current.filter(({ id }) => id !== slot.id))}>Gỡ ô ảnh {index + 1}</button>
+              <button type="button" className="link-button" onClick={() => {
+                setDirty(true);
+                setSlots((current) => [slot, ...current.filter(({ id }) => id !== slot.id)]);
+              }}>Đặt làm ảnh đại diện</button>}
+            <button type="button" className="link-button" onClick={() => {
+              if ((slot.file || slot.previous !== null) && !window.confirm(`Gỡ Ảnh ${index + 1} khỏi sản phẩm?`)) return;
+              setDirty(true);
+              setSlots((current) => current.filter(({ id }) => id !== slot.id));
+            }}>Gỡ ô ảnh {index + 1}</button>
           </div>
         </section>)}
       </div>
       {slots.length < productImageLimit && <button type="button" className="button outline product-image-add" onClick={() => {
         const id = nextSlot.current++;
+        setDirty(true);
         setSlots((current) => [...current, { id, previous: null, view: "photo", file: null }]);
       }}>Thêm ảnh</button>}
       {imageError && <p className="form-message error-message" role="alert">{imageError}</p>}
@@ -182,15 +310,52 @@ export function ProductForm({ product }: { product?: Product }) {
   </form>;
 }
 
-export function LeadStatusForm({ lead }: { lead: Pick<Lead, "id" | "status"> }) {
+export function PublishAllDraftsButton({ count }: { count: number }) {
+  const [state, action, pending] = useActionState(publishAllDraftProductsAction, {});
+  if (count <= 0) return null;
+  return <form action={action} className="inline-action-form">
+    <button type="submit" className="button outline" disabled={pending}
+      onClick={(event) => {
+        if (!window.confirm(`Bật công khai toàn bộ ${count} sản phẩm đang ở trạng thái Nháp lên website?`)) event.preventDefault();
+      }}>
+      {pending ? "Đang xuất bản…" : `Công khai ${count} bản nháp`}
+    </button>
+    <ActionFeedback result={state} />
+  </form>;
+}
+
+export function LeadStatusForm({ lead }: { lead: Pick<Lead, "id" | "status" | "notes"> }) {
   const [state, action, pending] = useActionState(updateLeadAction, {});
   const [status, setStatus] = useState(lead.status);
+  const [notes, setNotes] = useState(lead.notes || "");
   return <form className="form" action={action}>
     <input type="hidden" name="id" value={lead.id} />
     <label className="field">Trạng thái xử lý<select name="status" value={status} onChange={(event) => setStatus(event.target.value as LeadStatus)}>
       {Object.entries(leadStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
     </select></label>
-    <ActionFeedback result={state} success="Đã cập nhật trạng thái." />
-    <button className="button" disabled={pending}>{pending ? "Đang lưu…" : "Lưu trạng thái"}</button>
+    <label className="field">Ghi chú chăm sóc nội bộ
+      <textarea name="notes" rows={4} maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)}
+        placeholder="Ví dụ: Đã gọi tư vấn, khách nuôi 200 heo, hẹn gọi lại cuối tuần…" />
+      <small>{notes.length}/1.000 ký tự · Chỉ hiển thị trong trang quản trị.</small>
+    </label>
+    <ActionFeedback result={state} success="Đã lưu trạng thái và ghi chú." />
+    <button className="button" disabled={pending}>{pending ? "Đang lưu…" : "Lưu cập nhật"}</button>
+  </form>;
+}
+
+export function QuickLeadStatusForm({ lead }: { lead: Pick<Lead, "id" | "status"> }) {
+  const [state, action, pending] = useActionState(updateLeadAction, {});
+  const [status, setStatus] = useState(lead.status);
+  const formRef = useRef<HTMLFormElement>(null);
+  return <form ref={formRef} className="quick-status-form" action={action}>
+    <input type="hidden" name="id" value={lead.id} />
+    <select name="status" value={status} disabled={pending} aria-label="Đổi nhanh trạng thái yêu cầu"
+      onChange={(event) => {
+        setStatus(event.target.value as LeadStatus);
+        formRef.current?.requestSubmit();
+      }}>
+      {Object.entries(leadStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+    </select>
+    {state.error && <span className="form-message error-message" role="alert">{state.error}</span>}
   </form>;
 }

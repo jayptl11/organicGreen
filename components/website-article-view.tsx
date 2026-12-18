@@ -5,6 +5,7 @@ import { archiveDate, formatArticleTitle } from "@/lib/legacy-articles";
 import { websiteCategories, type WebsiteArticle } from "@/lib/website-article";
 import { sanitizeArticleHtml } from "@/lib/website-article-html.cjs";
 import { Breadcrumb } from "./public-layout";
+import { ConsultationLink } from "./consultation-dialog";
 
 export function WebsiteArticleView({ article }: { article: WebsiteArticle }) {
   const categoryUrl = articleCategoryUrl(article.category);
@@ -38,7 +39,7 @@ export function WebsiteArticleView({ article }: { article: WebsiteArticle }) {
         </div>
         <div className="product-actions">
           <Link className="button outline" href="/san-pham">Xem sản phẩm</Link>
-          <Link className="button" href="/lien-he#nhan-tu-van">Nhận tư vấn <ArrowRight size={16} aria-hidden="true" /></Link>
+          <ConsultationLink className="button">Nhận tư vấn <ArrowRight size={16} aria-hidden="true" /></ConsultationLink>
         </div>
       </section>
     </div>

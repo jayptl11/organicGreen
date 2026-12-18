@@ -4,6 +4,7 @@ import Link, { useLinkStatus } from "next/link";
 import { ChevronDown, Menu, X } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { ConsultationLink } from "./consultation-dialog";
 import { articleCategories, articleCategoryUrl } from "@/lib/article-categories";
 import { catalogUrl, categories } from "@/lib/catalog";
 
@@ -151,10 +152,9 @@ export function SiteNav() {
             aria-current={current ? "page" : undefined}><NavLabel label={label} /></Link>;
         })}
       </nav>
-      <Link className="button header-contact"
-        href="/lien-he#nhan-tu-van" onClick={closeNavigation}>
+      <ConsultationLink className="button header-contact" onOpen={closeNavigation}>
         Nhận tư vấn <span aria-hidden="true">↗</span>
-      </Link>
+      </ConsultationLink>
       <button ref={toggle} type="button" className="menu-toggle" aria-expanded={open} aria-controls="site-navigation"
         aria-label={open ? "Đóng menu" : "Mở menu"} onClick={() => open ? closeNavigation() : setOpen(true)}>
         {open ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}

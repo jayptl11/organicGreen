@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ConsultationLink } from "./consultation-dialog";
 import { localDemo } from "@/lib/config";
 import { readSiteContact } from "@/lib/site-content-data";
 
@@ -34,7 +35,7 @@ export async function SiteFooter() {
           <p>Gửi mã sản phẩm hoặc cho biết vật nuôi và giai đoạn nuôi.</p>}
         {backupPhoneHref && <p><a className="footer-phone" href={backupPhoneHref}>{backupPhone}</a></p>}
         {emailHref && <p><a href={emailHref}>{email}</a></p>}
-        <Link className="button footer-cta" href="/lien-he#nhan-tu-van">Nhận tư vấn <span aria-hidden="true">↗</span></Link>
+        <ConsultationLink className="button footer-cta">Nhận tư vấn <span aria-hidden="true">↗</span></ConsultationLink>
         {(zalo || messenger) && <div className="footer-social">
           {zalo && <a href={zalo} target="_blank" rel="noopener noreferrer">Zalo</a>}
           {messenger && <a href={messenger} target="_blank" rel="noopener noreferrer">Messenger</a>}
@@ -44,7 +45,7 @@ export async function SiteFooter() {
 
     <div className="wrap footer-bottom">
       <p>© {new Date().getUTCFullYear()} Organic Green</p>
-      <Link href="/chinh-sach-bao-mat">Chính sách bảo mật lưu trữ</Link>
+      <Link href="/chinh-sach-bao-mat">Chính sách bảo mật</Link>
       <Link href="/quan-tri">Quản trị</Link>
       {localDemo() && <p className="footer-note">Bản nghiệm thu cục bộ · Sản phẩm và thông tin trong bản này dùng để kiểm thử.</p>}
     </div>

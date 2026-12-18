@@ -25,15 +25,15 @@ export function AIPostSettingsForm({ settings, connections }: { settings: AIPost
   return <form action={save} className="form">
     <input type="hidden" name="revision" value={settings.revision} />
     <div className="fields-grid">
-      <label className="field">Chế độ<select name="mode" value={mode} onChange={event => setMode(event.target.value as AIPostSettings["mode"])}>
+      <label className="field">Chế độ chạy<select name="mode" value={mode} onChange={event => setMode(event.target.value as AIPostSettings["mode"])}>
         {Object.entries(aiPostModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
       <label className="field">Giờ chạy tại Việt Nam<input name="run_time" type="time" value={runTime} onChange={event => setRunTime(event.target.value)} required /></label>
-      <label className="field">Chuyên mục<select name="topic" value={topic} onChange={event => setTopic(event.target.value as AIPostSettings["topic"])}>
+      <label className="field">Chủ đề Cộng đồng<select name="topic" value={topic} onChange={event => setTopic(event.target.value as AIPostSettings["topic"])}>
         {Object.entries(topics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </div>
-    <label className="field">Chủ đề được phép, mỗi dòng một chủ đề
+    <label className="field">Danh sách đề tài gợi ý (mỗi dòng một đề tài)
       <textarea name="subjects" rows={5} required maxLength={3400} value={subjects} onChange={event => setSubjects(event.target.value)} />
     </label>
     <div className="fields-grid">
@@ -93,14 +93,26 @@ export function AIPostRetry({ date }: { date: string }) {
   </form>;
 }
 
-export function AIReviewEditor({ id, revision, content }: { id: string; revision: number; content: PostContent }) {
+export function AIReviewEditor({ id, revision, content, onDirtyChange }: {
+  id: string; revision: number; content: PostContent; onDirtyChange?: (dirty: boolean) => void;
+}) {
   const [state, save, pending] = useActionState(editAIPendingPostAction, {});
-  const [title, setTitle] = useState(content.title);
+  const [title, setTitle] = useState(content.title ?? "");
   const [body, setBody] = useState(content.body);
+  const dirty = title !== (content.title ?? "") || body !== content.body;
   return <form action={save} className="form">
     <input type="hidden" name="id" value={id} /><input type="hidden" name="revision" value={revision} />
-    <label className="field">Tiêu đề<input name="title" value={title} onChange={event => setTitle(event.target.value)} maxLength={communityTitleLimit} required /></label>
-    <label className="field">Nội dung<textarea name="body" rows={6} value={body} onChange={event => setBody(event.target.value)} maxLength={6000} required /></label>
+    <label className="field">Tiêu đề<input name="title" value={title} onChange={event => {
+      const next = event.target.value;
+      setTitle(next);
+      onDirtyChange?.(next !== (content.title ?? "") || body !== content.body);
+    }} maxLength={communityTitleLimit} required /></label>
+    <label className="field">Nội dung<textarea name="body" rows={6} value={body} onChange={event => {
+      const next = event.target.value;
+      setBody(next);
+      onDirtyChange?.(title !== (content.title ?? "") || next !== content.body);
+    }} maxLength={6000} required /></label>
+    {dirty && <p className="form-message warning-message" role="status">Bạn vừa sửa nội dung AI — hãy bấm “Lưu bản chờ duyệt” trước khi bấm “Duyệt bài”.</p>}
     <Feedback state={state} />
     <div className="product-actions"><button className="button outline" disabled={pending}>{pending ? "Đang lưu…" : "Lưu bản chờ duyệt"}</button></div>
   </form>;

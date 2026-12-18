@@ -140,6 +140,13 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
   }
 
   const original: Record<string, string> = content.values;
+  const isDirty = Object.keys(uploads).length > 0 || fields.some(([name]) => (draft[name] ?? "") !== (original[name] ?? ""));
+  useEffect(() => {
+    if (!isDirty || pending) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty, pending]);
   const preview = { ...original, ...Object.fromEntries(fields.map(([name, field]) => {
     const value = draft[name] ?? "";
     const invalidLink = field.kind === "https" && value && !contentLink(value);
@@ -175,7 +182,9 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
         </div>
         {error && <p className="form-message error-message" role="alert">{error}</p>}
         <div className="site-edit-actions">
-          <button type="button" className="button outline" disabled={pending} onClick={() => close()}>Hủy</button>
+          <button type="button" className="button outline" disabled={pending} onClick={() => {
+            if (!isDirty || window.confirm("Hủy các thay đổi chưa lưu trong khối này?")) close();
+          }}>Hủy</button>
           <button type="button" className="button outline" disabled={pending} onClick={() => setPreviewOnly(!previewOnly)}>
             {previewOnly ? "Tiếp tục sửa" : "Xem trước"}
           </button>

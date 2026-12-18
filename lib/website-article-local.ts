@@ -49,12 +49,22 @@ export function demoWebsiteArticle(key: "id" | "slug", value: string, published 
   return row ? { ...row, legacy: Boolean(row.legacy) } as WebsiteArticle : null;
 }
 
-export function demoCreateWebsiteArticle(id: string, slug: string, fields: WebsiteArticleFields, now: string) {
-  return articleStore().prepare(`insert into website_articles (id, slug, category, title, excerpt, image, body, updated_at)
-    values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(slug) do nothing`).run(id, slug, fields.category, fields.title, fields.excerpt, fields.image, fields.body, now).changes === 1;
+export function demoCreateWebsiteArticle(id: string, slug: string, fields: WebsiteArticleFields, now: string, publish = false) {
+  return articleStore().prepare(`insert into website_articles (id, slug, category, title, excerpt, image, body, status, published_at, updated_at)
+    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(slug) do nothing`)
+    .run(id, slug, fields.category, fields.title, fields.excerpt, fields.image, fields.body,
+      publish ? "published" : "draft", publish ? now : null, now).changes === 1;
 }
 
-export function demoSaveWebsiteArticle(id: string, revision: number, fields: WebsiteArticleFields, now: string) {
+export function demoSaveWebsiteArticle(
+  id: string, revision: number, fields: WebsiteArticleFields, now: string,
+  publish?: { status: "published"; published_at: string },
+) {
+  if (publish) {
+    return articleStore().prepare(`update website_articles set category = ?, title = ?, excerpt = ?, image = ?, body = ?, status = ?, published_at = ?, updated_at = ?, revision = ?
+      where id = ? and revision = ?`)
+      .run(fields.category, fields.title, fields.excerpt, fields.image, fields.body, publish.status, publish.published_at, now, revision + 1, id, revision).changes === 1;
+  }
   return articleStore().prepare(`update website_articles set category = ?, title = ?, excerpt = ?, image = ?, body = ?, updated_at = ?, revision = ?
     where id = ? and revision = ?`).run(fields.category, fields.title, fields.excerpt, fields.image, fields.body, now, revision + 1, id, revision).changes === 1;
 }
@@ -62,4 +72,9 @@ export function demoSaveWebsiteArticle(id: string, revision: number, fields: Web
 export function demoSetWebsiteArticleStatus(id: string, revision: number, status: "published" | "hidden", date: string | null, now: string) {
   return articleStore().prepare(`update website_articles set status = ?, published_at = ?, updated_at = ?, revision = ? where id = ? and revision = ?`)
     .run(status, date, now, revision + 1, id, revision).changes === 1;
+}
+
+export function demoDeleteWebsiteArticle(id: string, revision: number) {
+  return articleStore().prepare(`delete from website_articles where id = ? and revision = ? and status <> 'published'`)
+    .run(id, revision).changes === 1;
 }

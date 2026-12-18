@@ -8,9 +8,34 @@ export const hasPhrase = (text: string, phrase: string) => Boolean(phrase) && ` 
 
 const stopWords = new Set(["cua", "cho", "toi", "ban", "minh", "ve", "voi", "the", "nao", "duoc", "gi", "va", "la", "co", "mot", "bao", "nhieu",
   "nay", "hien", "tai", "can", "nen", "dung", "loai", "con", "san", "pham", "thuc", "an", "muon", "giup", "nha", "noi"]);
+const accentedStopWords = new Set(["của", "cho", "tôi", "bạn", "mình", "về", "với", "thế", "nào", "được", "gì", "và", "là", "có", "một",
+  "nhiêu", "này", "hiện", "tại", "cần", "nên", "dùng", "loại", "sản", "phẩm", "thức", "muốn", "giúp", "nhé", "nha", "nơi"]);
+// Domain homographs that should not be dropped when stripped of accents (e.g. bảo quản, giá bán, cân nặng, heo con, tập ăn, nhà máy, dược).
+const keepWhenUnaccented = new Set(["bao", "ban", "can", "con", "an", "duoc", "nha", "tai", "dung", "cho", "co", "mot"]);
+const animalContextBeforeCon = new Set(["heo", "lon", "ga", "vit", "ngan", "nuoi", "bo", "trau"]);
+const feedContextBeforeAn = new Set(["tap", "cho", "thuc", "bo"]);
 
 export function aiSearchTokens(text: string) {
-  return chatKey(text).split(/[^a-z0-9]+/g).filter(word => word.length > 1 && !stopWords.has(word));
+  const rawWords = chatWords(text).split(/\s+/).filter(Boolean);
+  const tokens: string[] = [];
+  for (let i = 0; i < rawWords.length; i++) {
+    const raw = rawWords[i];
+    const key = chatKey(raw).replace(/[^a-z0-9]+/g, "");
+    if (key.length <= 1) continue;
+    const prevKey = i > 0 ? chatKey(rawWords[i - 1]).replace(/[^a-z0-9]+/g, "") : "";
+    const nextKey = i + 1 < rawWords.length ? chatKey(rawWords[i + 1]).replace(/[^a-z0-9]+/g, "") : "";
+    if (key === "bao" && nextKey === "nhieu") continue;
+    if (key === "con" && !animalContextBeforeCon.has(prevKey)) continue;
+    if (key === "an" && !feedContextBeforeAn.has(prevKey)) continue;
+    const hasDiacritics = raw !== key;
+    if (hasDiacritics) {
+      if (accentedStopWords.has(raw)) continue;
+    } else if (stopWords.has(key) && !keepWhenUnaccented.has(key)) {
+      continue;
+    }
+    tokens.push(key);
+  }
+  return tokens;
 }
 
 const speciesNames = {
@@ -101,14 +126,19 @@ export function chatIntent(text: string): ChatIntent {
   const key = chatKey(text);
   const catalogueQuestion = /\b(?:(?:hien |dang |hien tai )?co (?:nhung )?(?:con|vat nuoi|loai vat nuoi) gi|(?:ban|co|thuc an|cam|san pham) (?:.* )?cho (?:con|vat nuoi|nhung loai) (?:gi|nao)|(?:xem|tat ca|cac loai|tong quan) danh muc)\b/;
   if (!/\d/.test(key) && (catalogueQuestion.test(key) || /^(?:ben minh )?(?:hien (?:tai )?)?(?:co|ban) (?:(?:san pham|loai cam|loai thuc an|cam|thuc an) )?(?:gi|nao)(?: (?:a|nhe|nha|vay|ha|nhi))?$/.test(key))) return "catalogue";
-  if (/\b(bao nhieu tien|gia ban|don gia|gia hien tai)\b/.test(key) ||
-    /(?:^| )(?:giá|gia)(?: |$)/.test(raw.replace(/(?:^| )(?:giá|gia) (?:cầm|cam|súc|suc|đình|dinh|công|cong|trị|tri|tăng|tang)(?= |$)/g, " "))) return "price";
+  const priceCandidate = raw
+    .replace(/(?:^| )(?:phụ|phu|đánh|danh|chuyên|chuyen|tham|tác|tac|quốc|quoc|khán|khan|độc|doc|diễn|dien|học|hoc) (?:giá|gia|giả)(?= |$)/g, " ")
+    .replace(/(?:^| )(?:giá|gia) (?:cầm|cam|súc|suc|đình|dinh|công|cong|trị|tri|tăng|tang|thể|the|hạn|han|nhập|nhap|vị|vi|tộc|toc|sư|su|thị trường|thi truong|lợn hơi|lon hoi|heo hơi|heo hoi)(?= |$)/g, " ");
+  if (/\b(bao nhieu tien|gia ban|don gia|gia hien tai|bao gia)\b/.test(key) ||
+    /(?:^| )(?:giá|gia)(?: |$)/.test(priceCandidate)) return "price";
   if (hasPhrase(raw, "liều") || /\b(lieu (dung|luong|bao nhieu)|cach dung|cach su dung|cach tron|tron (the nao|voi gi|bao nhieu)|cho an (may lan|bao nhieu)|moi ngay (may lan|bao nhieu))\b/.test(key)) return "directions";
   if (/\b(cai (app|ung dung|organic green)|cai dat|tai (app|ung dung|organic green)|man hinh chinh|android|iphone|ipad|ios|safari)\b/.test(key) || key === "tai ve") return "website";
   if (/\b(lien he|so dien thoai|xin dien thoai|so lien he|so tu van|so nao (de )?goi|goi dien|hotline|zalo|messenger|dia chi|e ?mail|ma so thue|mua o dau|gui yeu cau tu van|form tu van)\b/.test(key) || key === "dien thoai") return "contact";
   if (/\b(gioi thieu|thanh lap|lich su|su menh|tam nhin|slogan|khau hieu|thanh vien|chuoi lien ket|cong ty la ai|ai sang lap|nha may nam thanh)\b/.test(key)) return "company";
   if (/\b(benh|trieu chung|gia thi truong|thi truong|ngan ngua|bao cao|bai viet|tai lieu|nhat ky|cong dong|bao mat|luu tru)\b/.test(key)) return "knowledge";
-  return /\bo dau\b/.test(key) ? "contact" : "product";
+  const locationQuestion = /\bo dau\b/.test(key) &&
+    !/\b(bao quan|cat|de|xem|ghi|in|tren bao|han su dung|ngay san xuat|so lo|thanh phan|thong tin)\b/.test(key);
+  return locationQuestion ? "contact" : "product";
 }
 
 export function matchedProductCodes(text: string, products: Product[]) {

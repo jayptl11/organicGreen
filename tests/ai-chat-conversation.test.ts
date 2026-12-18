@@ -29,14 +29,19 @@ type ResponseBody = { answer?: string; error?: string; proof?: string; conversat
 function visitor() {
   let session: string | undefined;
   let context: string | undefined;
-  const send = async (content: string, options: { token?: string; newContext?: boolean; cookie?: string } = {}) => {
+  const history: { role: "user" | "assistant"; content: string; proof?: string }[] = [];
+  const send = async (content: string, options: { token?: string; newContext?: boolean; cookie?: string; withHistory?: boolean } = {}) => {
     const cookie = options.cookie ?? session;
     const response = await POST(new Request("https://og.example.invalid/api/chat", { method: "POST",
       headers: { "Content-Type": "application/json", ...(cookie ? { cookie: `og_ai_session=${cookie}` } : {}) },
-      body: JSON.stringify({ messages: [{ role: "user", content }], conversation: options.newContext ? undefined : options.token ?? context }) }));
+      body: JSON.stringify({ messages: [...(options.withHistory ? history.slice(-10) : []), { role: "user", content }],
+        conversation: options.newContext ? undefined : options.token ?? context }) }));
     session = response.headers.get("set-cookie")?.match(/og_ai_session=([^;]+)/)?.[1] ?? cookie;
     const body = await response.json() as ResponseBody;
-    if (response.ok) context = body.conversation;
+    if (response.ok) {
+      context = body.conversation;
+      if (body.answer) history.push({ role: "user", content }, { role: "assistant", content: body.answer, proof: body.proof });
+    }
     return { ...body, status: response.status, state: session ? readConversation(session, context) : undefined };
   };
   return { send, token: () => context, session: () => session };
@@ -145,6 +150,87 @@ describe("Organic Green conversations", () => {
     const reply = await send("Có mã khác không?");
     expect(reply.state?.code).toBeUndefined();
     expect(reply.state?.offered?.length).toBeGreaterThan(1);
+    expect(reply.state?.offered).not.toContain("1101S");
+  });
+
+  it("answers who a referenced code is for without returning the catalogue", async () => {
+    const { send } = visitor();
+    await send("1101S");
+    expect((await send("mã đó dùng cho con gì?")).answer).toContain("1101S");
+    const use = await send("cái đó dùng cho gà được không?");
+    expect(use.answer).toContain("Trang sản phẩm chưa ghi mã này dùng cho gà");
+    expect(use.state?.code).toBe("1101S");
+    expect(askAI).not.toHaveBeenCalled();
+  });
+
+  it("handles an ordinal, then helps choose without locking onto that SKU", async () => {
+    const { send } = visitor();
+    await send("Có thức ăn nào cho heo?");
+    const age = await send("30 ngày tuổi");
+    expect(age.state?.offered).toEqual(["BABY", "1101S"]);
+    expect((await send("còn cái thứ hai thì sao?")).answer).toContain("1101S");
+    const choice = await send("vậy nên chọn cám nào?");
+    expect(choice.state?.code).toBeUndefined();
+    expect(choice.answer).toContain("30 ngày tuổi");
+    expect(choice.answer).toContain("nặng khoảng bao nhiêu kg");
+  });
+
+  it("accepts a number with Vietnamese filler and does not repeat a question the customer cannot answer", async () => {
+    const { send } = visitor();
+    await send("Heo nên ăn gì?");
+    const unknown = await send("dạ em không rõ");
+    expect(unknown.answer).toContain("nặng khoảng bao nhiêu kg");
+    expect(unknown.answer).not.toContain("bao nhiêu ngày tuổi");
+    const weight = await send("dạ, tầm 10");
+    expect(weight.state).toMatchObject({ species: { key: "heo" }, weight: 10 });
+    expect(weight.answer).toContain("10 kg");
+  });
+
+  it("tries another useful fact when neither age nor weight is known", async () => {
+    const { send } = visitor();
+    await send("Heo nên ăn gì?");
+    await send("em không nhớ tuổi");
+    const reply = await send("em chưa cân được");
+    expect(reply.answer).toContain("còn tập ăn hay đã cai sữa rồi?");
+    expect(reply.answer).not.toMatch(/bao nhiêu (?:ngày tuổi|kg)/);
+    const later = await send("tầm 30 ngày tuổi");
+    expect(later.state).toMatchObject({ age: { value: 30 }, skipped: ["weight"] });
+  });
+
+  it("interprets a short species switch using the current task", async () => {
+    const { send } = visitor();
+    await send("Có các loại cám nào cho heo?");
+    const reply = await send("còn gà thì sao?");
+    expect(reply.answer).toMatch(/mã thức ăn cho gà/);
+    expect(reply.state).toMatchObject({ species: { key: "ga" }, goal: "browse" });
+    expect(askAI).not.toHaveBeenCalled();
+  });
+
+  it("understands a different phone platform as a follow-up to installation", async () => {
+    const { send } = visitor();
+    expect((await send("Cài Organic Green trên Android như thế nào?", { withHistory: true })).answer).toContain("Android");
+    const reply = await send("còn iPhone thì sao?", { withHistory: true });
+    expect(reply.answer).toContain("Safari");
+    expect(reply.sources?.map(({ href }) => href)).toEqual(["/tai-ve#ios-heading"]);
+    expect(askAI).not.toHaveBeenCalled();
+  });
+
+  it("retrieves a relevant passage for a short support follow-up", async () => {
+    const { send } = visitor();
+    const text = "Nếu bao bị rách lúc giao, hãy chụp ảnh bao rồi gửi ảnh cho đội tư vấn.";
+    vi.mocked(findAIDocumentExcerpts).mockImplementation(async terms =>
+      terms.has("rach") ? [{ title: "Hỗ trợ nhận hàng", excerpt: text }] : []);
+    vi.mocked(askAI).mockImplementation(async (_settings, _key, { system }) => {
+      const resources = JSON.parse(system.split(". DỮ LIỆU: ").at(-1)!);
+      const source = resources.find(({ title }: { title: string }) => title === "Hỗ trợ nhận hàng");
+      return source ? JSON.stringify({ status: "answered", answer: "Bạn gửi ảnh bao rách cho đội tư vấn nhé.",
+        evidence: [{ id: source.number, quote: text }] }) : '{"status":"contact"}';
+    });
+    await send("Bao bị rách lúc giao thì làm thế nào?", { withHistory: true });
+    const reply = await send("vậy gửi cho ai?", { withHistory: true });
+    expect(reply).toMatchObject({ answer: "Bạn gửi ảnh bao rách cho đội tư vấn nhé.", needsContact: false });
+    const unrelated = await send("vậy mấy giờ mở cửa?", { withHistory: true });
+    expect(unrelated.needsContact).toBe(true);
   });
 
   it("asks which SKU when the user refers to one of several suggestions", async () => {

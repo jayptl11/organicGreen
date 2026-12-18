@@ -1,15 +1,21 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import * as nextHeaders from "next/headers";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { requireAdmin } from "./auth";
-import { localDemo, supabaseConnection } from "./config";
-import { localAcceptInvite, localInvite, localPartner, localPartnerLogin, localPartners, localSetPartner } from "./community-local";
+import { authSiteOrigin, localDemo, supabaseConnection } from "./config";
+import {
+  localAcceptInvite, localChangePartnerPassword, localInvite, localPartner, localPartnerLogin,
+  localPartnerResetToken, localPartners, localSetPartner,
+} from "./community-local";
 import { authenticatedDatabase, authenticatedUser, serviceDatabase } from "./supabase";
-import type { Partner } from "./community";
+import { safePartnerNext, type Partner } from "./community";
 
 const cookieName = "og_demo_partner";
 const fields = "user_id,email,display_name,status";
+const recoveryCookie = "og_partner_password_retry";
+const recoveryLifetime = 600;
 
 export function communityRegistrationAvailable() {
   return !localDemo() && process.env.OG_COMMUNITY_OTP_ENABLED === "1" &&
@@ -25,6 +31,17 @@ async function readCommunityPartner(id: string) {
 }
 
 const signedInCommunityPartner = cache(readCommunityPartner);
+
+function communityDisplayName(metadata: Record<string, unknown> | undefined) {
+  const name = metadata?.community_display_name;
+  return typeof name === "string" ? name.trim().slice(0, 60) : "";
+}
+
+function passwordRetrySignature(userId: string, token: string, type: string, expires: string) {
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (!secret) throw new Error("AUTH_UNAVAILABLE");
+  return createHmac("sha256", secret).update(JSON.stringify(["community-password", userId, token, type, expires])).digest();
+}
 
 function signature(value: string) {
   return createHmac("sha256", process.env.OG_DEMO_SESSION_SECRET!).update("partner:" + value).digest("base64url");
@@ -62,15 +79,27 @@ export const communityMemberSession = cache(async function communityMemberSessio
   if (!user?.email_confirmed_at) return null;
   const partner = await signedInCommunityPartner(user.id);
   if (partner && partner.status !== "active") return null;
-  const name = user.user_metadata?.community_display_name;
-  return { id: user.id, displayName: partner?.display_name || (typeof name === "string" && name.trim().slice(0, 60)) || "Thành viên",
-    partner: Boolean(partner) };
+  const name = partner?.display_name || communityDisplayName(user.user_metadata);
+  return name ? { id: user.id, displayName: name, partner: Boolean(partner) } : null;
 });
 
 export async function requirePartner() {
   const partner = await partnerSession();
-  if (!partner) redirect("/cong-dong/dang-nhap");
-  return partner;
+  if (partner) return partner;
+  const jar = await cookies();
+  const hadSessionCookie = localDemo()
+    ? Boolean(jar.get(cookieName)?.value)
+    : jar.getAll().some(({ name }) => /^sb-[\w.-]+-auth-token(?:\.\d+)?$/.test(name));
+  let next = "";
+  try {
+    const reqHeaders = typeof nextHeaders.headers === "function" ? await nextHeaders.headers() : null;
+    next = safePartnerNext(reqHeaders?.get("x-og-partner-next") || "");
+  } catch {}
+  const params = new URLSearchParams();
+  if (hadSessionCookie) params.set("het-phien", "1");
+  if (next) params.set("next", next);
+  const suffix = params.toString();
+  redirect(suffix ? `/cong-dong/dang-nhap?${suffix}` : "/cong-dong/dang-nhap");
 }
 
 export async function signInPartner(email: string, password: string) {
@@ -86,11 +115,16 @@ export async function signInPartner(email: string, password: string) {
   if (error || !data.user) return false;
   if (data.user.email_confirmed_at) {
     const role = await readCommunityPartner(data.user.id);
-    if (!role) return "member" as const;
-    if (role.status === "active") return "partner" as const;
+    if (!role && communityDisplayName(data.user.user_metadata)) return "member" as const;
+    if (role?.status === "active") return "partner" as const;
   }
   await db.auth.signOut({ scope: "local" });
   return false;
+}
+
+export async function signOutPartner() {
+  if (localDemo()) (await cookies()).delete(cookieName);
+  else await (await authenticatedDatabase())?.auth.signOut({ scope: "local" });
 }
 
 export async function sendCommunityRegistrationCode(email: string, details?: { name: string; password: string }) {
@@ -116,14 +150,9 @@ export async function verifyCommunityRegistrationCode(email: string, token: stri
   const { data, error } = await db.auth.verifyOtp({ type: "email", email, token });
   if (error || !data.user?.email_confirmed_at || !data.session) return false;
   const partner = await readCommunityPartner(data.user.id);
-  if (!partner || partner.status === "active") return true;
+  if (partner?.status === "active" || (!partner && communityDisplayName(data.user.user_metadata))) return true;
   await db.auth.signOut({ scope: "local" });
   return false;
-}
-
-export async function signOutPartner() {
-  if (localDemo()) (await cookies()).delete(cookieName);
-  else await (await authenticatedDatabase())?.auth.signOut({ scope: "local" });
 }
 
 export async function partnersForAdmin(ids?: string[]) {
@@ -138,11 +167,58 @@ export async function partnersForAdmin(ids?: string[]) {
 }
 
 function inviteRedirect() {
-  const origin = process.env.OG_SITE_URL;
+  const origin = process.env.OG_SITE_URL || authSiteOrigin();
   if (!origin) throw new Error("INVITE_ORIGIN");
   const redirectTo = new URL("/cong-dong/dat-mat-khau", origin);
   if (redirectTo.protocol !== "https:") throw new Error("INVITE_ORIGIN");
   return redirectTo.href;
+}
+
+export async function requestPartnerPasswordReset(email: string) {
+  if (localDemo()) {
+    const token = localPartnerResetToken({ email });
+    return { demo: true as const, resetLink: token ? `/cong-dong/dat-mat-khau#token_hash=${token}&type=recovery` : undefined };
+  }
+  const redirectTo = inviteRedirect();
+  const service = serviceDatabase();
+  const { data: partner, error: lookupError } = await service.from("community_partners")
+    .select("user_id,status").eq("email", email).eq("status", "active").maybeSingle();
+  if (lookupError) throw lookupError;
+  if (!partner && !communityRegistrationAvailable()) return { demo: false as const };
+  const db = await authenticatedDatabase();
+  if (!db) throw new Error("RESET_UNAVAILABLE");
+  const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo });
+  if (error) throw error;
+  return { demo: false as const };
+}
+
+export async function sendPartnerPasswordResetByAdmin(id: string) {
+  const session = await requireAdmin();
+  if (session.demo) {
+    const token = localPartnerResetToken({ id });
+    if (!token) throw new Error("PARTNER_CHANGED");
+    return `/cong-dong/dat-mat-khau#token_hash=${token}&type=recovery`;
+  }
+  const db = serviceDatabase();
+  const { data: partner, error: lookupError } = await db.from("community_partners")
+    .select("user_id,email,status").eq("user_id", id).eq("status", "active").maybeSingle();
+  if (lookupError) throw lookupError;
+  if (!partner) throw new Error("PARTNER_CHANGED");
+  const redirectTo = inviteRedirect();
+  const { error } = await db.auth.resetPasswordForEmail(partner.email, { redirectTo });
+  if (error) throw error;
+}
+
+export async function changePartnerPassword(currentPassword: string, newPassword: string) {
+  const partner = await requirePartner();
+  if (localDemo()) return localChangePartnerPassword(partner.user_id, currentPassword, newPassword);
+  const db = await authenticatedDatabase();
+  if (!db) throw new Error("AUTH_UNAVAILABLE");
+  const check = await db.auth.signInWithPassword({ email: partner.email, password: currentPassword });
+  if (check.error) return false;
+  const updated = await db.auth.updateUser({ password: newPassword });
+  if (updated.error) throw updated.error;
+  return true;
 }
 
 export async function invitePartner(email: string, displayName: string, { resendId, farmName = "" }: { resendId?: string; farmName?: string } = {}) {
@@ -189,35 +265,56 @@ export async function invitePartner(email: string, displayName: string, { resend
 
 export async function acceptPartnerInvite(token: string, type: "invite" | "recovery", password: string) {
   if (localDemo()) {
-    const id = localAcceptInvite(token, password);
+    const id = localAcceptInvite(token, password, type);
     if (!id) return false;
     await setLocalPartnerCookie(id);
     return true;
   }
   const db = await authenticatedDatabase();
   if (!db) return false;
-  const { data, error } = await db.auth.verifyOtp({ token_hash: token, type });
-  const user = data.user;
-  if (error || !user) return false;
+  const jar = await cookies();
+  const recoveryOptions = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" as const,
+    path: "/cong-dong/dat-mat-khau", maxAge: recoveryLifetime };
+  const [expires = "", proof = ""] = (jar.get(recoveryCookie)?.value || "").split(".");
+  let user;
+  if (Number(expires) > Date.now() && /^[a-f0-9]{64}$/.test(proof)) {
+    const { data } = await db.auth.getUser();
+    if (data.user && timingSafeEqual(Buffer.from(proof, "hex"), passwordRetrySignature(data.user.id, token, type, expires))) {
+      user = data.user;
+    }
+  }
+  const retrying = Boolean(user);
+  if (!user) {
+    const { data, error } = await db.auth.verifyOtp({ token_hash: token, type });
+    if (error || !data.user) return false;
+    user = data.user;
+  }
   const service = serviceDatabase();
+  const allowedStatuses = type === "recovery" ? ["invited", "active"] : ["invited"];
   const { data: row, error: roleError } = await service.from("community_partners").select("status")
-    .eq("user_id", user.id).eq("status", "invited").maybeSingle();
-  if (roleError || !row) {
+    .eq("user_id", user.id).maybeSingle();
+  const isMemberRecovery = type === "recovery" && !row && communityDisplayName(user.user_metadata);
+  if (roleError || !(row ? allowedStatuses.includes(row.status) : isMemberRecovery)) {
+    jar.set(recoveryCookie, "", { ...recoveryOptions, maxAge: 0 });
     await db.auth.signOut({ scope: "local" });
     return false;
   }
+  if (!retrying) {
+    const retryUntil = String(Date.now() + recoveryLifetime * 1000);
+    const signature = passwordRetrySignature(user.id, token, type, retryUntil).toString("hex");
+    jar.set(recoveryCookie, retryUntil + "." + signature, recoveryOptions);
+  }
   const updated = await db.auth.updateUser({ password });
-  if (updated.error) {
-    await db.auth.signOut({ scope: "local" });
-    throw updated.error;
+  if (updated.error) throw updated.error;
+  if (row?.status === "invited") {
+    const activated = await service.from("community_partners").update({ status: "active" })
+      .eq("user_id", user.id).eq("status", "invited").select("user_id").maybeSingle();
+    if (!activated.data || activated.error) {
+      throw activated.error || new Error("PARTNER_CHANGED");
+    }
   }
-  const activated = await service.from("community_partners").update({ status: "active" })
-    .eq("user_id", user.id).eq("status", "invited").select("user_id").maybeSingle();
-  if (!activated.data || activated.error) {
-    await db.auth.signOut({ scope: "local" });
-    throw activated.error || new Error("PARTNER_CHANGED");
-  }
-  return true;
+  jar.set(recoveryCookie, "", { ...recoveryOptions, maxAge: 0 });
+  return isMemberRecovery ? "member" as const : true;
 }
 
 export async function setPartnerAccess(id: string, active: boolean) {

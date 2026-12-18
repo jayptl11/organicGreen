@@ -178,7 +178,7 @@ export async function manageAIDocumentAction(_state: AIConfigFeedback, form: For
   try {
     if (!await changeAIDocument(id, intent)) return { error: "Không tìm thấy tài liệu." };
     revalidatePath("/quan-tri/ai");
-    const message = { enable: "Đã bật tài liệu.", disable: "Đã tắt tài liệu.", delete: "Đã xoá tài liệu." };
+    const message = { enable: "Đã bật tài liệu.", disable: "Đã tắt tài liệu.", delete: "Đã xóa tài liệu." };
     return { message: message[intent] };
   } catch {
     return { error: "Chưa cập nhật được tài liệu. Hãy thử lại." };

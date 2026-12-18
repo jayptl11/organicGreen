@@ -4,8 +4,12 @@ import { uuid } from "@/lib/data";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string; file: string }> }) {
   const { id, file } = await params;
-  const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
-  if (!uuid.test(id) || !communityFilename.test(file)) return new Response(null, { status: 404, headers });
+  const baseHeaders = { "X-Content-Type-Options": "nosniff" };
+  if (!uuid.test(id) || !communityFilename.test(file)) {
+    return new Response(null, { status: 404, headers: { ...baseHeaders, "Cache-Control": "private, no-store" } });
+  }
   const avatar = await readProfileAvatar(id, file);
-  return avatar ? new Response(avatar, { headers: { ...headers, "Content-Type": avatar.type } }) : new Response(null, { status: 404, headers });
+  if (!avatar) return new Response(null, { status: 404, headers: { ...baseHeaders, "Cache-Control": "private, no-store" } });
+  const cacheControl = avatar.isPublic ? "public, max-age=300, stale-while-revalidate=600" : "private, no-store";
+  return new Response(avatar.blob, { headers: { ...baseHeaders, "Cache-Control": cacheControl, "Content-Type": avatar.blob.type } });
 }

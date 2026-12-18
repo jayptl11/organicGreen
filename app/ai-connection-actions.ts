@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { aiProviders } from "@/lib/ai-config";
 import { modelIdPattern, type AIConnection, type AvailableModel, type ConnectionProvider } from "@/lib/ai-connections";
 import { connectionError, generateCommunityImage, loadProviderModels } from "@/lib/ai-connection-provider";
-import { editAIConnection, insertAIConnection, readAIConnection } from "@/lib/ai-connection-store";
+import { deleteAIConnection, editAIConnection, insertAIConnection, readAIConnection } from "@/lib/ai-connection-store";
 import { chatAvailabilityTag } from "@/lib/ai-chat-availability";
 import { askAI, compatibleBaseURL } from "@/lib/ai-provider";
 import { decryptAIKey, encryptAIKey, readAISettings } from "@/lib/ai-store";
@@ -56,8 +56,17 @@ export async function saveAIConnectionAction(_state: Feedback, form: FormData): 
   try {
     if (!id && !apiKey) return { error: "Nhập API key hoặc token cho kết nối mới." };
     const encrypted = apiKey ? encryptAIKey(apiKey) : null;
-    if (id && !await editAIConnection(id, revision, label, encrypted, admin.userId)) {
-      return { error: "Kết nối đã thay đổi. Tải lại trang trước khi sửa." };
+    if (id) {
+      const existing = await readAIConnection(id);
+      if (!existing) return { error: "Không tìm thấy kết nối AI." };
+      const nextAccount = existing.provider === "cloudflare" ? field(form, "account_id") : "";
+      const nextBase = existing.provider === "compatible" ? compatibleBaseURL(field(form, "base_url")) : "";
+      if (existing.provider === "cloudflare" && !/^[a-f0-9]{32}$/i.test(nextAccount)) {
+        return { error: "Account ID Cloudflare cần đúng 32 ký tự hex." };
+      }
+      if (!await editAIConnection(id, revision, label, encrypted, admin.userId, { account_id: nextAccount, base_url: nextBase })) {
+        return { error: "Kết nối đã thay đổi. Tải lại trang trước khi sửa." };
+      }
     }
     const savedId = id || await insertAIConnection({ ...connectionInput(form), label, encrypted_key: encrypted! });
     updateTag(chatAvailabilityTag);
@@ -65,6 +74,25 @@ export async function saveAIConnectionAction(_state: Feedback, form: FormData): 
     revalidatePath("/quan-tri/bai-viet-ai");
     return { id: savedId, message: "Đã lưu kết nối AI." };
   } catch (error) { return { error: settingsError(error) }; }
+}
+
+export async function deleteAIConnectionAction(_state: Feedback, form: FormData): Promise<Feedback> {
+  await requireAdmin();
+  const id = field(form, "connection_id");
+  if (!uuid.test(id)) return { error: "Kết nối không hợp lệ." };
+  try {
+    const outcome = await deleteAIConnection(id);
+    if (outcome === "in_use") {
+      return { error: "Kết nối đang được dùng cho Chatbox hoặc Bài viết AI. Hãy chuyển sang kết nối khác trước khi xóa." };
+    }
+    if (outcome === "missing") return { error: "Không tìm thấy kết nối cần xóa." };
+    updateTag(chatAvailabilityTag);
+    revalidatePath("/quan-tri/ai");
+    revalidatePath("/quan-tri/bai-viet-ai");
+    return { message: "Đã xóa kết nối AI." };
+  } catch {
+    return { error: "Chưa xóa được kết nối AI. Vui lòng thử lại." };
+  }
 }
 
 export async function loadAIModelsAction(form: FormData): Promise<{ models?: AvailableModel[]; error?: string }> {

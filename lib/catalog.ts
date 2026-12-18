@@ -51,7 +51,7 @@ export type LeadInput = {
   message: string | null;
 };
 
-export type Lead = LeadInput & { id: string; status: LeadStatus; created_at: string };
+export type Lead = LeadInput & { id: string; status: LeadStatus; notes?: string | null; created_at: string };
 
 export type Query = Record<string, string | string[] | undefined>;
 

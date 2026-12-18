@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { cookies } from "next/headers";
@@ -8,7 +8,7 @@ import { localDemo } from "./config";
 import { authenticatedDatabase, publicDatabase, serviceDatabase } from "./supabase";
 import {
   demoIllustration, localAddComment, localComments, localCommunityImage, localFeed, localLiked, localLike,
-  localModerate, localModerateComment, localPost, localPosts, localPublicComments, localSubmit,
+  localModerate, localModerateComment, localPartnerDeletePost, localPost, localPosts, localPublicComments, localSubmit,
 } from "./community-local";
 import {
   communityPageSize, type CommentDecision, type CommentStatus, type CommunityComment, type CommunityPost,
@@ -18,9 +18,28 @@ import { imageFile } from "./validation";
 
 const bucket = "community-images";
 const visitor = "og_community_visitor";
-const visitorToken = /^[a-f0-9-]{36}$/;
+const visitorToken = /^([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/;
 export const communityFilename = /^[a-f0-9-]{36}\.(png|jpg|webp)$/;
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+
+function visitorSecret() {
+  return (localDemo() ? process.env.OG_DEMO_SESSION_SECRET : process.env.SUPABASE_SECRET_KEY) || "";
+}
+
+function signVisitorToken(token: string) {
+  const secret = visitorSecret();
+  if (!secret) return "";
+  return createHmac("sha256", secret).update("og-community-visitor-v1\0" + token).digest("base64url");
+}
+
+function verifyVisitorCookie(raw?: string) {
+  const match = raw?.match(visitorToken);
+  if (!match) return null;
+  const [, token, sig] = match;
+  const expected = signVisitorToken(token);
+  if (!expected || expected.length !== sig.length) return null;
+  return timingSafeEqual(Buffer.from(sig), Buffer.from(expected)) ? token : null;
+}
 
 export async function communityFeed({ slug, topic, author, offset = 0, limit = communityPageSize }: {
   slug?: string; topic?: Topic; author?: string; offset?: number; limit?: number;
@@ -29,10 +48,94 @@ export async function communityFeed({ slug, topic, author, offset = 0, limit = c
   const db = publicDatabase();
   if (!db) return [];
   const args = { p_slug: slug || null, p_topic: topic || null, p_offset: offset, p_limit: limit };
-  let { data, error } = await db.rpc("og_community_feed_v2", { ...args, p_author: author || null });
-  if (error?.code === "PGRST202" && !author) ({ data, error } = await db.rpc("og_community_feed", args));
+  let { data, error } = await db.rpc("og_community_feed_v3", { ...args, p_author: author || null });
+  if (error?.code === "PGRST202") {
+    ({ data, error } = await db.rpc("og_community_feed_v2", { ...args, p_author: author || null }));
+    if (error?.code === "PGRST202" && !author) ({ data, error } = await db.rpc("og_community_feed", args));
+  }
   if (error) throw error;
   return data as PublicPost[];
+}
+
+export async function partnerPublishedPosts(authorId: string, offset: number, limit: number, privateView: boolean): Promise<PublicPost[]> {
+  if (!privateView || localDemo()) return communityFeed({ author: authorId, offset, limit });
+  const db = serviceDatabase();
+  const [postsResult, partnerResult] = await Promise.all([
+    db.from("community_posts").select("id,slug,author_id,approved,published_at,pinned")
+      .eq("author_id", authorId).not("approved", "is", null).eq("hidden", false).neq("review_state", "deleted")
+      .order("pinned", { ascending: false }).order("published_at", { ascending: false }).order("id")
+      .range(offset, offset + limit - 1),
+    db.from("community_partners").select("display_name,avatar_file,status,profile_hidden").eq("user_id", authorId).maybeSingle(),
+  ]);
+  if (postsResult.error) throw postsResult.error;
+  const rows = postsResult.data ?? [];
+  if (!rows.length) return [];
+  const ids = rows.map((row) => String(row.id));
+  const [likesResult, commentsResult] = await Promise.all([
+    db.from("community_likes").select("post_id").in("post_id", ids),
+    db.from("community_comments").select("post_id").in("post_id", ids).eq("status", "approved"),
+  ]);
+  const likeCounts = new Map<string, number>();
+  for (const row of likesResult.data ?? []) {
+    const key = String(row.post_id);
+    likeCounts.set(key, (likeCounts.get(key) ?? 0) + 1);
+  }
+  const commentCounts = new Map<string, number>();
+  for (const row of commentsResult.data ?? []) {
+    const key = String(row.post_id);
+    commentCounts.set(key, (commentCounts.get(key) ?? 0) + 1);
+  }
+  const partner = partnerResult.data;
+  const showAuthor = Boolean(partner && partner.status === "active" && !partner.profile_hidden);
+  return rows.map((row) => ({
+    id: String(row.id),
+    slug: String(row.slug),
+    author_name: partner?.display_name || "Organic Green",
+    author_id: showAuthor ? authorId : null,
+    author_avatar: showAuthor ? (partner?.avatar_file ?? null) : null,
+    content: row.approved as PostContent,
+    published_at: String(row.published_at),
+    pinned: Boolean(row.pinned),
+    likes: likeCounts.get(String(row.id)) ?? 0,
+    comments: commentCounts.get(String(row.id)) ?? 0,
+  }));
+}
+
+export async function partnerDeletePost(authorId: string, id: string, revision: number) {
+  if (localDemo()) return localPartnerDeletePost(id, authorId, revision);
+  const db = serviceDatabase();
+  const rpc = await db.rpc("og_partner_delete_post", { p_id: id, p_author: authorId, p_revision: revision });
+  if (!rpc.error) return rpc.data === true;
+  if (rpc.error.code !== "PGRST202") throw rpc.error;
+  const { data: active } = await db.from("community_partners").select("user_id").eq("user_id", authorId).eq("status", "active").maybeSingle();
+  if (!active) throw new Error("PARTNER_INACTIVE");
+  const { data, error } = await db.from("community_posts")
+    .update({ review_state: "deleted", hidden: true, pinned: false, pending: null, revision: revision + 1, updated_at: new Date().toISOString() })
+    .eq("id", id).eq("author_id", authorId).eq("revision", revision).neq("review_state", "deleted")
+    .select("id").maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export async function communityPostsByIdsForAdmin(ids: string[]) {
+  const admin = await requireAdmin();
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map<string, CommunityPost>();
+  if (admin.demo) {
+    return new Map(unique.map((id) => [id, localPost(id)]).filter((entry): entry is [string, CommunityPost] => Boolean(entry[1])));
+  }
+  const { data, error } = await admin.db.from("community_posts").select("*").in("id", unique);
+  if (error) throw error;
+  return new Map((data as CommunityPost[]).map((post) => [post.id, post]));
+}
+
+export async function communityPostsByAuthorForAdmin(authorId: string, limit = 20) {
+  const admin = await requireAdmin();
+  if (admin.demo) return localPosts(authorId).slice(0, limit);
+  const { data, error } = await admin.db.from("community_posts").select("*")
+    .eq("author_id", authorId).neq("review_state", "deleted").order("updated_at", { ascending: false }).limit(limit);
+  if (error) throw error;
+  return data as CommunityPost[];
 }
 
 export async function communityPost(slug: string) {
@@ -193,12 +296,15 @@ export async function readCommunityImage(id: string, file: string) {
 
 async function guestKey(create: boolean) {
   const jar = await cookies();
-  const current = jar.get(visitor)?.value;
-  if (current && visitorToken.test(current)) return digest(current);
+  const verified = verifyVisitorCookie(jar.get(visitor)?.value);
+  if (verified) return digest(verified);
   if (!create) return null;
   const token = randomUUID();
-  jar.set(visitor, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
-    path: "/cong-dong", maxAge: 365 * 24 * 60 * 60 });
+  const sig = signVisitorToken(token);
+  if (sig) {
+    jar.set(visitor, `${token}.${sig}`, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
+      path: "/cong-dong", maxAge: 365 * 24 * 60 * 60 });
+  }
   return digest(token);
 }
 

@@ -5,6 +5,9 @@ import { usePathname } from "next/navigation";
 import {
   FileText,
   Globe,
+  History,
+  KeyRound,
+  LayoutDashboard,
   LayoutTemplate,
   LogOut,
   Menu,
@@ -12,18 +15,23 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
+  PenTool,
   ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
   Users,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { AdminDashboardCounts } from "@/lib/admin-dashboard";
 
 type AdminNavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
+  exact?: boolean;
+  badgeKey?: "leads" | "moderation" | "partners" | "chat" | "aiPosts";
+  badgeTone?: "alert" | "muted";
 };
 
 type AdminNavGroup = {
@@ -33,33 +41,51 @@ type AdminNavGroup = {
 
 const navGroups: readonly AdminNavGroup[] = [
   {
-    heading: "Website",
+    heading: "Vận hành hàng ngày",
     items: [
-      { href: "/quan-tri/noi-dung", label: "Nội dung website", icon: LayoutTemplate },
-      { href: "/quan-tri/bai-viet", label: "Bài viết website", icon: FileText },
+      { href: "/quan-tri", label: "Tổng quan", icon: LayoutDashboard, exact: true },
+      { href: "/quan-tri/yeu-cau", label: "Yêu cầu tư vấn", icon: MessageSquareText, badgeKey: "leads", badgeTone: "alert" },
+      { href: "/quan-tri/kiem-duyet", label: "Kiểm duyệt", icon: ShieldCheck, badgeKey: "moderation", badgeTone: "alert" },
+      { href: "/quan-tri/doi-tac", label: "Đối tác", icon: Users, badgeKey: "partners", badgeTone: "alert" },
     ],
   },
   {
-    heading: "Sản phẩm & Tư vấn",
+    heading: "Nội dung & Sản phẩm",
     items: [
       { href: "/quan-tri/san-pham", label: "Sản phẩm", icon: Package },
-      { href: "/quan-tri/yeu-cau", label: "Yêu cầu tư vấn", icon: MessageSquareText },
+      { href: "/quan-tri/bai-viet", label: "Bài viết website", icon: FileText },
+      { href: "/quan-tri/noi-dung", label: "Nội dung website", icon: LayoutTemplate },
     ],
   },
   {
-    heading: "Cộng đồng & AI",
+    heading: "Trợ lý AI",
     items: [
-      { href: "/quan-tri/doi-tac", label: "Đối tác", icon: Users },
-      { href: "/quan-tri/kiem-duyet", label: "Kiểm duyệt", icon: ShieldCheck },
-      { href: "/quan-tri/ai", label: "Cấu hình AI", icon: Sparkles },
-      { href: "/quan-tri/bai-viet-ai", label: "Bài viết AI", icon: Sparkles },
+      { href: "/quan-tri/lich-su-chat", label: "Lịch sử chat", icon: History, badgeKey: "chat", badgeTone: "muted" },
+      { href: "/quan-tri/bai-viet-ai", label: "Bài AI Cộng đồng", icon: PenTool, badgeKey: "aiPosts", badgeTone: "alert" },
+      { href: "/quan-tri/ai", label: "Cấu hình AI", icon: SlidersHorizontal },
     ],
   },
 ];
 
 const allNavItems = navGroups.flatMap((group) => group.items);
+const collapseStorageKey = "og_admin_sidebar_collapsed";
 
-function AdminNavItemContent({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+function badgeValue(counts: AdminDashboardCounts | undefined, key?: AdminNavItem["badgeKey"]) {
+  if (!counts || !key) return 0;
+  switch (key) {
+    case "leads": return counts.newLeads;
+    case "moderation": return counts.pendingPosts + counts.pendingComments;
+    case "partners": return counts.pendingApplications;
+    case "chat": return counts.unansweredQuestions;
+    case "aiPosts": return counts.failedAIRuns;
+  }
+}
+
+function AdminNavItemContent({
+  icon: Icon, label, badge = 0, tone = "alert",
+}: {
+  icon: LucideIcon; label: string; badge?: number; tone?: "alert" | "muted";
+}) {
   const { pending } = useLinkStatus();
   return <>
     <span className="admin-sidebar-icon" aria-hidden="true">
@@ -68,6 +94,11 @@ function AdminNavItemContent({ icon: Icon, label }: { icon: LucideIcon; label: s
     <span className="admin-sidebar-label" data-pending={pending}>
       {label}
     </span>
+    {badge > 0 && !pending && (
+      <span className={"admin-sidebar-count" + (tone === "muted" ? " is-muted" : "")} aria-label={`${badge} mục cần chú ý`}>
+        {badge > 99 ? "99+" : badge}
+      </span>
+    )}
     {pending && <span className="admin-nav-spinner admin-sidebar-spinner" aria-hidden="true" />}
   </>;
 }
@@ -77,14 +108,21 @@ function initialFor(email: string) {
   return trimmed ? trimmed[0].toUpperCase() : "Q";
 }
 
+function isRouteActive(path: string, item: AdminNavItem) {
+  if (item.exact) return path === item.href;
+  return path === item.href || path.startsWith(item.href + "/");
+}
+
 export function AdminShell({
   email,
   demo,
+  counts,
   logoutAction,
   children,
 }: {
   email: string;
   demo?: boolean;
+  counts?: AdminDashboardCounts;
   logoutAction: () => void | Promise<void>;
   children: ReactNode;
 }) {
@@ -96,7 +134,22 @@ export function AdminShell({
   const closeDrawerRef = useRef<HTMLButtonElement>(null);
   const wasMobileOpen = useRef(false);
 
-  const activeItem = allNavItems.find(({ href }) => path === href || path.startsWith(href + "/"));
+  const activeItem = allNavItems.find((item) => isRouteActive(path, item));
+  const mobileTitle = path === "/quan-tri/tai-khoan" ? "Tài khoản quản trị" : (activeItem?.label ?? "Tổng quan");
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(collapseStorageKey) === "1") setCollapsed(true);
+    } catch {}
+  }, []);
+
+  function toggleCollapsed() {
+    setCollapsed((value) => {
+      const next = !value;
+      try { window.localStorage.setItem(collapseStorageKey, next ? "1" : "0"); } catch {}
+      return next;
+    });
+  }
 
   useEffect(() => {
     setMobileOpen(false);
@@ -151,7 +204,7 @@ export function AdminShell({
     <aside ref={sidebarRef} id="admin-sidebar" className="admin-sidebar" aria-label="Thanh bên quản trị"
       role={mobileOpen ? "dialog" : undefined} aria-modal={mobileOpen || undefined}>
       <div className="admin-sidebar-top">
-        <Link href="/quan-tri/san-pham" className="admin-sidebar-brand" title="Quản trị Organic Green" onClick={() => setMobileOpen(false)}>
+        <Link href="/quan-tri" className="admin-sidebar-brand" title="Tổng quan quản trị Organic Green" onClick={() => setMobileOpen(false)}>
           <span className="admin-sidebar-logo">
             <img src="/assets/organic-green.png" alt="Organic Green" width={132} height={31} />
           </span>
@@ -164,7 +217,7 @@ export function AdminShell({
           aria-label={collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
           title={collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
           aria-pressed={collapsed}
-          onClick={() => setCollapsed((value) => !value)}
+          onClick={toggleCollapsed}
         >
           {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
         </button>
@@ -184,17 +237,18 @@ export function AdminShell({
         {navGroups.map((group) => <div key={group.heading} className="admin-sidebar-group">
           <p className="admin-sidebar-group-title">{group.heading}</p>
           <ul className="admin-sidebar-list">
-            {group.items.map(({ href, label, icon }) => {
-              const current = path === href || path.startsWith(href + "/");
-              return <li key={href}>
+            {group.items.map((item) => {
+              const current = isRouteActive(path, item);
+              const badge = badgeValue(counts, item.badgeKey);
+              return <li key={item.href}>
                 <Link
-                  href={href}
+                  href={item.href}
                   className="admin-nav-link admin-sidebar-link"
                   aria-current={current ? "page" : undefined}
-                  title={collapsed ? label : undefined}
+                  title={collapsed ? (badge > 0 ? `${item.label} (${badge})` : item.label) : undefined}
                   onClick={() => setMobileOpen(false)}
                 >
-                  <AdminNavItemContent icon={icon} label={label} />
+                  <AdminNavItemContent icon={item.icon} label={item.label} badge={badge} tone={item.badgeTone} />
                 </Link>
               </li>;
             })}
@@ -212,9 +266,14 @@ export function AdminShell({
         </div>
 
         <div className="admin-sidebar-actions">
-          <Link href="/" className="admin-sidebar-action" title={collapsed ? "Xem website" : undefined}>
+          <Link href="/quan-tri/tai-khoan" className="admin-sidebar-action" aria-current={path === "/quan-tri/tai-khoan" ? "page" : undefined}
+            title={collapsed ? "Đổi mật khẩu" : undefined} onClick={() => setMobileOpen(false)}>
+            <span className="admin-sidebar-icon" aria-hidden="true"><KeyRound size={17} strokeWidth={1.9} /></span>
+            <span className="admin-sidebar-label">Đổi mật khẩu</span>
+          </Link>
+          <Link href="/" target="_blank" rel="noopener noreferrer" className="admin-sidebar-action" title={collapsed ? "Xem website (mở tab mới)" : undefined}>
             <span className="admin-sidebar-icon" aria-hidden="true"><Globe size={17} strokeWidth={1.9} /></span>
-            <span className="admin-sidebar-label">Xem website</span>
+            <span className="admin-sidebar-label">Xem website ↗</span>
           </Link>
           <form action={logoutAction} className="admin-sidebar-logout-form">
             <button type="submit" className="admin-sidebar-action admin-sidebar-logout" title={collapsed ? "Đăng xuất" : undefined}>
@@ -241,9 +300,9 @@ export function AdminShell({
         </button>
         <div className="admin-mobile-title">
           <span className="admin-mobile-kicker">Quản trị Organic Green</span>
-          <strong>{activeItem?.label ?? "Tổng quan"}</strong>
+          <strong>{mobileTitle}</strong>
         </div>
-        <Link href="/" className="admin-mobile-site-link" aria-label="Xem website" title="Xem website">
+        <Link href="/" target="_blank" rel="noopener noreferrer" className="admin-mobile-site-link" aria-label="Xem website (mở tab mới)" title="Xem website (mở tab mới)">
           <Globe size={18} aria-hidden="true" />
         </Link>
       </header>

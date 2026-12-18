@@ -1,65 +1,79 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { dateInVietnam } from "@/lib/catalog";
-import { partnerProfilePath, postImagePath, postLabel, postPath, postVideoPath, topics, type PostContent, type PublicPost } from "@/lib/community";
+import {
+  partnerAvatarPath, partnerProfilePath, postImagePath, postLabel, postPath, postVideoPath, topics,
+  type PostContent, type PublicPost,
+} from "@/lib/community";
 import { FeedInteractions, FeedText } from "./feed-interactions";
+import { PhotoGallery } from "./photo-gallery";
 
 export function PostPhotos({ id, content, cover = false }: { id: string; content: PostContent; cover?: boolean }) {
   const images = cover ? content.images.slice(0, 1) : content.images;
   if (!images.length) return null;
-  return <div className={"post-photos" + (images.length > 1 ? " multiple" : "")}>
-    {images.map((file, index) => <figure key={file}>
-      <img src={postImagePath(id, file)} alt={`${postLabel(content)} – ảnh ${index + 1}`} loading="lazy" />
-    </figure>)}
-  </div>;
+  const label = postLabel(content);
+  return <PhotoGallery photos={images.map((file, index) => ({
+    src: postImagePath(id, file),
+    alt: `${label} – ảnh ${index + 1}`,
+  }))} />;
 }
 
-export function PostAuthor({ author, published, profile, permalink, generated }: {
-  author: string; published: string; profile?: string | null; permalink?: string; generated?: boolean;
+export function PostAuthor({ author, published, profile, avatar, permalink, generated }: {
+  author: string; published: string; profile?: string | null; avatar?: string | null; permalink?: string; generated?: boolean;
 }) {
   const date = dateInVietnam(published);
-  return <div className="community-author"><span className="author-avatar" aria-hidden="true">
-    {author.trim().split(/\s+/).slice(-2).map((name) => name[0]?.toUpperCase()).join("") || "ĐT"}
-  </span>
-    <div><strong>{profile ? <Link className="inline-link" href={partnerProfilePath(profile)}>{author}</Link> : author}</strong>
-      <span className="dim">{generated ? "Có AI hỗ trợ" : "Đối tác"} · {permalink ? <Link className="post-permalink" href={permalink}><time dateTime={published}>{date}</time></Link> : date}</span></div>
+  const avatarSrc = profile && avatar ? partnerAvatarPath(profile, avatar) : "";
+  const initials = author.trim().split(/\s+/).slice(-2).map((name) => name[0]?.toUpperCase()).join("") || "ĐT";
+  return <div className="community-author">
+    {avatarSrc ? (
+      <img className="author-avatar author-avatar-img" src={avatarSrc} alt="" width={35} height={35} loading="lazy" />
+    ) : (
+      <span className="author-avatar" aria-hidden="true">{initials}</span>
+    )}
+    <div>
+      <strong>{profile ? <Link className="inline-link" href={partnerProfilePath(profile)}>{author}</Link> : author}</strong>
+      <span className="dim">
+        {generated ? "Có AI hỗ trợ" : "Đối tác"} · {permalink ? <Link className="post-permalink" href={permalink}><time dateTime={published}>{date}</time></Link> : date}
+      </span>
+    </div>
   </div>;
 }
 
-type FeedViewer = { likes: Set<string>; canComment: boolean };
-
-async function ViewerAuthor({ post, viewer }: { post: PublicPost; viewer: Promise<string | undefined> }) {
-  return <PostAuthor author={post.author_name} published={post.published_at} profile={await viewer ? post.author_id : null}
-    permalink={postPath(post.slug)} generated={post.content.ai_generated} />;
-}
+type FeedViewer = { likes: Set<string>; displayName?: string };
 
 async function ViewerInteractions({ post, viewer }: { post: PublicPost; viewer: Promise<FeedViewer> }) {
-  const { likes, canComment } = await viewer;
-  return <FeedInteractions id={post.id} slug={post.slug} likes={post.likes} liked={likes.has(post.id)} canComment={canComment} />;
+  const { likes, displayName } = await viewer;
+  return <FeedInteractions id={post.id} slug={post.slug} title={postLabel(post.content)} likes={post.likes}
+    commentsCount={post.comments ?? 0} liked={likes.has(post.id)} displayName={displayName} />;
 }
 
-export function PublicPostCard({ post, featured = false, liked = false, displayName, viewer, viewerName }: {
+export function PublicPostCard({ post, featured = false, liked = false, displayName, viewer }: {
   post: PublicPost; featured?: boolean; liked?: boolean; displayName?: string;
   viewer?: Promise<FeedViewer>; viewerName?: Promise<string | undefined>;
 }) {
   const url = postPath(post.slug);
   const { content } = post;
   const hasMedia = content.images.length > 0 || content.video_file || content.video;
+  const profileId = !content.ai_generated && post.author_id && post.author_id !== "organic-green-ai" ? post.author_id : null;
   return <article className="feed-post" aria-label={postLabel(content)}>
     <div className="feed-copy">
-      {viewerName ? <Suspense fallback={<PostAuthor author={post.author_name} published={post.published_at} permalink={url} generated={content.ai_generated} />}>
-        <ViewerAuthor post={post} viewer={viewerName} />
-      </Suspense> : <PostAuthor author={post.author_name} published={post.published_at} profile={displayName ? post.author_id : null}
-        permalink={url} generated={content.ai_generated} />}
-      <span className="tag">{post.content.images.includes("minh-hoa.webp") ? "Bài minh họa"
-        : featured && post.pinned ? "Bài được ghim" : topics[post.content.topic]}</span>
-      {content.title && <h2><Link href={url}>{content.title}</Link></h2>}
+      <PostAuthor author={post.author_name} published={post.published_at} profile={profileId}
+        avatar={post.author_avatar} permalink={url} generated={content.ai_generated} />
+      <div className="feed-tags">
+        {featured && post.pinned && <span className="tag status-pinned">Bài được ghim</span>}
+        <span className="tag">{post.content.images.includes("minh-hoa.webp") ? "Bài minh họa" : topics[post.content.topic]}</span>
+      </div>
+      {content.title ? (
+        <h2><Link href={url}>{content.title}</Link></h2>
+      ) : null}
       {content.body && <FeedText body={content.body} />}
+      {!content.title && <p className="feed-detail-link-row"><Link className="inline-link feed-detail-link" href={url}>Xem chi tiết bài viết</Link></p>}
     </div>
     {hasMedia && <div className="feed-media"><PostPhotos id={post.id} content={content} /><PostVideo id={post.id} content={content} /></div>}
-    {viewer ? <Suspense fallback={<div className="feed-actions" aria-hidden="true"><span className="feed-action">Thả tim</span><span className="feed-action">Bình luận</span></div>}>
+    {viewer ? <Suspense fallback={<div className="feed-actions" aria-hidden="true"><span className="feed-action">Thả tim</span><span className="feed-action">Bình luận</span><span className="feed-action">Chia sẻ</span></div>}>
       <ViewerInteractions post={post} viewer={viewer} />
-    </Suspense> : <FeedInteractions id={post.id} slug={post.slug} likes={post.likes} liked={liked} canComment={Boolean(displayName)} />}
+    </Suspense> : <FeedInteractions id={post.id} slug={post.slug} title={postLabel(content)} likes={post.likes}
+      commentsCount={post.comments ?? 0} liked={liked} displayName={displayName} />}
   </article>;
 }
 

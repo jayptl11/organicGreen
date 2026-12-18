@@ -38,6 +38,8 @@ export function store() {
       db.exec("alter table products add column images text not null default '[]'");
     }
     if (!productColumns.includes("deleted_at")) db.exec("alter table products add column deleted_at text");
+    const leadColumns = db.prepare("pragma table_info(leads)").all().map((column) => column.name);
+    if (!leadColumns.includes("notes")) db.exec("alter table leads add column notes text not null default ''");
     if (!db.prepare("select done from demo_initialized where done = 2").get()) {
       const insert = db.prepare(`insert into products
         (id, code, slug, name, category, animal, stage, group_name, summary, details, image_url, status, updated_at)
@@ -161,10 +163,11 @@ export function demoImportProducts(rows: ProductInput[]) {
 }
 
 export function demoAddLead(input: LeadInput, submission: string) {
-  store().prepare(`insert into leads (id, submission_id, name, phone, product_id, product_label, message, status, created_at)
+  const result = store().prepare(`insert into leads (id, submission_id, name, phone, product_id, product_label, message, status, created_at)
     values (?, ?, ?, ?, ?, ?, ?, 'new', ?) on conflict (submission_id) do nothing`).run(
     randomUUID(), submission, input.name, input.phone, input.product_id, input.product_label, input.message, new Date().toISOString(),
   );
+  return Number(result.changes) > 0;
 }
 
 export function demoLeads(status?: LeadStatus) {
@@ -180,7 +183,21 @@ export function demoLead(id: string) {
   return row ? { ...row } as unknown as Lead : null;
 }
 
-export function demoUpdateLead(id: string, status: LeadStatus) {
-  const result = store().prepare("update leads set status = ? where id = ?").run(status, id);
+export function demoUpdateProductStatus(id: string, status: ProductStatus, updatedAt: string) {
+  const result = store().prepare("update products set status = ?, updated_at = ? where id = ? and updated_at = ? and deleted_at is null")
+    .run(status, new Date().toISOString(), id, updatedAt);
+  return result.changes === 1;
+}
+
+export function demoPublishAllDraftProducts() {
+  const result = store().prepare("update products set status = 'published', updated_at = ? where status = 'draft' and deleted_at is null")
+    .run(new Date().toISOString());
+  return Number(result.changes);
+}
+
+export function demoUpdateLead(id: string, status: LeadStatus, notes?: string) {
+  const result = notes !== undefined
+    ? store().prepare("update leads set status = ?, notes = ? where id = ?").run(status, notes, id)
+    : store().prepare("update leads set status = ? where id = ?").run(status, id);
   if (!result.changes) throw new Error("Lead not found.");
 }

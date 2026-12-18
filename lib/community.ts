@@ -6,8 +6,6 @@ export type PostContent = {
 };
 export type PartnerStatus = "invited" | "active" | "disabled";
 export type Partner = { user_id: string; email: string; display_name: string; status: PartnerStatus };
-export const safeCommunityNext = (value: string) =>
-  /^\/cong-dong\/bai-viet\/[a-z0-9-]{1,180}#binh-luan$/.test(value) ? value : "";
 export const applicationLabels = { pending: "Chờ duyệt", approved: "Đã duyệt", declined: "Từ chối" } as const;
 export type PartnerApplicationInput = { display_name: string; email: string; phone: string; farm_name: string };
 export type PartnerApplication = PartnerApplicationInput & {
@@ -22,8 +20,8 @@ export type CommunityPost = {
   published_at: string | null; updated_at: string; reviewed_at: string | null; reviewed_by: string | null;
 };
 export type PublicPost = {
-  id: string; slug: string; author_name: string; author_id?: string | null; content: PostContent;
-  published_at: string; pinned: boolean; likes: number;
+  id: string; slug: string; author_name: string; author_id?: string | null; author_avatar?: string | null;
+  content: PostContent; published_at: string; pinned: boolean; likes: number; comments?: number;
 };
 export type CommentStatus = "pending" | "approved" | "hidden" | "deleted";
 export type CommunityComment = {
@@ -62,6 +60,13 @@ export function partnerProfilePath(id: string) {
 
 export function partnerAvatarPath(id: string, file: string) {
   return `${partnerProfilePath(id)}/anh/${file}`;
+}
+
+export function safePartnerNext(value?: string) {
+  if (!value || value.length > 300 || !/^\/cong-dong(?:[/?#]|$)/.test(value) || /[\\\r\n]/.test(value)) return "";
+  const { pathname, search, hash } = new URL(value, "https://community.invalid");
+  if (!/^\/cong-dong(?:\/|$)/.test(pathname) || /^\/cong-dong\/(dang-nhap|dang-ky|dat-mat-khau)(?:\/|$)/.test(pathname)) return "";
+  return pathname + search + hash;
 }
 
 export function postLabel(content: PostContent) {

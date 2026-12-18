@@ -11,7 +11,7 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
   return <>
     <Link href="/quan-tri/san-pham" className="inline-link">← Quản lý sản phẩm</Link>
     <h1>Sửa sản phẩm {product.code}</h1>
-    {product.status === "published" && <Link className="inline-link" href={"/san-pham/" + product.slug}>Xem sản phẩm công khai ↗</Link>}
+    {product.status === "published" && <Link className="inline-link" href={"/san-pham/" + product.slug} target="_blank" rel="noopener noreferrer">Xem sản phẩm công khai ↗</Link>}
     <section className="detail-panel admin-panel"><ProductForm product={product} /></section>
   </>;
 }
