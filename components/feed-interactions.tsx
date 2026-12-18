@@ -81,7 +81,9 @@ export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, li
   return <>
     <div className="feed-actions">
       <LikeArticle id={id} slug={slug} liked={liked} count={likes} compact />
-      <button className="feed-action" type="button" disabled={!ready} aria-expanded={open} aria-controls={panelId} onClick={() => {
+      <button className="feed-action" type="button" disabled={!ready}
+        aria-label={displayedCount > 0 ? `Bình luận, ${displayedCount} lượt` : "Bình luận"}
+        aria-expanded={open} aria-controls={panelId} onClick={() => {
         setOpen(!open);
         if (!open && !loading) {
           setNextOffset(0);
@@ -89,7 +91,6 @@ export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, li
         }
       }}>
         <MessageCircle size={19} aria-hidden="true" />
-        <span>Bình luận</span>
         {displayedCount > 0 && <span className="reaction-count">{displayedCount}</span>}
       </button>
       <ShareButton title={title} publicUrl={postPath(slug)} compact />

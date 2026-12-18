@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Heart, MessageCircle, Share2 } from "lucide-react";
 import { dateInVietnam } from "@/lib/catalog";
 import {
   partnerAvatarPath, partnerProfilePath, postImagePath, postLabel, postPath, postVideoPath, topics,
@@ -70,7 +71,11 @@ export function PublicPostCard({ post, featured = false, liked = false, displayN
       {!content.title && <p className="feed-detail-link-row"><Link className="inline-link feed-detail-link" href={url}>Xem chi tiết bài viết</Link></p>}
     </div>
     {hasMedia && <div className="feed-media"><PostPhotos id={post.id} content={content} /><PostVideo id={post.id} content={content} /></div>}
-    {viewer ? <Suspense fallback={<div className="feed-actions" aria-hidden="true"><span className="feed-action">Thả tim</span><span className="feed-action">Bình luận</span><span className="feed-action">Chia sẻ</span></div>}>
+    {viewer ? <Suspense fallback={<div className="feed-actions" aria-hidden="true">
+      <span className="feed-action"><Heart size={19} /></span>
+      <span className="feed-action"><MessageCircle size={19} /></span>
+      <span className="feed-action"><Share2 size={18} /></span>
+    </div>}>
       <ViewerInteractions post={post} viewer={viewer} />
     </Suspense> : <FeedInteractions id={post.id} slug={post.slug} title={postLabel(content)} likes={post.likes}
       commentsCount={post.comments ?? 0} liked={liked} displayName={displayName} />}

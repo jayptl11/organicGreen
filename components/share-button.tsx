@@ -3,7 +3,9 @@
 import { Check, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-export function ShareButton({ title, publicUrl, compact = false }: { title: string; publicUrl?: string; compact?: boolean }) {
+export function ShareButton({ title, publicUrl, compact = false, iconOnly = false }: {
+  title: string; publicUrl?: string; compact?: boolean; iconOnly?: boolean;
+}) {
   const [feedback, setFeedback] = useState("");
   const [fallback, setFallback] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -34,14 +36,14 @@ export function ShareButton({ title, publicUrl, compact = false }: { title: stri
     return <button className={"feed-action" + (feedback ? " feed-action-copied" : "")} type="button" onClick={share}
       aria-label={feedback ? "Đã sao chép liên kết" : `Chia sẻ "${title}"`}>
       {feedback ? <Check size={18} aria-hidden="true" /> : <Share2 size={18} aria-hidden="true" />}
-      <span>{feedback ? "Đã chép" : "Chia sẻ"}</span>
     </button>;
   }
 
   return <div className="share-area">
-    <button className="button outline" type="button" onClick={share}>
+    <button className="button outline" type="button" onClick={share}
+      aria-label={iconOnly ? (feedback ? "Đã sao chép liên kết" : "Chia sẻ") : undefined}>
       {feedback ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />}
-      {feedback ? "Đã sao chép" : "Chia sẻ"}
+      {!iconOnly && (feedback ? "Đã sao chép" : "Chia sẻ")}
     </button>
     {feedback && <div className="dim" role="status">{feedback}</div>}
     {fallback && <label className="field">Liên kết

@@ -247,9 +247,10 @@ export function LikeArticle({ id, slug, liked, count, compact = false }: { id: s
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="slug" value={slug} />
     <input type="hidden" name="liked" value={optimistic.liked ? "off" : "on"} />
-    <button className={(compact ? "feed-action" : "button outline") + (optimistic.liked ? " article-liked" : "")} aria-pressed={optimistic.liked} disabled={pending}>
+    <button className={(compact ? "feed-action" : "button outline") + (optimistic.liked ? " article-liked" : "")}
+      aria-label={optimistic.count > 0 ? `Thả tim, ${optimistic.count} lượt` : "Thả tim"}
+      aria-pressed={optimistic.liked} disabled={pending}>
       <Heart size={19} fill={optimistic.liked ? "currentColor" : "none"} aria-hidden="true" />
-      <span>{optimistic.liked ? "Đã thả tim" : "Thả tim"}</span>
       {optimistic.count > 0 && <span className="reaction-count">{optimistic.count}</span>}
     </button>
     {state.error && <p className="form-message error-message feed-like-error" role="alert">{state.error}</p>}

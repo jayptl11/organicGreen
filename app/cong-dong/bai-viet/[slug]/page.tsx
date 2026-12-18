@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { MessageCircle } from "lucide-react";
 import { Breadcrumb } from "@/components/public";
 import { CommentForm, LikeArticle } from "@/components/community-forms";
 import { PostAuthor, PostPhotos, PostVideo } from "@/components/community-view";
@@ -58,8 +59,11 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
       <PostVideo id={post.id} content={content} preview />
       <div className="product-actions article-actions">
         <LikeArticle id={post.id} slug={post.slug} liked={liked} count={post.likes} />
-        <a className="button outline" href="#binh-luan">Bình luận{totalComments > 0 ? ` (${totalComments})` : ""}</a>
-        <ShareButton title={title} publicUrl={postPath(post.slug)} />
+        <a className="button outline" href="#binh-luan" aria-label={totalComments > 0 ? `Bình luận, ${totalComments} lượt` : "Bình luận"}>
+          <MessageCircle size={19} aria-hidden="true" />
+          {totalComments > 0 && <span className="reaction-count">{totalComments}</span>}
+        </a>
+        <ShareButton title={title} publicUrl={postPath(post.slug)} iconOnly />
       </div>
       <section className="detail-panel comments-panel" id="binh-luan">
         <h2>Bình luận{totalComments > 0 ? ` (${totalComments})` : ""}</h2>
