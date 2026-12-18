@@ -41,7 +41,7 @@ Chế độ nghiệm thu dùng SQLite và ảnh lưu dưới `.local/`. Chế đ
 
 1. Trong Resend, xác minh tên miền gửi mail và tạo API key có quyền gửi cho tên miền đó.
 2. Mở **Supabase → Authentication → Emails → SMTP Settings**. Bật custom SMTP, đặt host `smtp.resend.com`, port `465`, username `resend`. Nhập API key Resend vào ô Password. Dùng tên người gửi **Organic Green** và địa chỉ gửi thuộc tên miền đã xác minh. [Thông số SMTP Resend](https://resend.com/changelog/smtp-service)
-3. Giữ **Confirm email** bật trong Supabase Auth và đặt độ dài OTP là 6 số. Mở **Emails → Confirm sign up**, đặt tiêu đề **Mã xác thực Organic Green** và dán nội dung [mẫu email đăng ký](supabase/templates/community-signup.html).
+3. Giữ **Confirm email** bật trong Supabase Auth. Trong **Sign In / Providers → Email**, đặt **Email OTP length** thành `6` và **Email OTP expiration** thành `300` giây. Thời hạn này áp dụng cho cả mã và liên kết xác thực gửi qua email. Mở **Emails → Confirm sign up**, đặt tiêu đề **Mã xác thực Organic Green** và dán nội dung [mẫu email đăng ký](supabase/templates/community-signup.html).
 4. Trên Vercel, đặt `OG_COMMUNITY_OTP_ENABLED=1` cho môi trường đã cấu hình gửi mail rồi triển khai lại. Thử đăng ký bằng một địa chỉ email bạn kiểm soát, nhập mã nhận được và kiểm tra quyền bình luận. [Biến môi trường Vercel](https://vercel.com/docs/environment-variables)
 
 ## Kiểm tra trước khi bàn giao

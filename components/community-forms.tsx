@@ -112,22 +112,36 @@ export function PartnerChangePasswordForm() {
 }
 
 export function PartnerRegistrationForm({ next }: { next?: string }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [version, reset] = useState(0);
-  return <RegistrationSteps key={version} next={next} onReset={() => reset(version + 1)} />;
+  return <RegistrationSteps key={version} next={next} name={name} email={email}
+    onNameChange={setName} onEmailChange={setEmail} onReset={() => reset(current => current + 1)} />;
 }
 
-function RegistrationSteps({ next, onReset }: { next?: string; onReset: () => void }) {
+function RegistrationSteps({ next, name, email, onNameChange, onEmailChange, onReset }: {
+  next?: string; name: string; email: string;
+  onNameChange: (value: string) => void; onEmailChange: (value: string) => void; onReset: () => void;
+}) {
   const [state, action, pending] = useActionState(registerCommunityAction, {});
+  const [otp, setOtp] = useState("");
+  const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    if (state.message || !state.verificationEmail) setOtp("");
+    if (!state.verificationEmail) setPassword("");
+  }, [state]);
+
   if (state.verificationEmail) return <form key="verify" action={action} className="form">
     <input type="hidden" name="email" value={state.verificationEmail} />
     <input type="hidden" name="next" value={next} />
-    <p className="dim">Xác thực email <strong>{state.verificationEmail}</strong> và đặt mật khẩu.</p>
+    <p className="dim">Nhập mã 6 chữ số gửi đến <strong>{state.verificationEmail}</strong> và tạo mật khẩu cho tài khoản Cộng đồng. Mã có hiệu lực trong 5 phút.</p>
     <label className="field">Mã xác thực<input name="otp" inputMode="numeric" autoComplete="one-time-code"
-      pattern="[0-9]{6}" maxLength={6} required /></label>
-    <PasswordInput label="Mật khẩu mới" name="password" autoComplete="new-password" minLength={10} maxLength={72}
-      hint="Tối thiểu 10 ký tự." />
+      pattern="[0-9]{6}" maxLength={6} required value={otp} onChange={event => setOtp(event.target.value)} /></label>
+    <PasswordInput label="Mật khẩu" name="password" autoComplete="new-password" minLength={10} maxLength={72}
+      hint="Tối thiểu 10 ký tự." value={password} onChange={setPassword} />
     <Feedback state={state} />
-    <button className="button" name="intent" value="verify" disabled={pending}>{pending ? "Đang xử lý…" : "Xác thực và đăng nhập"}</button>
+    <button className="button" name="intent" value="verify" disabled={pending}>{pending ? "Đang tạo tài khoản…" : "Xác thực và tạo tài khoản"}</button>
     <div className="partner-access-links">
       <button type="submit" className="link-button" name="intent" value="resend" formNoValidate disabled={pending}>Gửi lại mã</button>
       <button type="button" className="link-button" onClick={onReset} disabled={pending}>Dùng email khác</button>
@@ -135,8 +149,10 @@ function RegistrationSteps({ next, onReset }: { next?: string; onReset: () => vo
   </form>;
   return <form key="send" action={action} className="form">
     <input type="hidden" name="next" value={next} />
-    <label className="field">Tên hiển thị<input name="name" autoComplete="nickname" required maxLength={60} /></label>
-    <label className="field">Email<input type="email" name="email" autoComplete="email" required maxLength={254} /></label>
+    <label className="field">Tên hiển thị<input name="name" autoComplete="nickname" required maxLength={60}
+      value={name} onChange={event => onNameChange(event.target.value)} /></label>
+    <label className="field">Email<input type="email" name="email" autoComplete="email" required maxLength={254}
+      value={email} onChange={event => onEmailChange(event.target.value)} /></label>
     <label hidden>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label>
     <p className="dim">Xem <Link className="inline-link" href="/chinh-sach-bao-mat">chính sách bảo mật</Link> về cách sử dụng thông tin đăng ký.</p>
     <Feedback state={state} />
