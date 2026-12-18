@@ -68,23 +68,13 @@ export function PartnerLoginForm({ next }: { next?: string }) {
 }
 
 export function PartnerForgotPasswordForm() {
-  const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [state, action, pending] = useActionState(requestPartnerResetAction, {});
-  if (!open) {
-    return <p className="source-note">
-      <button type="button" className="link-button" onClick={() => setOpen(true)}>Quên mật khẩu?</button>
-    </p>;
-  }
-  return <form action={action} className="form" style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
-    <p className="dim">Nhập email tài khoản Cộng đồng để nhận liên kết đặt lại mật khẩu.</p>
+  return <form action={action} className="form">
     <label className="field">Email<input type="email" name="email" autoComplete="email" required maxLength={254}
       value={email} onChange={(event) => setEmail(event.target.value)} /></label>
     <Feedback state={state} />
-    <div className="product-actions">
-      <button className="button outline" disabled={pending}>{pending ? "Đang gửi…" : "Gửi liên kết đặt lại"}</button>
-      <button type="button" className="link-button" onClick={() => setOpen(false)}>Đóng</button>
-    </div>
+    <button className="button" disabled={pending}>{pending ? "Đang gửi…" : "Gửi liên kết đặt lại mật khẩu"}</button>
   </form>;
 }
 
@@ -128,10 +118,14 @@ function RegistrationSteps({ next, draft, onDraftChange, onReset }: {
   const [state, action, pending] = useActionState(registerCommunityAction, {});
   const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   useEffect(() => {
     if (state.message || !state.verificationEmail) setOtp("");
-    if (!state.verificationEmail) setPassword("");
+    if (!state.verificationEmail) {
+      setPassword("");
+      setConfirmPassword("");
+    }
   }, [state]);
 
   if (state.verificationEmail) return <form key="verify" action={action} className="form">
@@ -145,6 +139,8 @@ function RegistrationSteps({ next, draft, onDraftChange, onReset }: {
       pattern="[0-9]{6}" maxLength={6} required value={otp} onChange={event => setOtp(event.target.value)} /></label>
     <PasswordInput label="Mật khẩu" name="password" autoComplete="new-password" minLength={10} maxLength={72}
       hint="Tối thiểu 10 ký tự." value={password} onChange={setPassword} />
+    <PasswordInput label="Xác nhận mật khẩu" name="confirm_password" autoComplete="new-password" minLength={10} maxLength={72}
+      value={confirmPassword} onChange={setConfirmPassword} />
     <Feedback state={state} />
     <button className="button" name="intent" value="verify" disabled={pending}>{pending ? "Đang tạo tài khoản…" : "Xác thực và tạo tài khoản"}</button>
     <div className="partner-access-links">
@@ -164,7 +160,7 @@ function RegistrationSteps({ next, draft, onDraftChange, onReset }: {
       pattern={registrationEmailPattern} title="Ví dụ ten@example.com" placeholder="ten@example.com"
       value={draft.email} onChange={event => onDraftChange({ ...draft, email: event.target.value })} /></label>
     <label className="field">Số điện thoại<input type="tel" name="phone" autoComplete="tel" required maxLength={25}
-      pattern={registrationPhonePattern} title="Ví dụ 0912 345 678 hoặc +84 912 345 678" placeholder="0912 345 678"
+      pattern={registrationPhonePattern}
       value={draft.phone} onChange={event => onDraftChange({ ...draft, phone: event.target.value })} />
       <small>Dùng số Việt Nam, bắt đầu bằng 0 hoặc +84.</small>
     </label>
@@ -244,11 +240,12 @@ export function AcceptInviteForm() {
   }, []);
 
   if (invite === undefined) return <p className="dim">Đang kiểm tra liên kết…</p>;
-  if (!invite) {
+  if (!invite || state.linkInvalid) {
     return <div className="form">
-      <p className="form-message error-message" role="alert">Liên kết không có sẵn hoặc đã hết hạn. Vui lòng mở lại thư mời, yêu cầu đặt lại mật khẩu mới hoặc liên hệ quản trị.</p>
+      <p className="form-message error-message" role="alert">{state.error || "Liên kết không có sẵn. Hãy mở liên kết trong email hoặc yêu cầu liên kết mới."}</p>
       <div className="product-actions">
-        <Link className="button outline" href="/cong-dong/dang-nhap">← Về trang đăng nhập</Link>
+        {invite?.type === "invite" ? <Link className="button outline" href="/lien-he">Liên hệ để gửi lại thư mời</Link> :
+          <Link className="button" href="/cong-dong/quen-mat-khau">Yêu cầu liên kết mới</Link>}
       </div>
     </div>;
   }

@@ -65,7 +65,7 @@ export function partnerAvatarPath(id: string, file: string) {
 export function safePartnerNext(value?: string) {
   if (!value || value.length > 300 || !/^\/cong-dong(?:[/?#]|$)/.test(value) || /[\\\r\n]/.test(value)) return "";
   const { pathname, search, hash } = new URL(value, "https://community.invalid");
-  if (!/^\/cong-dong(?:\/|$)/.test(pathname) || /^\/cong-dong\/(dang-nhap|dang-ky|dat-mat-khau)(?:\/|$)/.test(pathname)) return "";
+  if (!/^\/cong-dong(?:\/|$)/.test(pathname) || /^\/cong-dong\/(dang-nhap|dang-ky|quen-mat-khau|dat-mat-khau)(?:\/|$)/.test(pathname)) return "";
   return pathname + search + hash;
 }
 

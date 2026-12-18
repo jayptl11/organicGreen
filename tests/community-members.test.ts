@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { commentAction, partnerLoginAction, registerCommunityAction, requestPartnerResetAction } from "@/app/community-actions";
+import { acceptInviteAction, commentAction, partnerLoginAction, registerCommunityAction, requestPartnerResetAction } from "@/app/community-actions";
 import { acceptPartnerInvite, partnerSession } from "@/lib/community-auth";
 
 const test = vi.hoisted(() => ({
@@ -128,8 +128,22 @@ it.each([
   expect(test.resend).not.toHaveBeenCalled();
 });
 
+it("rejects a legacy eight-digit code before calling Auth", async () => {
+  const otp = form({ ...registration, intent: "verify", otp: "12345678", password: "test-password-2026" });
+  expect(await registerCommunityAction({}, otp)).toMatchObject({ verificationEmail: email, error: expect.stringContaining("6 chữ số") });
+  expect(test.verifyOtp).not.toHaveBeenCalled();
+});
+
+it("checks the password confirmation before consuming a signup code", async () => {
+  const otp = form({ ...registration, intent: "verify", otp: "012345",
+    password: "test-password-2026", confirm_password: "different-password" });
+  expect(await registerCommunityAction({}, otp)).toEqual({ verificationEmail: email, error: "Mật khẩu xác nhận chưa khớp." });
+  expect(test.verifyOtp).not.toHaveBeenCalled();
+});
+
 it("saves name and phone on successful OTP verification and returns the member to the article", async () => {
-  const otp = form({ ...registration, intent: "verify", otp: "012345", password: "test-password-2026", next });
+  const otp = form({ ...registration, intent: "verify", otp: "012345",
+    password: "test-password-2026", confirm_password: "test-password-2026", next });
   test.emailStatus.mockResolvedValue({ data: "pending", error: null });
   test.updateUser.mockResolvedValue({ error: null });
   test.verifyOtp.mockResolvedValueOnce({ data: {}, error: { code: "otp_expired" } })
@@ -137,7 +151,7 @@ it("saves name and phone on successful OTP verification and returns the member t
   expect(await registerCommunityAction({}, otp)).toMatchObject({ verificationEmail: email, error: expect.any(String) });
   expect(test.updateUser).not.toHaveBeenCalled();
   await expect(registerCommunityAction({}, otp)).rejects.toThrow(next);
-  expect(test.verifyOtp).toHaveBeenCalledWith({ type: "email", email, token: "012345" });
+  expect(test.verifyOtp).toHaveBeenCalledWith({ type: "signup", email, token: "012345" });
   expect(test.updateUser).toHaveBeenCalledWith({ password: "test-password-2026", data: {
     community_display_name: "Nguyễn A", community_full_name: "Nguyễn Văn A", community_contact_phone: "+84912345678",
   } });
@@ -151,12 +165,21 @@ it.each(["registered", "recoverable"])("blocks a new signup and resending for a 
   expect(test.resend).not.toHaveBeenCalled();
 });
 
-it("continues pending confirmation without signing up again", async () => {
+it("sends a fresh code for a pending registration without signing up again", async () => {
   test.emailStatus.mockResolvedValue({ data: "pending", error: null });
+  test.resend.mockResolvedValue({ error: null });
   const result = await registerCommunityAction({}, form({ ...registration, phone: "+84 912 345 678" }));
-  expect(result).toMatchObject({ verificationEmail: email, message: expect.stringContaining("đang chờ xác thực") });
+  expect(result).toMatchObject({ verificationEmail: email, message: expect.stringContaining("vừa gửi") });
   expect(test.signUp).not.toHaveBeenCalled();
-  expect(test.resend).not.toHaveBeenCalled();
+  expect(test.resend).toHaveBeenCalledWith({ type: "signup", email });
+});
+
+it("keeps the verification form and reports a cooldown when a pending registration cannot resend yet", async () => {
+  test.emailStatus.mockResolvedValue({ data: "pending", error: null });
+  test.resend.mockResolvedValue({ error: { code: "over_email_send_rate_limit" } });
+  const result = await registerCommunityAction({}, form(registration));
+  expect(result).toEqual({ verificationEmail: email, error: expect.stringContaining("Vui lòng chờ") });
+  expect(test.signUp).not.toHaveBeenCalled();
 });
 
 it.each(["new", "pending", "registered"])("does not email a password reset for a %s email", async (status) => {
@@ -173,13 +196,28 @@ it("emails password recovery for an existing community account even when signup 
   expect(test.resetPassword).toHaveBeenCalledWith(email, { redirectTo: "https://organic.example.test/cong-dong/dat-mat-khau" });
 });
 
+it("marks an expired recovery link for replacement", async () => {
+  test.verifyOtp.mockResolvedValue({ data: {}, error: { code: "otp_expired" } });
+  const recovery = form({ token: "one-time-recovery-token", type: "recovery",
+    password: "test-password-2026", confirm_password: "test-password-2026" });
+  expect(await acceptInviteAction({}, recovery)).toMatchObject({ linkInvalid: true, error: expect.stringContaining("hết hạn") });
+  expect(test.updateUser).not.toHaveBeenCalled();
+});
+
 it("delivers approved sign-in to the requested article and keeps members separate from partners", async () => {
   test.signInWithPassword.mockResolvedValue({ data: { user }, error: null });
   const input = { email, password: "test-password-2026" };
   await expect(partnerLoginAction({}, form({ ...input, next }))).rejects.toThrow(next);
   await expect(partnerLoginAction({}, form({ ...input, next: "//example.test" }))).rejects.toThrow(/^\/cong-dong$/);
+  await expect(partnerLoginAction({}, form({ ...input, next: "/cong-dong/quen-mat-khau" }))).rejects.toThrow(/^\/cong-dong$/);
   test.user.mockResolvedValue(user);
   expect(await partnerSession()).toBeNull();
+});
+
+it("reports a sign-in cooldown when Auth rate limits a login attempt", async () => {
+  test.signInWithPassword.mockResolvedValue({ error: { status: 429, code: "over_request_rate_limit" } });
+  expect(await partnerLoginAction({}, form({ email, password: "test-password-2026" })))
+    .toHaveProperty("error", expect.stringContaining("thử lại sau"));
 });
 
 it("blocks guests, unverified accounts and disabled partners from commenting", async () => {

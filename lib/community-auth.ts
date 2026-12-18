@@ -113,6 +113,7 @@ export async function signInPartner(email: string, password: string) {
   const db = await authenticatedDatabase();
   if (!db) return false;
   const { data, error } = await db.auth.signInWithPassword({ email, password });
+  if (error && (error.status === 429 || (error.status ?? 0) >= 500)) throw error;
   if (error || !data.user) return false;
   if (data.user.email_confirmed_at) {
     const role = await readCommunityPartner(data.user.id);
@@ -158,9 +159,16 @@ export async function sendCommunityRegistrationCode(email: string, name?: string
 export async function verifyCommunityRegistrationCode(email: string, token: string, password: string, details: CommunityRegistrationDetails) {
   const db = await authenticatedDatabase();
   if (!db) return false;
-  const { data, error } = await db.auth.verifyOtp({ type: "email", email, token });
+  const { data, error } = await db.auth.verifyOtp({ type: "signup", email, token });
+  if (error && (error.status === 429 || (error.status ?? 0) >= 500)) throw error;
   if (error || !data.user?.email_confirmed_at || !data.session) return false;
-  const partner = await readCommunityPartner(data.user.id);
+  let partner: Partner | null;
+  try {
+    partner = await readCommunityPartner(data.user.id);
+  } catch {
+    await db.auth.signOut({ scope: "local" });
+    throw new Error("COMMUNITY_SIGNUP_PASSWORD_FAILED");
+  }
   if (partner || !communityDisplayName(data.user.user_metadata)) {
     await db.auth.signOut({ scope: "local" });
     return false;
@@ -304,6 +312,7 @@ export async function acceptPartnerInvite(token: string, type: "invite" | "recov
   const retrying = Boolean(user);
   if (!user) {
     const { data, error } = await db.auth.verifyOtp({ token_hash: token, type });
+    if (error && (error.status === 429 || (error.status ?? 0) >= 500)) throw error;
     if (error || !data.user) return false;
     user = data.user;
   }

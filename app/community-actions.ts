@@ -28,11 +28,17 @@ import { acceptPublicForm } from "@/lib/public-form-limit";
 
 export type CommunityState = { error?: string; message?: string; inviteLink?: string };
 export type CommunityRegistrationState = CommunityState & { verificationEmail?: string };
+export type CommunityRecoveryState = CommunityState & { linkInvalid?: boolean };
 const emailAddress = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const moderation = new Set(["approve", "return", "pin", "unpin", "hide", "restore", "delete"]);
 
 function reason(error: unknown) {
   return (error as { message?: unknown })?.message || "";
+}
+
+function authRateLimited(error: unknown) {
+  const { status, code } = (error ?? {}) as { status?: number; code?: string };
+  return status === 429 || code === "over_request_rate_limit" || code === "over_email_send_rate_limit";
 }
 
 function refreshCommunity() {
@@ -59,7 +65,8 @@ export async function partnerLoginAction(_state: CommunityState, form: FormData)
   try {
     account = await signInPartner(email, password);
     if (!account) return { error: "Email, mật khẩu hoặc trạng thái tài khoản chưa hợp lệ." };
-  } catch {
+  } catch (error) {
+    if (authRateLimited(error)) return { error: "Bạn đã thử đăng nhập nhiều lần. Vui lòng thử lại sau ít phút." };
     return { error: "Chưa kết nối được dịch vụ đăng nhập. Vui lòng thử lại." };
   }
   redirect(next || (account === "partner" ? "/cong-dong/bai-cua-toi" : "/cong-dong"));
@@ -84,7 +91,7 @@ export async function registerCommunityAction(_state: CommunityRegistrationState
       return { error: "Nhập họ và tên hợp lệ, tối đa 100 ký tự." };
     }
     if (!name || name.length > 60) return { error: "Nhập tên hiển thị từ 1 đến 60 ký tự." };
-    if (!phone) return { error: "Nhập số điện thoại Việt Nam hợp lệ, ví dụ 0912 345 678 hoặc +84 912 345 678." };
+    if (!phone) return { error: "Nhập số điện thoại Việt Nam hợp lệ, bắt đầu bằng 0 hoặc +84." };
     details = { name, fullName, phone };
   } else if (intent !== "resend") {
     return { error: "Yêu cầu đăng ký chưa hợp lệ." };
@@ -97,38 +104,39 @@ export async function registerCommunityAction(_state: CommunityRegistrationState
     if (typeof password !== "string" || password.length < 10 || Buffer.byteLength(password) > 72) {
       return { verificationEmail, error: "Chọn mật khẩu từ 10 ký tự và không quá dài." };
     }
+    if (password !== form.get("confirm_password")) return { verificationEmail, error: "Mật khẩu xác nhận chưa khớp." };
     try {
       if (await communityEmailStatus(email) !== "pending") return { error: emailUnavailable };
       if (!await verifyCommunityRegistrationCode(email, token, password, details)) return { verificationEmail, error: "Mã không đúng hoặc đã hết hạn. Bạn có thể gửi lại mã." };
     } catch (error) {
       if (reason(error) === "COMMUNITY_SIGNUP_PASSWORD_FAILED") {
-        return { error: "Email đã xác thực nhưng chưa lưu được mật khẩu. Hãy chọn Quên mật khẩu ở trang đăng nhập để đặt lại." };
+        return { error: "Email đã xác thực nhưng chưa lưu được mật khẩu. Chọn Quên mật khẩu để đặt lại." };
       }
+      if (authRateLimited(error)) return { verificationEmail, error: "Bạn đã thử xác thực nhiều lần. Vui lòng thử lại sau ít phút." };
       return { verificationEmail, error: "Chưa xác thực được tài khoản. Vui lòng thử lại." };
     }
     redirect(safePartnerNext(field(form, "next")) || "/cong-dong");
   }
 
+  let canVerify = intent === "resend";
   try {
     if (await communityMemberSession()) return { error: "Bạn đã đăng nhập Cộng đồng." };
     if (!await acceptPublicForm("partner-application")) {
       return { verificationEmail, error: "Bạn đã yêu cầu nhiều mã. Vui lòng thử lại sau ít phút." };
     }
     const status = await communityEmailStatus(email);
-    if (intent === "send" && status === "pending") {
-      return { verificationEmail: email, message: "Email này đang chờ xác thực. Nhập mã cũ hoặc bấm Gửi lại mã." };
-    }
-    if (intent === "resend" ? status !== "pending" : status !== "new") return { error: emailUnavailable };
-    const sent = await sendCommunityRegistrationCode(email, details?.name);
+    canVerify = status === "pending";
+    if (!canVerify && !(status === "new" && intent === "send")) return { error: emailUnavailable };
+    const sent = await sendCommunityRegistrationCode(email, canVerify ? undefined : details?.name);
     if (!sent) return { error: emailUnavailable };
   } catch (error) {
     const code = (error as { code?: string })?.code;
     if (code === "user_already_exists" || code === "email_exists") return { error: emailUnavailable };
     if (code === "email_address_invalid") return { error: "Địa chỉ email này không nhận được mã. Hãy kiểm tra lại hoặc dùng email khác." };
-    return { verificationEmail, error: code === "over_email_send_rate_limit" ? "Vui lòng chờ trước khi yêu cầu mã mới."
+    return { verificationEmail: canVerify ? email : undefined, error: authRateLimited(error) ? "Bạn vừa yêu cầu mã. Vui lòng chờ trước khi yêu cầu lại."
       : "Chưa gửi được mã xác thực. Vui lòng thử lại sau." };
   }
-  return { verificationEmail: email, message: "Kiểm tra hộp thư để lấy mã xác thực." };
+  return { verificationEmail: email, message: "Kiểm tra email để lấy mã xác thực vừa gửi." };
 }
 
 export async function requestPartnerResetAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
@@ -149,6 +157,7 @@ export async function requestPartnerResetAction(_state: CommunityState, form: Fo
     }
     return { message: "Nếu email này thuộc tài khoản Cộng đồng, chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu." };
   } catch (error) {
+    if (authRateLimited(error)) return { error: "Vui lòng chờ ít phút trước khi yêu cầu liên kết mới." };
     if (reason(error) === "INVITE_ORIGIN") {
       return { error: "Tính năng gửi email đặt lại mật khẩu chưa được bật. Vui lòng liên hệ Organic Green để được hỗ trợ." };
     }
@@ -253,12 +262,12 @@ export async function reviewPartnerApplicationAction(_state: CommunityState, for
   }
 }
 
-export async function acceptInviteAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+export async function acceptInviteAction(_state: CommunityRecoveryState, form: FormData): Promise<CommunityRecoveryState> {
   const token = field(form, "token");
   const type = field(form, "type");
   const password = form.get("password");
   if (!/^[A-Za-z0-9_-]{16,256}$/.test(token) || (type !== "invite" && type !== "recovery")) {
-    return { error: "Liên kết không hợp lệ. Yêu cầu liên kết mới hoặc liên hệ quản trị." };
+    return { linkInvalid: true, error: "Liên kết không hợp lệ. Vui lòng yêu cầu liên kết mới." };
   }
   if (typeof password !== "string" || password.length < 10 || Buffer.byteLength(password) > 72) {
     return { error: "Mật khẩu cần từ 10 đến 72 ký tự." };
@@ -270,9 +279,10 @@ export async function acceptInviteAction(_state: CommunityState, form: FormData)
   try {
     account = await acceptPartnerInvite(token, type, password);
     if (!account) {
-      return { error: "Liên kết đã sử dụng hoặc hết hạn. Vui lòng yêu cầu liên kết mới." };
+      return { linkInvalid: true, error: "Liên kết đã sử dụng hoặc hết hạn. Vui lòng yêu cầu liên kết mới." };
     }
-  } catch {
+  } catch (error) {
+    if (authRateLimited(error)) return { error: "Bạn đã thử nhiều lần. Vui lòng thử lại sau ít phút." };
     return { error: "Chưa đặt được mật khẩu. Hãy thử lại ở trang này. Nếu liên kết đã hết hạn, bạn có thể yêu cầu liên kết mới." };
   }
   redirect(account === "member" ? "/cong-dong" : "/cong-dong/bai-cua-toi");
