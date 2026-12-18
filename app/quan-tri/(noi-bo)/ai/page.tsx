@@ -20,15 +20,30 @@ export default async function AISettingsPage() {
   ]);
   const config = aiSettingsView(stored);
   return <>
-    <h1>Cấu hình AI</h1>
+    <div className="section-heading">
+      <div className="admin-page-heading-copy">
+        <h1>Cấu hình AI</h1>
+        <p className="dim">Cập nhật tài liệu tư vấn cho chatbox, bật/tắt trợ lý AI và quản lý kết nối nhà cung cấp.</p>
+      </div>
+      <Link className="button outline" href="/quan-tri/lich-su-chat?muc=chua-tra-loi">Câu hỏi chưa trả lời được</Link>
+    </div>
+
+    <section className="detail-panel admin-panel ai-settings-panel" aria-label="Tóm tắt trạng thái AI">
+      <p><strong>Trạng thái hiện tại:</strong> Chatbox {config.chat_enabled ? "đang bật" : "đang tắt"} · Kiểm duyệt cộng đồng: {moderationModes[config.moderation_mode].toLowerCase()}</p>
+      <p className="dim">{config.hasKey ? `Đang kết nối: ${aiProviders[config.provider]} (${config.model})` : "Chưa gắn khóa kết nối AI."}</p>
+      <p className="dim">Hôm nay đã dùng {usage.chat}/{config.chat_daily_limit} lượt chatbox và {usage.moderation}/{config.moderation_daily_limit} lượt kiểm duyệt.</p>
+    </section>
+
+    <div id="tai-lieu-ai">
+      <AIKnowledgePanel documents={documents} demo={admin.demo} />
+    </div>
+
     <section className="detail-panel admin-panel ai-settings-panel">
-      <p className="dim">{config.hasKey ? `${aiProviders[config.provider]} · ${config.model} · Đã lưu key` : "Chưa gắn API key."}</p>
-      <p className="dim">Chatbox {config.chat_enabled ? "đang bật" : "đang tắt"} · Kiểm duyệt {moderationModes[config.moderation_mode].toLowerCase()}</p>
-      <p className="dim">Hôm nay dùng {usage.chat}/{config.chat_daily_limit} lượt gọi AI cho chatbox và {usage.moderation}/{config.moderation_daily_limit} lượt duyệt.</p>
+      <h2>Bật/tắt Chatbox, Kiểm duyệt & Hạn mức</h2>
+      <p className="dim">Phần cấu hình kỹ thuật. Chỉ cần chỉnh khi muốn bật/tắt tính năng, thay hạn mức ngày hoặc đổi mô hình AI.</p>
       <AISettingsForm config={config} connections={connections ?? []} />
     </section>
+
     <AIConnectionPanel connections={connections} />
-    <AIKnowledgePanel documents={documents} demo={admin.demo} />
-    <p className="product-actions"><Link className="inline-link" href="/quan-tri/lich-su-chat?muc=chua-tra-loi">Xem câu hỏi chưa trả lời được</Link></p>
   </>;
 }

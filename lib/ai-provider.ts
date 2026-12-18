@@ -3,6 +3,7 @@ import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { checkServerIdentity } from "node:tls";
 import type { AIConfiguration, ChatMessage } from "./ai-config";
+import { isOpenRouter, supportsVideoInput } from "./ai-connections";
 
 export type AIMedia = { mime: string; data: Buffer };
 type Provider = Pick<AIConfiguration, "provider" | "model" | "base_url">;
@@ -145,7 +146,7 @@ async function askGemini(model: string, key: string, input: AIRequest, signal: A
 }
 
 export async function askAI(config: Provider, key: string, input: AIRequest) {
-  if (config.provider !== "gemini" && input.media?.some(({ mime }) => mime.startsWith("video/"))) throw new AIProviderError(400);
+  if (!supportsVideoInput(config) && input.media?.some(({ mime }) => mime.startsWith("video/"))) throw new AIProviderError(400);
   const signal = AbortSignal.timeout(input.timeout ?? 15000);
   let text: string;
   if (config.provider === "gemini") text = await askGemini(config.model, key, input, signal);
@@ -161,13 +162,17 @@ export async function askAI(config: Provider, key: string, input: AIRequest) {
     const result = await response.json() as { content?: { type: string; text?: string }[] };
     text = result.content?.filter((part) => part.type === "text").map((part) => part.text || "").join("\n").trim() || "";
   } else {
-    const media = (input.media ?? []).map((item) => ({ type: "image_url", image_url: { url: `data:${item.mime};base64,${item.data.toString("base64")}` } }));
+    const media = (input.media ?? []).map((item) => {
+      const url = `data:${item.mime};base64,${item.data.toString("base64")}`;
+      return item.mime === "video/mp4" ? { type: "video_url", video_url: { url } } : { type: "image_url", image_url: { url } };
+    });
     const messages = [{ role: "system", content: input.system }, ...input.messages.map((message, index) => ({ role: message.role,
       content: index === input.messages.length - 1 && media.length ? [{ type: "text", text: message.content }, ...media] : message.content }))];
     const deepSeek = config.provider === "deepseek";
     const endpoint = deepSeek ? "https://api.deepseek.com/chat/completions" : "https://api.openai.com/v1/chat/completions";
     const responseFormat = input.jsonSchema && (deepSeek ? { type: "json_object" } : config.provider === "openai" ?
-      { type: "json_schema", json_schema: { name: "organic_green_chat", strict: true, schema: input.jsonSchema } } : undefined);
+      { type: "json_schema", json_schema: { name: "organic_green_chat", strict: true, schema: input.jsonSchema } } : isOpenRouter(config) ?
+        { type: "json_schema", json_schema: { name: "organic_green_reply", strict: true, schema: input.jsonSchema } } : undefined);
     const body = { model: config.model, messages, [config.provider === "openai" ? "max_completion_tokens" : "max_tokens"]: input.maxTokens ?? 600,
       ...(deepSeek ? { thinking: { type: "disabled" } } : {}), ...(responseFormat ? { response_format: responseFormat } : {}) };
     const result = (config.provider === "compatible" ? await callCompatibleAI(config.base_url, key, signal, body) :

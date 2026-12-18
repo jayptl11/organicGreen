@@ -1,16 +1,27 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { MessageCircle } from "lucide-react";
 import { loadFeedComments } from "@/app/community-actions";
 import { dateInVietnam } from "@/lib/catalog";
-import type { PublicComment } from "@/lib/community";
+import { postPath, type PublicComment } from "@/lib/community";
 import { CommentForm, LikeArticle } from "./community-forms";
+import { ShareButton } from "./share-button";
+
+function clipByWord(body: string, max = 430) {
+  const clipped = body.slice(0, max);
+  const boundary = clipped.lastIndexOf(" ");
+  return (boundary > max / 2 ? clipped.slice(0, boundary) : clipped).trimEnd();
+}
+
+function commentInitials(name: string) {
+  return name.trim().split(/\s+/).slice(-2).map((word) => word[0]?.toUpperCase()).join("") || "TV";
+}
 
 export function FeedText({ body }: { body: string }) {
   const [expanded, setExpanded] = useState(false);
   const canExpand = body.length > 430;
-  const excerpt = body.slice(0, 430).trimEnd();
+  const excerpt = canExpand ? clipByWord(body, 430) : body;
   return <div className="feed-text">
     <p>{canExpand && !expanded ? `${excerpt}…` : body}</p>
     {canExpand && <button type="button" className="link-button feed-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -19,8 +30,8 @@ export function FeedText({ body }: { body: string }) {
   </div>;
 }
 
-export function FeedInteractions({ id, slug, likes, liked, displayName }: {
-  id: string; slug: string; likes: number; liked: boolean; displayName?: string;
+export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, liked, displayName }: {
+  id: string; slug: string; title: string; likes: number; commentsCount?: number; liked: boolean; displayName?: string;
 }) {
   const panelId = useId();
   const [ready, setReady] = useState(false);
@@ -30,8 +41,12 @@ export function FeedInteractions({ id, slug, likes, liked, displayName }: {
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => setReady(true), []);
+  useEffect(() => {
+    setReady(true);
+    return () => { if (refreshTimer.current) clearTimeout(refreshTimer.current); };
+  }, []);
 
   async function load(offset: number) {
     if (loading) return;
@@ -56,6 +71,13 @@ export function FeedInteractions({ id, slug, likes, liked, displayName }: {
     } finally { setLoading(false); }
   }
 
+  function scheduleRefresh() {
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(() => { void load(0); }, 2500);
+  }
+
+  const displayedCount = Math.max(commentsCount, comments.length);
+
   return <>
     <div className="feed-actions">
       <LikeArticle id={id} slug={slug} liked={liked} count={likes} compact />
@@ -65,22 +87,27 @@ export function FeedInteractions({ id, slug, likes, liked, displayName }: {
           setNextOffset(0);
           void load(0);
         }
-      }}><MessageCircle size={19} aria-hidden="true" /> Bình luận</button>
+      }}>
+        <MessageCircle size={19} aria-hidden="true" />
+        <span>Bình luận</span>
+        {displayedCount > 0 && <span className="reaction-count">{displayedCount}</span>}
+      </button>
+      <ShareButton title={title} publicUrl={postPath(slug)} compact />
     </div>
     <section className="feed-comments" id={panelId} hidden={!open} aria-label="Bình luận của bài viết">
-        {comments.length > 0 && <ul className="feed-comments-list">
-          {comments.map((comment) => <li key={comment.id}>
-            <span className="comment-initial" aria-hidden="true">{comment.display_name.trim().slice(0, 1).toUpperCase()}</span>
-            <div><div className="comment-bubble"><strong>{comment.display_name}</strong><p>{comment.body}</p></div>
-              <time className="dim" dateTime={comment.created_at}>{dateInVietnam(comment.created_at)}</time></div>
-          </li>)}
-        </ul>}
-        {!comments.length && !loading && !error && <p className="dim">Chưa có bình luận công khai.</p>}
-        {loading && <p className="dim" role="status">Đang tải bình luận…</p>}
-        {error && <p className="form-message error-message" role="alert">{error}</p>}
-        {(hasMore || error) && <button type="button" className="link-button feed-more" disabled={loading}
-          onClick={() => void load(nextOffset)}>{error ? "Thử lại" : "Xem thêm bình luận"}</button>}
-        <CommentForm id={id} displayName={displayName} compact />
+      <CommentForm id={id} displayName={displayName} compact onSubmitted={scheduleRefresh} />
+      {comments.length > 0 && <ul className="feed-comments-list">
+        {comments.map((comment) => <li key={comment.id}>
+          <span className="comment-initial" aria-hidden="true">{commentInitials(comment.display_name)}</span>
+          <div><div className="comment-bubble"><strong>{comment.display_name}</strong><p>{comment.body}</p></div>
+            <time className="dim" dateTime={comment.created_at}>{dateInVietnam(comment.created_at)}</time></div>
+        </li>)}
+      </ul>}
+      {!comments.length && !loading && !error && <p className="dim">Chưa có bình luận công khai.</p>}
+      {loading && <p className="dim" role="status">Đang tải bình luận…</p>}
+      {error && <p className="form-message error-message" role="alert">{error}</p>}
+      {(hasMore || error) && <button type="button" className="link-button feed-more" disabled={loading}
+        onClick={() => void load(nextOffset)}>{error ? "Thử lại" : "Xem thêm bình luận"}</button>}
     </section>
   </>;
 }

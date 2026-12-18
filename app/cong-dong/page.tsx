@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { Suspense } from "react";
+import { partnerLogoutAction } from "@/app/community-actions";
 import { CommunityComposer } from "@/components/community-composer";
 import { PublicMasthead } from "@/components/public";
 import { PublicPostCard } from "@/components/community-view";
@@ -13,8 +14,8 @@ import { param, type Query } from "@/lib/catalog";
 import { partnerRegistrationAvailable } from "@/lib/partner-applications";
 
 export const metadata: Metadata = {
-  title: "Nhật ký trang trại",
-  description: "Câu chuyện, hỏi đáp và kinh nghiệm từ cộng đồng đối tác Organic Green.",
+  title: "Cộng đồng",
+  description: "Nhật ký trang trại, hỏi đáp và kinh nghiệm từ cộng đồng đối tác Organic Green.",
   alternates: { canonical: "/cong-dong" },
 };
 
@@ -60,42 +61,53 @@ type PartnerLookup = ReturnType<typeof partnerSession>;
 
 async function PartnerAccess({ partner }: { partner: PartnerLookup }) {
   if (await partner) return null;
-  return <><Link className="button" href="/cong-dong/dang-nhap">Đăng nhập đối tác</Link>
+  return <><Link className="button" href="/cong-dong/dang-nhap?next=/cong-dong">Đăng nhập đối tác</Link>
     {partnerRegistrationAvailable() && <Link className="button outline" href="/cong-dong/dang-ky">Đăng ký đối tác</Link>}</>;
 }
 
 async function PartnerTools({ partner }: { partner: PartnerLookup }) {
-  if (!await partner) return null;
-  return <><CommunityComposer id={randomUUID()} /><nav className="community-member-nav" aria-label="Góc đối tác">
-    <Link className="chip" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
-    <Link className="chip" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link>
-  </nav></>;
+  const member = await partner;
+  if (!member) return null;
+  return <><CommunityComposer id={randomUUID()} />
+    <div className="community-member-nav" aria-label="Góc đối tác">
+      <span className="community-member-name">Xin chào, <strong>{member.display_name}</strong></span>
+      <nav className="filters" aria-label="Lối tắt đối tác">
+        <Link className="chip" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
+        <Link className="chip" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link>
+        <form action={partnerLogoutAction}><button type="submit" className="chip">Đăng xuất</button></form>
+      </nav>
+    </div>
+  </>;
 }
 
 async function PartnerSidebar({ partner }: { partner: PartnerLookup }) {
   const member = await partner;
   return member ? <section className="sidebar-panel community-member-sidebar"><h2>Góc đối tác</h2><p>{member.display_name}</p>
-    <div className="profile-links"><Link className="inline-link" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
-      <Link className="inline-link" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link></div></section> :
+    <div className="profile-links">
+      <Link className="inline-link" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
+      <Link className="inline-link" href="/cong-dong/bai-cua-toi">Bài viết của tôi</Link>
+      <form action={partnerLogoutAction}><button type="submit" className="link-button danger-link">Đăng xuất</button></form>
+    </div></section> :
     <section className="sidebar-panel"><h2>Tham gia cộng đồng</h2>
-      <p>Bạn có thể đọc, thích và gửi bình luận. Đối tác có tài khoản đã kích hoạt có thể gửi bài để duyệt.</p></section>;
+      <p>Bạn có thể đọc, thả tim và gửi bình luận. Đối tác có tài khoản đã kích hoạt có thể gửi bài để duyệt.</p></section>;
 }
 
 async function CommunityPosts({ topic, page, partner, url }: {
   topic?: Topic; page: number; partner: PartnerLookup; url: (topic?: string, page?: number) => string;
 }) {
   const rows = await readPublicCommunityFeed(topic, page).catch(() => null);
-  if (!rows) return <div className="empty"><p>Chưa tải được bảng tin.</p><Link className="inline-link" href={url(topic, page)}>Thử lại</Link></div>;
+  if (!rows) return <div className="empty"><p>Chưa tải được bảng tin.</p><a className="inline-link" href={url(topic, page)}>Tải lại trang</a></div>;
   const posts = rows.slice(0, communityPageSize);
   const viewerName = partner.then(member => member?.display_name);
   const viewer = Promise.all([viewerName, likesByVisitor(posts.map(({ id }) => id)).catch(() => new Set<string>())])
     .then(([displayName, likes]) => ({ displayName, likes }));
   return <>
-    {posts.length ? posts.map(post => <PublicPostCard key={post.id} post={post} featured={post.pinned && page === 1} viewer={viewer} viewerName={viewerName} />)
+    {posts.length ? posts.map(post => <PublicPostCard key={post.id} post={post} featured={post.pinned && page === 1} viewer={viewer} />)
       : <div className="empty"><h2>Chưa có bài viết</h2><p>{topic || page > 1 ? "Xem các bài ở chủ đề khác." : "Bài của đối tác sẽ xuất hiện sau khi được duyệt."}</p>
         {(topic || page > 1) && <Link className="inline-link" href="/cong-dong">Xem bảng tin</Link>}</div>}
     {(page > 1 || rows.length > communityPageSize) && <nav className="filters pager" aria-label="Trang bảng tin">
       {page > 1 && <Link className="chip" href={url(topic, page - 1)}>← Trang trước</Link>}
+      <span className="og-page-count">Trang {page}</span>
       {rows.length > communityPageSize && <Link className="chip" href={url(topic, page + 1)}>Trang sau →</Link>}
     </nav>}
   </>;

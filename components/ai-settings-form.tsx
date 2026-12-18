@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
 import { saveAIAction } from "@/app/ai-actions";
 import { aiProviders, deepSeekModels, moderationModes, type AISettingsView } from "@/lib/ai-config";
-import type { AIConnection } from "@/lib/ai-connections";
+import { supportsVideoInput, type AIConnection } from "@/lib/ai-connections";
 import { AIModelPicker } from "./ai-model-picker";
 
 export function AISettingsForm({ config, connections = [] }: { config: AISettingsView; connections?: AIConnection[] }) {
@@ -11,12 +11,15 @@ export function AISettingsForm({ config, connections = [] }: { config: AISetting
   const [provider, setProvider] = useState(config.provider);
   const [model, setModel] = useState(config.model);
   const [apiKey, setApiKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState(config.base_url);
   const [video, setVideo] = useState(config.capabilities.video);
   const [connectionId, setConnectionId] = useState(config.connection_id ?? "");
   const [credentialRevision, setCredentialRevision] = useState(0);
   useEffect(() => { if (state.saved) setApiKey(""); }, [state]);
   const deepSeek = provider === "deepseek";
   const supportsImages = !deepSeek || model !== deepSeekModels.pro;
+  const supportsVideo = supportsVideoInput({ provider,
+    base_url: connections.find(item => item.id === connectionId)?.base_url ?? baseUrl });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,7 +40,7 @@ export function AISettingsForm({ config, connections = [] }: { config: AISetting
         if (next && next.provider !== "cloudflare") setProvider(next.provider);
         if (!id) setProvider(config.provider);
         setModel(id === config.connection_id || !id ? config.model : "");
-        if (next?.provider !== "gemini") setVideo(false);
+        setVideo((id === config.connection_id || !id) && config.capabilities.video);
         setApiKey("");
       }}>
         <option value="">Kết nối nhập trực tiếp</option>
@@ -52,15 +55,20 @@ export function AISettingsForm({ config, connections = [] }: { config: AISetting
           setProvider(next);
           setModel(next === config.provider ? config.model : next === "deepseek" ? deepSeekModels.flash : "");
           setApiKey("");
-          if (next !== "gemini") setVideo(false);
+          if (!supportsVideoInput({ provider: next, base_url: baseUrl })) setVideo(false);
         }}>{Object.entries(aiProviders).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </label>
       <AIModelPicker key={`${provider}-${connectionId}-${credentialRevision}`} kind="text" label="Mã model" value={model}
         onChange={setModel} connectionId={connectionId || undefined} />
     </div>
     {!connectionId && provider === "compatible" && <label className="field">Địa chỉ API
-      <input name="base_url" type="url" defaultValue={config.base_url} placeholder="https://api.example.com/v1" required maxLength={400}
-        onChange={() => setCredentialRevision(value => value + 1)} />
+      <input name="base_url" type="url" value={baseUrl} placeholder="https://api.example.com/v1" required maxLength={400}
+        onChange={event => {
+          const address = event.target.value;
+          setBaseUrl(address);
+          setCredentialRevision(value => value + 1);
+          if (!supportsVideoInput({ provider, base_url: address })) setVideo(false);
+        }} />
       <small>Nhập địa chỉ gốc trước phần /chat/completions.</small>
     </label>}
     {!connectionId && <label className="field">API key
@@ -75,7 +83,7 @@ export function AISettingsForm({ config, connections = [] }: { config: AISetting
         ? "Kết nối luôn được kiểm tra bằng câu hỏi chữ. Thử ảnh và video dùng nội dung mẫu của Organic Green."
         : "Thử kết nối bằng câu hỏi chữ. Chọn DeepSeek Flash nếu cần kiểm tra ảnh."}</p>
       {supportsImages && <label className="profile-check"><input type="checkbox" name="images" value="1" defaultChecked={config.capabilities.images} /> Đọc ảnh</label>}
-      {provider === "gemini" && <label className="profile-check"><input type="checkbox" name="video" value="1" checked={video} onChange={(event) => setVideo(event.target.checked)} /> Đọc video MP4</label>}
+      {supportsVideo && <label className="profile-check"><input type="checkbox" name="video" value="1" checked={video} onChange={(event) => setVideo(event.target.checked)} /> Đọc video MP4</label>}
     </fieldset>
     <fieldset className="ai-settings-group">
       <legend>Trạng thái và hạn mức</legend>
@@ -88,11 +96,12 @@ export function AISettingsForm({ config, connections = [] }: { config: AISetting
         <label className="field">Lượt duyệt mỗi ngày<input name="moderation_daily_limit" type="number" min={1} max={10000} required defaultValue={config.moderation_daily_limit} /></label>
       </div>
     </fieldset>
+    {pending && video && <p className="dim" role="status">Đang kiểm tra kết nối và khả năng đọc video mẫu — quá trình này có thể mất 30–90 giây, vui lòng giữ nguyên trang.</p>}
     {state.error && <p className="form-message error-message" role="alert">{state.error}</p>}
     {state.message && <p className="form-message success-message" role="status">{state.message}</p>}
     <div className="product-actions">
-      <button className="button outline" name="intent" value="test" disabled={pending}>Thử kết nối</button>
-      <button className="button" name="intent" value="save" disabled={pending}>{pending ? "Đang xử lý…" : "Lưu cấu hình"}</button>
+      <button className="button outline" name="intent" value="test" disabled={pending}>{pending ? "Đang kiểm tra…" : "Thử kết nối"}</button>
+      <button className="button" name="intent" value="save" disabled={pending}>{pending ? "Đang lưu…" : "Lưu cấu hình"}</button>
     </div>
   </form>;
 }

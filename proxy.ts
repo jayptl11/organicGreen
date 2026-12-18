@@ -13,10 +13,13 @@ export async function proxy(request: NextRequest) {
   }
   const config = supabaseConnection();
   const isAdminInner = path.startsWith("/quan-tri") && path !== "/quan-tri/dang-nhap" && path !== "/quan-tri/dat-mat-khau";
+  const isPartnerProtected = path === "/cong-dong/ho-so" || path === "/cong-dong/bai-cua-toi" || path === "/cong-dong/viet-bai";
   function forwardRequest() {
     const headers = new Headers(request.headers);
     headers.delete("x-og-admin-next");
+    headers.delete("x-og-partner-next");
     if (isAdminInner) headers.set("x-og-admin-next", path + request.nextUrl.search);
+    if (isPartnerProtected) headers.set("x-og-partner-next", path + request.nextUrl.search);
     return NextResponse.next({ request: { headers } });
   }
   if (!config || localDemo()) return forwardRequest();

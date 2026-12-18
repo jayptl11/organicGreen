@@ -1,31 +1,113 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { Heart, Send } from "lucide-react";
+import { useActionState, useEffect, useOptimistic, useRef, useState } from "react";
+import { Eye, EyeOff, Heart, Send } from "lucide-react";
 import Link from "next/link";
 import {
-  acceptInviteAction, commentAction, commentDecisionAction, invitePartnerAction, likeAction, partnerAccessAction,
-  partnerLoginAction, postDecisionAction, reviewPartnerApplicationAction, submitPartnerApplicationAction, type CommunityState,
+  acceptInviteAction, adminSendPartnerResetAction, changePartnerPasswordAction, commentAction, commentDecisionAction,
+  deleteOwnPostAction, invitePartnerAction, likeAction, partnerAccessAction, partnerLoginAction, postDecisionAction,
+  requestPartnerResetAction, reviewPartnerApplicationAction, submitPartnerApplicationAction, type CommunityState,
 } from "@/app/community-actions";
 import { type CommunityComment, type CommunityPost, type Partner, type PartnerApplication } from "@/lib/community";
+
+const inviteStorageKey = "og_partner_invite_token";
 
 function Feedback({ state }: { state: CommunityState }) {
   return <>
     {state.error && <p className="form-message error-message" role="alert">{state.error}</p>}
     {state.message && <p className="form-message success-message" role="status">{state.message}</p>}
-    {state.inviteLink && <a className="inline-link" href={state.inviteLink}>Mở lời mời thử ↗</a>}
+    {state.inviteLink && <a className="inline-link" href={state.inviteLink}>Mở liên kết thử ↗</a>}
   </>;
 }
 
-export function PartnerLoginForm() {
+function PasswordInput({
+  label, name, autoComplete, minLength, maxLength = 256, value, onChange, hint,
+}: {
+  label: string; name: string; autoComplete: string; minLength?: number; maxLength?: number;
+  value?: string; onChange?: (value: string) => void; hint?: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  return <label className="field">
+    {label}
+    <span className="password-input-wrap">
+      <input
+        type={visible ? "text" : "password"}
+        name={name}
+        autoComplete={autoComplete}
+        required
+        minLength={minLength}
+        maxLength={maxLength}
+        {...(value !== undefined ? { value, onChange: (event) => onChange?.(event.target.value) } : {})}
+      />
+      <button
+        type="button"
+        className="password-toggle"
+        onClick={() => setVisible((current) => !current)}
+        aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+        aria-pressed={visible}
+      >
+        {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+      </button>
+    </span>
+    {hint && <small>{hint}</small>}
+  </label>;
+}
+
+export function PartnerLoginForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState(partnerLoginAction, {});
   const [email, setEmail] = useState("");
   return <form action={action} className="form">
+    {next && <input type="hidden" name="next" value={next} />}
     <label className="field">Email<input type="email" name="email" autoComplete="username" required maxLength={254}
       value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-    <label className="field">Mật khẩu<input type="password" name="password" autoComplete="current-password" required maxLength={256} /></label>
+    <PasswordInput label="Mật khẩu" name="password" autoComplete="current-password" />
     <Feedback state={state} />
     <button className="button" disabled={pending}>{pending ? "Đang đăng nhập…" : "Đăng nhập"}</button>
+  </form>;
+}
+
+export function PartnerForgotPasswordForm() {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [state, action, pending] = useActionState(requestPartnerResetAction, {});
+  if (!open) {
+    return <p className="source-note">
+      <button type="button" className="link-button" onClick={() => setOpen(true)}>Quên mật khẩu?</button>
+    </p>;
+  }
+  return <form action={action} className="form" style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
+    <p className="dim">Nhập email đối tác đang hoạt động để nhận liên kết đặt lại mật khẩu.</p>
+    <label className="field">Email đối tác<input type="email" name="email" autoComplete="email" required maxLength={254}
+      value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+    <Feedback state={state} />
+    <div className="product-actions">
+      <button className="button outline" disabled={pending}>{pending ? "Đang gửi…" : "Gửi liên kết đặt lại"}</button>
+      <button type="button" className="link-button" onClick={() => setOpen(false)}>Đóng</button>
+    </div>
+  </form>;
+}
+
+export function PartnerChangePasswordForm() {
+  const [state, action, pending] = useActionState(changePartnerPasswordAction, {});
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  useEffect(() => {
+    if (state.message) {
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    }
+  }, [state]);
+  return <form action={action} className="form">
+    <PasswordInput label="Mật khẩu hiện tại" name="current_password" autoComplete="current-password"
+      value={currentPassword} onChange={setCurrentPassword} />
+    <PasswordInput label="Mật khẩu mới" name="new_password" autoComplete="new-password" minLength={10} maxLength={72}
+      value={newPassword} onChange={setNewPassword} hint="Tối thiểu 10 ký tự." />
+    <PasswordInput label="Xác nhận mật khẩu mới" name="confirm_password" autoComplete="new-password" minLength={10} maxLength={72}
+      value={confirmPassword} onChange={setConfirmPassword} />
+    <Feedback state={state} />
+    <button className="button" disabled={pending}>{pending ? "Đang cập nhật…" : "Đổi mật khẩu"}</button>
   </form>;
 }
 
@@ -35,7 +117,14 @@ export function PartnerRegistrationForm() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [farmName, setFarmName] = useState("");
-  if (state.message) return <div className="form"><Feedback state={state} /></div>;
+  if (state.message) {
+    return <div className="form">
+      <Feedback state={state} />
+      <div className="product-actions">
+        <Link className="button outline" href="/cong-dong">Quay lại Cộng đồng</Link>
+      </div>
+    </div>;
+  }
   return <form action={action} className="form">
     <label className="field">Họ và tên<input name="name" autoComplete="name" required maxLength={80}
       value={name} onChange={(event) => setName(event.target.value)} /></label>
@@ -52,15 +141,30 @@ export function PartnerRegistrationForm() {
   </form>;
 }
 
-export function PartnerApplicationReviewForm({ id, status, hasPartner }: Pick<PartnerApplication, "id" | "status"> & { hasPartner: boolean }) {
+export function PartnerApplicationReviewForm({ id, status, hasPartner, displayName }: Pick<PartnerApplication, "id" | "status"> & {
+  hasPartner: boolean; displayName?: string;
+}) {
   const [state, action, pending] = useActionState(reviewPartnerApplicationAction, {});
+  const target = displayName ? `"${displayName}"` : "đăng ký này";
   return <form className="form compact-form" action={action}>
     <input type="hidden" name="id" value={id} />
     <div className="partner-admin-actions">
       {status === "pending" && <>
-        <button className="button" name="decision" value="approved" disabled={pending}>Duyệt và mời</button>
-        <button className="button outline" name="decision" value="declined" disabled={pending}>Từ chối</button>
+        <button className="button" name="decision" value="approved" disabled={pending}
+          onClick={(event) => { if (!window.confirm(`Duyệt ${target} và gửi email mời kích hoạt tài khoản?`)) event.preventDefault(); }}>
+          Duyệt và mời
+        </button>
+        <button className="button outline" name="decision" value="declined" disabled={pending}
+          onClick={(event) => { if (!window.confirm(`Từ chối đăng ký của ${target}?`)) event.preventDefault(); }}>
+          Từ chối
+        </button>
       </>}
+      {status === "declined" && !hasPartner && (
+        <button className="button outline" name="decision" value="reapprove" disabled={pending}
+          onClick={(event) => { if (!window.confirm(`Duyệt lại ${target} và gửi email mời kích hoạt?`)) event.preventDefault(); }}>
+          Duyệt lại và mời
+        </button>
+      )}
       {status === "approved" && !hasPartner &&
         <button className="button outline" name="decision" value="retry" disabled={pending}>Gửi lại lời mời</button>}
     </div>
@@ -72,63 +176,134 @@ export function PartnerApplicationReviewForm({ id, status, hasPartner }: Pick<Pa
 export function AcceptInviteForm() {
   const [state, action, pending] = useActionState(acceptInviteAction, {});
   const [invite, setInvite] = useState<{ token: string; type: string } | null | undefined>();
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const read = useRef(false);
   useEffect(() => {
     if (read.current) return;
     read.current = true;
-    const query = new URLSearchParams(window.location.hash.slice(1));
-    const token = query.get("token_hash");
-    const type = query.get("type");
-    setInvite(token && type && ["invite", "recovery"].includes(type) ? { token, type } : null);
-    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const searchParams = new URLSearchParams(window.location.search);
+    const token = hashParams.get("token_hash") || searchParams.get("token_hash");
+    const type = hashParams.get("type") || searchParams.get("type");
+    if (token && type && ["invite", "recovery"].includes(type)) {
+      const parsed = { token, type };
+      try { window.sessionStorage.setItem(inviteStorageKey, JSON.stringify(parsed)); } catch {}
+      setInvite(parsed);
+      if (window.location.hash || window.location.search) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+      return;
+    }
+    try {
+      const saved = window.sessionStorage.getItem(inviteStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { token?: string; type?: string };
+        if (parsed.token && parsed.type && ["invite", "recovery"].includes(parsed.type)) {
+          setInvite({ token: parsed.token, type: parsed.type });
+          return;
+        }
+      }
+    } catch {}
+    setInvite(null);
   }, []);
-  if (invite === undefined) return <p className="dim">Đang đọc lời mời…</p>;
-  if (!invite) return <p className="form-message error-message">Liên kết mời không có sẵn. Mở lại thư mời hoặc liên hệ quản trị.</p>;
-  return <form action={action} className="form">
+
+  if (invite === undefined) return <p className="dim">Đang kiểm tra liên kết…</p>;
+  if (!invite) {
+    return <div className="form">
+      <p className="form-message error-message" role="alert">Liên kết không có sẵn hoặc đã hết hạn. Vui lòng mở lại thư mời, yêu cầu đặt lại mật khẩu mới hoặc liên hệ quản trị.</p>
+      <div className="product-actions">
+        <Link className="button outline" href="/cong-dong/dang-nhap">← Về trang đăng nhập</Link>
+      </div>
+    </div>;
+  }
+  const isRecovery = invite.type === "recovery";
+  return <form action={action} className="form" onSubmit={() => {
+    try { window.sessionStorage.removeItem(inviteStorageKey); } catch {}
+  }}>
     <input type="hidden" name="token" value={invite.token} />
     <input type="hidden" name="type" value={invite.type} />
-    <label className="field">Mật khẩu mới<input type="password" name="password" autoComplete="new-password" required minLength={10} maxLength={72} /></label>
-    <label className="field">Xác nhận mật khẩu<input type="password" name="confirm_password" autoComplete="new-password" required minLength={10} maxLength={72} /></label>
+    <PasswordInput label="Mật khẩu mới" name="password" autoComplete="new-password" minLength={10} maxLength={72}
+      value={password} onChange={setPassword} hint="Nhập ít nhất 10 ký tự." />
+    <PasswordInput label="Xác nhận mật khẩu" name="confirm_password" autoComplete="new-password" minLength={10} maxLength={72}
+      value={confirmPassword} onChange={setConfirmPassword} />
     <Feedback state={state} />
-    <button className="button" disabled={pending}>{pending ? "Đang xác nhận…" : "Đặt mật khẩu và đăng nhập"}</button>
+    <button className="button" disabled={pending}>
+      {pending ? "Đang xác nhận…" : isRecovery ? "Đặt lại mật khẩu và đăng nhập" : "Đặt mật khẩu và đăng nhập"}
+    </button>
   </form>;
 }
 
 export function LikeArticle({ id, slug, liked, count, compact = false }: { id: string; slug: string; liked: boolean; count: number; compact?: boolean }) {
   const [state, action, pending] = useActionState(likeAction, {});
-  return <form action={action} className={compact ? "feed-like" : undefined}>
+  const [optimistic, setOptimistic] = useOptimistic({ liked, count });
+  const nextLiked = !optimistic.liked;
+  return <form action={(formData) => {
+    setOptimistic({ liked: nextLiked, count: Math.max(0, optimistic.count + (nextLiked ? 1 : -1)) });
+    action(formData);
+  }} className={compact ? "feed-like" : undefined}>
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="slug" value={slug} />
-    <input type="hidden" name="liked" value={liked ? "off" : "on"} />
-    <button className={(compact ? "feed-action" : "button outline") + (liked ? " article-liked" : "")} aria-pressed={liked} disabled={pending}>
-      <Heart size={19} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
-      {compact ? liked ? "Đã thả tim" : "Thả tim" : liked ? "Đã thích" : "Thích"}
-      {count > 0 && <span className="reaction-count">{count}</span>}
+    <input type="hidden" name="liked" value={optimistic.liked ? "off" : "on"} />
+    <button className={(compact ? "feed-action" : "button outline") + (optimistic.liked ? " article-liked" : "")} aria-pressed={optimistic.liked} disabled={pending}>
+      <Heart size={19} fill={optimistic.liked ? "currentColor" : "none"} aria-hidden="true" />
+      <span>{optimistic.liked ? "Đã thả tim" : "Thả tim"}</span>
+      {optimistic.count > 0 && <span className="reaction-count">{optimistic.count}</span>}
     </button>
-    <Feedback state={state} />
+    {state.error && <p className="form-message error-message feed-like-error" role="alert">{state.error}</p>}
   </form>;
 }
 
-export function CommentForm({ id, displayName, compact = false }: { id: string; displayName?: string; compact?: boolean }) {
+export function CommentForm({ id, displayName, compact = false, onSubmitted }: {
+  id: string; displayName?: string; compact?: boolean; onSubmitted?: () => void;
+}) {
   const [state, action, pending] = useActionState(commentAction, {});
   const [name, setName] = useState("");
   const [body, setBody] = useState("");
-  useEffect(() => { if (state.message) setBody(""); }, [state]);
+  const onSubmittedRef = useRef(onSubmitted);
+  onSubmittedRef.current = onSubmitted;
+  useEffect(() => {
+    if (state.message) {
+      setBody("");
+      onSubmittedRef.current?.();
+    }
+  }, [state]);
   return <form action={action} className={compact ? "form feed-comment-form" : "form"}>
     <input type="hidden" name="id" value={id} />
     <div className="trap" aria-hidden="true"><label>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label></div>
-    {!displayName && <label className="field">Tên hiển thị<input name="name" required maxLength={60} placeholder="Tên của bạn"
-      value={name} onChange={(event) => setName(event.target.value)} /></label>}
+    {displayName ? (
+      <p className="dim comment-identity">Bình luận với tên: <strong>{displayName}</strong></p>
+    ) : (
+      <label className="field">Tên hiển thị<input name="name" required maxLength={60} placeholder="Tên của bạn"
+        value={name} onChange={(event) => setName(event.target.value)} /></label>
+    )}
     <div className={compact ? "feed-comment-composer" : undefined}>
       <label className="field"><span className={compact ? "skip-visual" : undefined}>Nội dung bình luận</span>
         <textarea name="body" rows={compact ? 1 : 3} required maxLength={800} value={body}
           onChange={(event) => setBody(event.target.value)} placeholder={compact ? "Viết bình luận…" : "Viết câu hỏi hoặc chia sẻ của bạn"} />
       </label>
-      <button className="button" disabled={pending || (compact && !body.trim())} aria-label={compact ? "Gửi bình luận" : undefined}>
+      <button className="button" disabled={pending || !body.trim()} aria-label={compact ? "Gửi bình luận" : undefined}>
         {compact ? <Send size={18} aria-hidden="true" /> : pending ? "Đang gửi…" : "Gửi bình luận"}
       </button>
     </div>
     <Feedback state={state} />
+  </form>;
+}
+
+export function DeleteOwnPostForm({ id, revision, pendingOnly }: { id: string; revision: number; pendingOnly: boolean }) {
+  const [state, action, pending] = useActionState(deleteOwnPostAction, {});
+  const label = pendingOnly ? "Rút bài" : "Xóa bài";
+  const prompt = pendingOnly
+    ? "Rút và xóa bài đang chờ duyệt này?"
+    : "Xóa vĩnh viễn bài viết này khỏi Cộng đồng?";
+  return <form action={action} className="inline-action-form">
+    <input type="hidden" name="id" value={id} />
+    <input type="hidden" name="revision" value={revision} />
+    <button type="submit" className="link-button danger-link" disabled={pending}
+      onClick={(event) => { if (!window.confirm(prompt)) event.preventDefault(); }}>
+      {pending ? "Đang xóa…" : label}
+    </button>
+    {state.error && <p className="form-message error-message" role="alert">{state.error}</p>}
   </form>;
 }
 
@@ -155,17 +330,37 @@ export function InvitePartnerForm({ partner }: { partner?: Partner }) {
   </form>;
 }
 
-export function PartnerStatusForm({ partner }: { partner: Partner }) {
-  const [state, action, pending] = useActionState(partnerAccessAction, {});
+export function AdminResetPartnerForm({ partner }: { partner: Partner }) {
+  const [state, action, pending] = useActionState(adminSendPartnerResetAction, {});
   return <form className="form compact-form" action={action}>
     <input type="hidden" name="id" value={partner.user_id} />
-    <input type="hidden" name="active" value={partner.status === "active" ? "off" : "on"} />
     <Feedback state={state} />
-    <button className="button outline" disabled={pending}>{partner.status === "active" ? "Tắt quyền đăng" : "Bật quyền đăng"}</button>
+    <button className="button outline" disabled={pending}
+      onClick={(event) => { if (!window.confirm(`Gửi email đặt lại mật khẩu cho "${partner.display_name}" (${partner.email})?`)) event.preventDefault(); }}>
+      {pending ? "Đang gửi…" : "Gửi đặt lại mật khẩu"}
+    </button>
   </form>;
 }
 
-export function ModeratePostForm({ post }: { post: CommunityPost }) {
+export function PartnerStatusForm({ partner }: { partner: Partner }) {
+  const [state, action, pending] = useActionState(partnerAccessAction, {});
+  const disabling = partner.status === "active";
+  return <form className="form compact-form" action={action}>
+    <input type="hidden" name="id" value={partner.user_id} />
+    <input type="hidden" name="active" value={disabling ? "off" : "on"} />
+    <Feedback state={state} />
+    <button className="button outline" disabled={pending}
+      onClick={(event) => {
+        if (disabling && !window.confirm(`Tắt quyền đăng bài của "${partner.display_name}"? Đối tác sẽ không thể đăng nhập hay gửi bài mới.`)) {
+          event.preventDefault();
+        }
+      }}>
+      {disabling ? "Tắt quyền đăng" : "Bật quyền đăng"}
+    </button>
+  </form>;
+}
+
+export function ModeratePostForm({ post, hasUnsavedAIEdit = false }: { post: CommunityPost; hasUnsavedAIEdit?: boolean }) {
   const [state, action, pending] = useActionState(postDecisionAction, {});
   const [reason, setReason] = useState("");
   useEffect(() => { if (state.message) setReason(""); }, [state]);
@@ -177,13 +372,21 @@ export function ModeratePostForm({ post }: { post: CommunityPost }) {
     <Feedback state={state} />
     <div className="product-actions">
       {post.review_state === "pending" && <>
-        <button className="button" name="decision" value="approve" disabled={pending}>Duyệt bài</button>
+        <button className="button" name="decision" value="approve" disabled={pending}
+          onClick={(event) => {
+            if (hasUnsavedAIEdit && !window.confirm("Bạn đang có nội dung sửa bài AI chưa lưu. Nếu bấm Duyệt ngay, hệ thống sẽ đăng bản chưa sửa. Vẫn tiếp tục?")) {
+              event.preventDefault();
+            }
+          }}>Duyệt bài</button>
         <button className="button outline" name="decision" value="return" disabled={pending}>Trả bài</button>
       </>}
       {post.approved && !post.hidden && <button className="button outline" name="decision" value={post.pinned ? "unpin" : "pin"} disabled={pending}>
         {post.pinned ? "Bỏ ghim" : "Ghim bài"}
       </button>}
-      {post.approved && <button className="button outline" name="decision" value={post.hidden ? "restore" : "hide"} disabled={pending}>
+      {post.approved && <button className="button outline" name="decision" value={post.hidden ? "restore" : "hide"} disabled={pending}
+        onClick={(event) => {
+          if (!post.hidden && !window.confirm("Ẩn bài viết này khỏi Cộng đồng công khai?")) event.preventDefault();
+        }}>
         {post.hidden ? "Hiện lại" : "Ẩn bài"}
       </button>}
       <button className="button outline" name="decision" value="delete" disabled={pending}
@@ -199,7 +402,8 @@ export function ModerateCommentForm({ comment }: { comment: CommunityComment }) 
     <Feedback state={state} />
     <div className="product-actions">
       {comment.status !== "approved" && <button className="button" name="decision" value="approved" disabled={pending}>Duyệt bình luận</button>}
-      {comment.status !== "hidden" && <button className="button outline" name="decision" value="hidden" disabled={pending}>Ẩn</button>}
+      {comment.status !== "hidden" && <button className="button outline" name="decision" value="hidden" disabled={pending}
+        onClick={(event) => { if (!window.confirm("Ẩn bình luận này khỏi bài viết?")) event.preventDefault(); }}>Ẩn</button>}
       <button className="button outline" name="decision" value="deleted" disabled={pending}
         onClick={(event) => { if (!window.confirm("Xóa bình luận này khỏi bài viết?")) event.preventDefault(); }}>Xóa</button>
     </div>

@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ModerationDecisionPanels } from "@/components/ai-moderation-review-panel";
 import { AIReviewForm } from "@/components/ai-review-form";
 import { AIReviewResult } from "@/components/ai-review-result";
-import { AIReviewEditor } from "@/components/ai-post-settings";
-import { ModeratePostForm } from "@/components/community-forms";
 import { PostPhotos, PostVideo } from "@/components/community-view";
 import { partnersForAdmin } from "@/lib/community-auth";
 import { aiReviews } from "@/lib/ai-moderation";
 import { readAISettings } from "@/lib/ai-store";
-import { communityPostForAdmin } from "@/lib/community-data";
+import { communityPostForAdmin, communityPostsForAdmin } from "@/lib/community-data";
 import { postLabel, postPath, reviewLabels, topics, type PostContent } from "@/lib/community";
 import { uuid } from "@/lib/data";
 
@@ -24,36 +23,39 @@ function ReviewCopy({ id, content, label }: { id: string; content: PostContent; 
 export default async function ReviewPost({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!uuid.test(id)) notFound();
-  const [post, partners, reviews, ai] = await Promise.all([communityPostForAdmin(id), partnersForAdmin(),
-    aiReviews("post", [id]).catch(() => new Map()), readAISettings().catch(() => null)]);
+  const [post, reviews, ai, pendingQueue] = await Promise.all([
+    communityPostForAdmin(id),
+    aiReviews("post", [id]).catch(() => new Map()),
+    readAISettings().catch(() => null),
+    communityPostsForAdmin("pending", 0, 5).catch(() => []),
+  ]);
   if (!post) notFound();
-  const author = partners.find((partner) => partner.user_id === post.author_id);
+  const authorList = post.author_id && post.author_id !== "organic-green-ai" ? await partnersForAdmin([post.author_id]).catch(() => []) : [];
+  const author = authorList[0];
+  const nextPending = pendingQueue.find((item) => item.id !== post.id);
   const generated = Boolean((post.pending ?? post.approved)?.ai_generated);
   const latest = reviews.get(id);
   const review = post.review_state !== "pending" || latest?.revision === post.revision ? latest : undefined;
   return <>
-    <Link href="/quan-tri/kiem-duyet" className="inline-link">← Kiểm duyệt cộng đồng</Link>
+    <div className="section-heading">
+      <Link href="/quan-tri/kiem-duyet" className="inline-link">← Kiểm duyệt cộng đồng</Link>
+      {nextPending && <Link href={`/quan-tri/kiem-duyet/${nextPending.id}`} className="button outline">Bài chờ tiếp theo →</Link>}
+    </div>
     <h1>Duyệt bài viết</h1>
     <p className="dim">{generated ? "Organic Green · Có AI hỗ trợ" : author?.display_name || "Đối tác"} · {reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}</p>
     {post.approved && !post.hidden && post.review_state !== "deleted" &&
-      <Link href={postPath(post.slug)} className="inline-link">Xem bài công khai ↗</Link>}
+      <Link href={postPath(post.slug)} target="_blank" rel="noopener noreferrer" className="inline-link">Xem bài công khai ↗</Link>}
     <div className={"review-layout" + (post.pending && post.approved ? " compare" : "")}>
       {post.pending && <ReviewCopy id={id} content={post.pending} label="Bản gửi duyệt" />}
       {post.approved && <ReviewCopy id={id} content={post.approved} label="Bản đã duyệt" />}
     </div>
-    {post.review_reason && <p className="review-reason">Lý do cần sửa: {post.review_reason}</p>}
-    {post.pending?.ai_generated && ["pending", "changes"].includes(post.review_state) && <section className="detail-panel admin-panel">
-      <h2>Sửa bài AI chờ duyệt</h2>
-      <AIReviewEditor key={post.revision} id={post.id} revision={post.revision} content={post.pending} />
-    </section>}
+    {post.review_reason && <p className="form-message warning-message review-reason"><strong>Lý do cần sửa:</strong> {post.review_reason}</p>}
     {(review || (post.review_state === "pending" && ai && ai.moderation_mode !== "off")) && <section className="detail-panel admin-panel">
       <h2>Kiểm tra bằng AI</h2>
       <AIReviewResult review={review} detailed />
       {post.review_state === "pending" && ai && ai.moderation_mode !== "off" && review?.state !== "running" &&
         <AIReviewForm id={id} kind="post" revision={post.revision} />}
     </section>}
-    {post.review_state !== "deleted" && <section className="detail-panel admin-panel"><h2>Quyết định kiểm duyệt</h2>
-      <ModeratePostForm post={post} />
-    </section>}
+    <ModerationDecisionPanels post={post} />
   </>;
 }

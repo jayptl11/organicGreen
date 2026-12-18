@@ -9,7 +9,7 @@ import type { AIPostRun } from "@/lib/ai-post-config";
 import { communityPostForAdmin } from "@/lib/community-data";
 import "@/app/ai-admin.css";
 
-export const metadata: Metadata = { title: "Bài viết AI" };
+export const metadata: Metadata = { title: "Bài AI Cộng đồng" };
 export const maxDuration = 150;
 
 const labels = { running: "Đang chạy", review: "Đã đưa vào hàng duyệt", published: "Đã đăng", error: "Gặp lỗi" };
@@ -30,9 +30,13 @@ export default async function AIPostAdminPage() {
   await requireAdmin();
   const data = await Promise.all([readAIPostSettings(), listAIConnections(), listAIPostRuns()]).catch(() => null);
   return <>
-    <h1>Bài viết AI</h1>
-    <p className="dim">Tạo một bài Cộng đồng mỗi ngày theo lịch đã lưu.</p>
-    <Link className="inline-link" href="/quan-tri/ai">Quản lý kết nối và nguồn tài liệu</Link>
+    <div className="section-heading">
+      <div className="admin-page-heading-copy">
+        <h1>Bài AI Cộng đồng</h1>
+        <p className="dim">Tự động tạo 1 bài mỗi ngày cho mục Cộng đồng theo lịch đã lưu (không ảnh hưởng tới mục Bài viết website).</p>
+      </div>
+      <Link className="button outline" href="/quan-tri/ai">Quản lý kết nối & tài liệu</Link>
+    </div>
     {data ? <>
       <section className="detail-panel admin-panel">
         <h2>Lịch và chủ đề</h2>

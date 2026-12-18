@@ -73,3 +73,8 @@ export function demoSetWebsiteArticleStatus(id: string, revision: number, status
   return articleStore().prepare(`update website_articles set status = ?, published_at = ?, updated_at = ?, revision = ? where id = ? and revision = ?`)
     .run(status, date, now, revision + 1, id, revision).changes === 1;
 }
+
+export function demoDeleteWebsiteArticle(id: string, revision: number) {
+  return articleStore().prepare(`delete from website_articles where id = ? and revision = ? and status <> 'published'`)
+    .run(id, revision).changes === 1;
+}

@@ -5,7 +5,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 import { changeAdminPassword, completeAdminPasswordReset, requestAdminPasswordReset, requireAdmin, safeAdminNext, signInAdmin, signOutAdmin } from "@/lib/auth";
 import { leadStatuses, productStatuses, labelFor, type LeadStatus, type ProductImageView, type ProductStatus } from "@/lib/catalog";
-import { addLead, changeLeadStatus, deleteProduct, productForAdmin, publishedProduct, saveProduct, uuid } from "@/lib/data";
+import {
+  addLead, changeLeadStatus, deleteProduct, productForAdmin, publishAllDraftProducts, publishedProduct,
+  saveProduct, updateProductStatus, uuid,
+} from "@/lib/data";
 import { notifyLeadByEmail } from "@/lib/lead-notify";
 import { publicProductTag } from "@/lib/public-product-cache";
 import { acceptPublicForm } from "@/lib/public-form-limit";
@@ -46,7 +49,7 @@ export async function requestConsultation(_state: ActionResult, form: FormData):
 export async function login(_state: ActionResult, form: FormData): Promise<ActionResult> {
   const email = field(form, "email").toLowerCase();
   const password = form.get("password");
-  const next = safeAdminNext(field(form, "next")) || "/quan-tri/san-pham";
+  const next = safeAdminNext(field(form, "next")) || "/quan-tri";
   if (!email || email.length > 254 || typeof password !== "string" || !password || password.length > 256) {
     return { error: "Nhập email và mật khẩu." };
   }
@@ -78,7 +81,7 @@ export async function requestAdminResetAction(_state: ActionResult, form: FormDa
       message: "Nếu email này có quyền quản trị, liên kết đặt lại mật khẩu đã được gửi vào hộp thư.",
     };
   } catch {
-    return { error: "Chưa gửi được email đặt lại mật khẩu. Kiểm tra cấu hình SMTP hoặc thử lại sau." };
+    return { error: "Chưa gửi được email đặt lại mật khẩu. Vui lòng thử lại sau hoặc liên hệ người phụ trách website." };
   }
 }
 
@@ -97,7 +100,7 @@ export async function completeAdminResetAction(_state: ActionResult, form: FormD
   } catch {
     return { error: "Chưa cập nhật được mật khẩu. Vui lòng yêu cầu liên kết mới." };
   }
-  redirect("/quan-tri/san-pham");
+  redirect("/quan-tri");
 }
 
 export async function changeAdminPasswordAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
@@ -173,7 +176,50 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
       ? detail.message : "Chưa lưu được sản phẩm. Vui lòng thử lại." };
   }
   updateTag(publicProductTag);
+  revalidatePath("/quan-tri");
+  revalidatePath("/quan-tri/san-pham");
   redirect("/quan-tri/san-pham?da-luu=1");
+}
+
+export async function toggleProductStatusAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
+  await requireAdmin();
+  const id = field(form, "id");
+  const status = field(form, "status");
+  const updatedAt = field(form, "updated_at");
+  if (!uuid.test(id) || !Object.hasOwn(productStatuses, status) || !Number.isFinite(Date.parse(updatedAt))) {
+    return { error: "Thông tin sản phẩm không hợp lệ. Tải lại danh sách và thử lại." };
+  }
+  try {
+    if (!await updateProductStatus(id, status as ProductStatus, updatedAt)) {
+      return { error: "Sản phẩm đã thay đổi. Tải lại danh sách và thử lại." };
+    }
+  } catch {
+    return { error: "Chưa cập nhật được trạng thái sản phẩm." };
+  }
+  updateTag(publicProductTag);
+  revalidatePath("/quan-tri");
+  revalidatePath("/quan-tri/san-pham");
+  revalidatePath("/");
+  revalidatePath("/san-pham");
+  revalidatePath("/san-pham/[slug]", "page");
+  revalidatePath("/sitemap.xml");
+  return { success: true, message: status === "published" ? "Đã bật công khai sản phẩm." : "Đã ẩn sản phẩm." };
+}
+
+export async function publishAllDraftProductsAction(_state: ActionResult): Promise<ActionResult> {
+  await requireAdmin();
+  try {
+    const count = await publishAllDraftProducts();
+    updateTag(publicProductTag);
+    revalidatePath("/quan-tri");
+    revalidatePath("/quan-tri/san-pham");
+    revalidatePath("/");
+    revalidatePath("/san-pham");
+    revalidatePath("/sitemap.xml");
+    return { success: true, message: count > 0 ? `Đã bật công khai ${count} sản phẩm nháp.` : "Không còn sản phẩm nháp nào." };
+  } catch {
+    return { error: "Chưa xuất bản được danh sách nháp. Vui lòng thử lại." };
+  }
 }
 
 export async function deleteProductAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
@@ -192,6 +238,7 @@ export async function deleteProductAction(_state: ActionResult, form: FormData):
   }
 
   updateTag(publicProductTag);
+  revalidatePath("/quan-tri");
   revalidatePath("/quan-tri/san-pham");
   revalidatePath("/");
   revalidatePath("/san-pham");
@@ -210,10 +257,15 @@ export async function updateLeadAction(_state: ActionResult, form: FormData): Pr
   await requireAdmin();
   const id = field(form, "id");
   const status = field(form, "status");
+  const hasNotes = form.has("notes");
+  const notes = hasNotes ? field(form, "notes") : undefined;
   if (!uuid.test(id) || !Object.hasOwn(leadStatuses, status)) return { error: "Yêu cầu hoặc trạng thái không hợp lệ." };
+  if (notes !== undefined && notes.length > 1000) return { error: "Ghi chú nội bộ tối đa 1.000 ký tự." };
   try {
-    await changeLeadStatus(id, status as LeadStatus);
+    await changeLeadStatus(id, status as LeadStatus, notes);
+    revalidatePath("/quan-tri");
     revalidatePath("/quan-tri/yeu-cau");
+    revalidatePath(`/quan-tri/yeu-cau/${id}`);
     return { success: true };
   } catch {
     return { error: "Chưa cập nhật được trạng thái. Vui lòng thử lại." };

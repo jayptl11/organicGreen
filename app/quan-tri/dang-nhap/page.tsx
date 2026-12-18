@@ -11,7 +11,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const query = await searchParams;
   const next = safeAdminNext(param(query, "next"));
   const expired = param(query, "het-phien") === "1";
-  if (await adminSession()) redirect(next || "/quan-tri/san-pham");
+  if (await adminSession()) redirect(next || "/quan-tri");
   const configured = localDemo() || Boolean(supabaseConnection());
   return <div className="wrap page">
     <section className="detail-panel login-panel">

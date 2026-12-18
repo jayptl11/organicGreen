@@ -6,7 +6,7 @@ import { requireAdmin } from "./auth";
 import { serviceDatabase, publicDatabase } from "./supabase";
 import {
   demoAddLead, demoDeleteProduct, demoImportProducts, demoLead, demoLeads, demoListProducts, demoProduct,
-  demoSaveProduct, demoUpdateLead, demoUploadPath,
+  demoPublishAllDraftProducts, demoSaveProduct, demoUpdateLead, demoUpdateProductStatus, demoUploadPath,
 } from "./local-store";
 import { imageFile, productSlug } from "./validation";
 
@@ -40,7 +40,7 @@ export async function publishedProduct(slug: string) {
   return data as Product | null;
 }
 
-type AdminProductRow = Pick<Product, "id" | "code" | "name" | "category" | "status" | "updated_at" | "deleted_at">;
+type AdminProductRow = Pick<Product, "id" | "slug" | "code" | "name" | "category" | "status" | "image_url" | "updated_at" | "deleted_at">;
 
 export async function productsForAdmin(filters: { category: string; status: string; search: string; offset: number; limit: number }): Promise<AdminProductRow[]> {
   const session = await requireAdmin();
@@ -52,7 +52,52 @@ export async function productsForAdmin(filters: { category: string; status: stri
     p_category: category || null, p_status: status || null, p_term: term, p_offset: offset, p_limit: limit,
   });
   if (error) throw error;
-  return data as AdminProductRow[];
+  const rows = data as AdminProductRow[];
+  if (!rows.length) return rows;
+  const { data: extras } = await session.db.from("products").select("id,slug,image_url").in("id", rows.map((row) => row.id));
+  const byId = new Map((extras ?? []).map((entry) => [String(entry.id), entry]));
+  return rows.map((row) => {
+    const extra = byId.get(row.id);
+    return { ...row, slug: extra?.slug ?? row.slug ?? "", image_url: extra?.image_url ?? row.image_url ?? null };
+  });
+}
+
+export async function productsCountForAdmin(filters: { category: string; status: string; search: string }) {
+  const session = await requireAdmin();
+  const { category, status, search } = filters;
+  const term = dupeKey(search);
+  if (session.demo) {
+    return demoListProducts(false).filter(item => !item.deleted_at && (!category || category === item.category) &&
+      (!status || status === item.status) && dupeKey(`${item.name} ${item.code}`).includes(term)).length;
+  }
+  if (!term) {
+    let query = session.db.from("products").select("id", { count: "exact", head: true }).is("deleted_at", null);
+    if (category) query = query.eq("category", category);
+    if (status) query = query.eq("status", status);
+    const { count, error } = await query;
+    if (!error && typeof count === "number") return count;
+  }
+  return null;
+}
+
+export async function updateProductStatus(id: string, status: ProductStatus, updatedAt: string) {
+  const session = await requireAdmin();
+  if (session.demo) return demoUpdateProductStatus(id, status, updatedAt);
+  const { data, error } = await session.db.from("products")
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq("id", id).eq("updated_at", updatedAt).is("deleted_at", null).select("id").maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export async function publishAllDraftProducts() {
+  const session = await requireAdmin();
+  if (session.demo) return demoPublishAllDraftProducts();
+  const { data, error } = await session.db.from("products")
+    .update({ status: "published", updated_at: new Date().toISOString() })
+    .eq("status", "draft").is("deleted_at", null).select("id");
+  if (error) throw error;
+  return data?.length ?? 0;
 }
 
 export async function importProductMatches(codes: string[]): Promise<Pick<Product, "code" | "deleted_at">[]> {
@@ -206,10 +251,11 @@ export async function leadForAdmin(id: string) {
   return data as Lead | null;
 }
 
-export async function changeLeadStatus(id: string, status: LeadStatus) {
+export async function changeLeadStatus(id: string, status: LeadStatus, notes?: string) {
   const session = await requireAdmin();
-  if (session.demo) return demoUpdateLead(id, status);
-  const { error } = await session.db.from("leads").update({ status }).eq("id", id).select("id").single();
+  if (session.demo) return demoUpdateLead(id, status, notes);
+  const patch = notes !== undefined ? { status, notes } : { status };
+  const { error } = await session.db.from("leads").update(patch).eq("id", id).select("id").single();
   if (error) throw error;
 }
 

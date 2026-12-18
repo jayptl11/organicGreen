@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { AIProviderError, callCompatibleAI } from "./ai-provider";
-import { canGenerateImage, modelIdPattern, type AIConnection, type AvailableModel } from "./ai-connections";
+import { canGenerateImage, isOpenRouter, modelIdPattern, openRouterBaseURL, type AIConnection, type AvailableModel } from "./ai-connections";
 
 const cloudflare = "https://api.cloudflare.com/client/v4/accounts";
 const gemini = "https://generativelanguage.googleapis.com";
@@ -38,7 +38,7 @@ async function readJSON(url: string, keyHeaders: HeadersInit, signal: AbortSigna
 }
 
 type CatalogueRow = { id?: string; name?: string; displayName?: string; display_name?: string; shutdown_date?: string;
-  output_modalities?: string[]; supportedGenerationMethods?: string[]; task?: { name?: string } };
+  output_modalities?: string[]; architecture?: { output_modalities?: string[] }; supportedGenerationMethods?: string[]; task?: { name?: string } };
 type CataloguePage = { data?: CatalogueRow[]; models?: CatalogueRow[]; result?: CatalogueRow[];
   has_more?: boolean; last_id?: string; nextPageToken?: string; success?: boolean; result_info?: { total_pages?: number } };
 
@@ -48,7 +48,16 @@ export async function loadProviderModels(connection: Pick<AIConnection, "provide
   const bearer = { Authorization: `Bearer ${key}` };
   const rows: CatalogueRow[] = [];
   const get = async (url: string, headers: HeadersInit) => await readJSON(url, headers, signal, 1_500_000) as CataloguePage;
-  if (provider === "compatible") {
+  const router = isOpenRouter(connection);
+  const routerImages = new Set<string>();
+  if (router) {
+    const [textCatalogue, imageCatalogue] = await Promise.all([
+      readJSON(`${openRouterBaseURL}/models`, bearer, signal, 4_000_000) as Promise<CataloguePage>,
+      get(`${openRouterBaseURL}/images/models`, bearer),
+    ]);
+    rows.push(...(textCatalogue.data ?? []), ...(imageCatalogue.data ?? []));
+    for (const row of imageCatalogue.data ?? []) if (row.id) routerImages.add(row.id);
+  } else if (provider === "compatible") {
     rows.push(...((await callCompatibleAI(base_url, key, signal) as CataloguePage).data ?? []));
   } else {
     let cursor = "";
@@ -82,9 +91,10 @@ export async function loadProviderModels(connection: Pick<AIConnection, "provide
   for (const row of rows) {
     const id = provider === "cloudflare" ? row.name ?? row.id : row.id ?? row.name?.replace(/^models\//, "");
     if (!id || !modelIdPattern.test(id) || (row.shutdown_date && Date.parse(row.shutdown_date) <= Date.now())) continue;
-    const image = canGenerateImage(provider, id);
+    const image = canGenerateImage(connection, id) && (!router || routerImages.has(id));
     const text = !image && provider !== "cloudflare" &&
-      (provider === "gemini" ? Boolean(row.supportedGenerationMethods?.includes("generateContent")) :
+      (router ? Boolean((row.architecture?.output_modalities ?? row.output_modalities)?.includes("text")) :
+        provider === "gemini" ? Boolean(row.supportedGenerationMethods?.includes("generateContent")) :
         provider === "openai" ? /^(gpt-|o[134]|chatgpt-)/.test(id) && !/audio|image|realtime|transcribe|tts|search/.test(id) :
           provider === "deepseek" ? row.output_modalities?.includes("text") ?? true : true);
     if (text || image) models.set(id, { id, name: (row.displayName ?? row.display_name ?? row.name ?? id).slice(0, 160), text, image });
@@ -92,8 +102,8 @@ export async function loadProviderModels(connection: Pick<AIConnection, "provide
   return [...models.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function generateCommunityImage(connection: Pick<AIConnection, "provider" | "account_id">, key: string, model: string, prompt: string) {
-  if (!canGenerateImage(connection.provider, model)) throw new AIProviderError(400, "AI_IMAGE_MODEL");
+export async function generateCommunityImage(connection: Pick<AIConnection, "provider" | "account_id" | "base_url">, key: string, model: string, prompt: string) {
+  if (!canGenerateImage(connection, model)) throw new AIProviderError(400, "AI_IMAGE_MODEL");
   const signal = AbortSignal.timeout(70_000);
   const bearer = { Authorization: `Bearer ${key}` };
   const maxResponse = 16 * 1024 * 1024;
@@ -106,6 +116,10 @@ export async function generateCommunityImage(connection: Pick<AIConnection, "pro
     const payload = await readJSON(`${cloudflare}/${connection.account_id}/ai/run/${model}`, bearer, signal, maxResponse, form) as
       { success?: boolean; result?: { image?: string } };
     if (payload.success !== false) image = payload.result?.image;
+  } else if (isOpenRouter(connection)) {
+    const payload = await readJSON(`${openRouterBaseURL}/images`, bearer, signal, maxResponse,
+      { model, prompt, aspect_ratio: "1:1" }) as { data?: { b64_json?: string }[] };
+    image = payload.data?.[0]?.b64_json;
   } else if (connection.provider === "openai") {
     const payload = await readJSON("https://api.openai.com/v1/images/generations", bearer, signal, maxResponse,
       { model, prompt, size: "1024x1024", n: 1, output_format: "jpeg" }) as { data?: { b64_json?: string }[] };

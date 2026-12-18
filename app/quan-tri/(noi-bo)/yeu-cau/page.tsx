@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RotateCcw } from "lucide-react";
+import { QuickLeadStatusForm } from "@/components/admin-forms";
 import { dateInVietnam, leadStatuses, param, type LeadStatus, type Query } from "@/lib/catalog";
 import { leadsPageForAdmin } from "@/lib/data";
 
@@ -28,8 +30,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   return <>
     <div className="section-heading">
-      <h1>Yêu cầu tư vấn</h1>
-      <span className="tag">{total} yêu cầu</span>
+      <div className="admin-page-heading-copy">
+        <div className="admin-heading-title-row">
+          <h1>Yêu cầu tư vấn</h1>
+          <span className="admin-count-pill" role="status">{total} yêu cầu</span>
+        </div>
+        <p className="dim">Theo dõi khách hàng để lại số điện thoại và cập nhật trạng thái chăm sóc.</p>
+      </div>
     </div>
     <nav className="filters" aria-label="Trạng thái yêu cầu">
       <Link className={"chip" + (!status ? " active" : "")} href={leadsHref({ q })}>Tất cả</Link>
@@ -42,24 +49,35 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <input name="q" type="search" defaultValue={q} placeholder="Nhập họ tên, số điện thoại, mã sản phẩm…" maxLength={120} />
       </label>
       <button className="button">Lọc</button>
-      {(status || q) && <Link className="inline-link" href="/quan-tri/yeu-cau">Xóa bộ lọc</Link>}
     </form>
+    <div className="admin-list-meta">
+      <p className="dim">
+        {leads.length ? <>Hiển thị <strong>{start}–{end}</strong> trong tổng số <strong>{total}</strong> yêu cầu</> : "Không có yêu cầu phù hợp"}
+      </p>
+      <div className="admin-list-meta-right">
+        {(status || q) && <Link className="admin-reset-filter" href="/quan-tri/yeu-cau"><RotateCcw size={14} aria-hidden="true" /> Xóa bộ lọc</Link>}
+        {totalPages > 1 && <span className="admin-page-indicator">Trang {page} / {totalPages}</span>}
+      </div>
+    </div>
     {leads.length ? <>
-      <p className="dim">Hiển thị {start}–{end} trong tổng số {total} yêu cầu.</p>
       <div className="table-wrap"><table>
-        <thead><tr><th scope="col">Họ tên</th><th scope="col">Điện thoại</th><th scope="col">Sản phẩm quan tâm</th>
+        <thead><tr><th scope="col">Khách hàng</th><th scope="col">Điện thoại</th><th scope="col">Sản phẩm quan tâm</th>
           <th scope="col">Thời gian gửi</th><th scope="col">Trạng thái</th></tr></thead>
         <tbody>{leads.map((lead) => <tr key={lead.id}>
-          <td><Link className="inline-link" href={"/quan-tri/yeu-cau/" + lead.id}>{lead.name}</Link></td>
+          <td>
+            <Link className="inline-link" href={"/quan-tri/yeu-cau/" + lead.id}><strong>{lead.name}</strong></Link>
+            {lead.notes && <p className="dim moderation-excerpt">Ghi chú: {lead.notes.slice(0, 90)}{lead.notes.length > 90 ? "…" : ""}</p>}
+          </td>
           <td><a className="inline-link" href={`tel:${lead.phone.replace(/[^\d+]/g, "")}`}>{lead.phone}</a></td>
-          <td>{lead.product_label || "—"}</td>
-          <td>{dateInVietnam(lead.created_at)}</td><td><span className="tag">{leadStatuses[lead.status]}</span></td>
+          <td>{lead.product_id ? <Link className="inline-link" href={`/quan-tri/san-pham/${lead.product_id}`}>{lead.product_label || "Xem sản phẩm"}</Link> : (lead.product_label || "—")}</td>
+          <td>{dateInVietnam(lead.created_at)}</td>
+          <td><QuickLeadStatusForm key={`${lead.id}-${lead.status}`} lead={{ id: lead.id, status: lead.status }} /></td>
         </tr>)}</tbody>
       </table></div>
-      {totalPages > 1 && <nav className="pagination" aria-label="Phân trang yêu cầu tư vấn">
-        {page > 1 ? <Link className="button outline" href={leadsHref({ status, q, page: page - 1 })}>← Trang trước</Link> : <span />}
-        <span className="dim">Trang {page} / {totalPages}</span>
-        {page < totalPages ? <Link className="button outline" href={leadsHref({ status, q, page: page + 1 })}>Trang sau →</Link> : <span />}
+      {totalPages > 1 && <nav className="pager filters admin-pager" aria-label="Phân trang yêu cầu tư vấn">
+        {page > 1 && <Link className="chip" href={leadsHref({ status, q, page: page - 1 })}>← Trang trước</Link>}
+        <span className="og-page-count">Trang {page} / {totalPages}</span>
+        {page < totalPages && <Link className="chip" href={leadsHref({ status, q, page: page + 1 })}>Trang sau →</Link>}
       </nav>}
     </> : <div className="empty admin-panel"><p>{q ? "Không tìm thấy yêu cầu khớp từ khóa." : "Chưa có yêu cầu ở trạng thái này."}</p></div>}
   </>;

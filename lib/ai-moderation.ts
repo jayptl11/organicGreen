@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { publicCommunityFeedTag, publicCommunityJournalTag } from "./public-community-cache";
 import type { AIReview, ReviewKind, ReviewVerdict } from "./ai-config";
+import { supportsVideoInput } from "./ai-connections";
 import { askAI, type AIMedia } from "./ai-provider";
 import { decryptAIKey, localAIStore, localAITransaction, localIncrement, localUsage, readAISettings, usageWindows, type StoredAISettings } from "./ai-store";
 import { communityVideoBucket, communityVideoFilename, communityVideoLimit, type CommunityPost } from "./community";
@@ -143,7 +144,7 @@ export async function runAIReview(target: Target, retry = false) {
   let failed = false;
   try {
     const content = post?.pending;
-    if (content?.video || (content?.video_file && (config.provider !== "gemini" || !config.capabilities.video)) ||
+    if (content?.video || (content?.video_file && (!supportsVideoInput(config) || !config.capabilities.video)) ||
       (content?.images.length && !config.capabilities.images)) {
       result = { verdict: "review", reason: "Model hiện tại chưa kiểm tra được toàn bộ tệp đính kèm." };
     } else result = await classify(config, content ? [content.title, content.body].filter(Boolean).join("\n") : String(comment), post ? await mediaFor(post) : []);

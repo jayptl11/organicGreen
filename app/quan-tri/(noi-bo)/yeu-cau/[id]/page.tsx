@@ -9,6 +9,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   if (!uuid.test(id)) notFound();
   const lead = await leadForAdmin(id);
   if (!lead) notFound();
+  const cleanTel = lead.phone.replace(/[^\d+]/g, "");
   return <>
     <Link href="/quan-tri/yeu-cau" className="inline-link">← Yêu cầu tư vấn</Link>
     <h1>{lead.name}</h1>
@@ -16,13 +17,23 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       <section className="detail-panel">
         <h2>Thông tin yêu cầu</h2>
         <dl className="lead-facts">
-          <div><dt>Điện thoại</dt><dd><a className="inline-link" href={"tel:" + lead.phone}>{lead.phone}</a></dd></div>
+          <div><dt>Điện thoại</dt><dd><a className="inline-link" href={`tel:${cleanTel}`}>{lead.phone}</a></dd></div>
           <div><dt>Thời gian gửi</dt><dd>{dateInVietnam(lead.created_at)}</dd></div>
-          <div><dt>Sản phẩm quan tâm</dt><dd>{lead.product_label || "—"}</dd></div>
+          <div>
+            <dt>Sản phẩm quan tâm</dt>
+            <dd>
+              {lead.product_id
+                ? <Link className="inline-link" href={`/quan-tri/san-pham/${lead.product_id}`}>{lead.product_label || "Xem sản phẩm"}</Link>
+                : (lead.product_label || "—")}
+            </dd>
+          </div>
           <div><dt>Lời nhắn</dt><dd>{lead.message || "—"}</dd></div>
         </dl>
       </section>
-      <section className="detail-panel"><h2>Xử lý yêu cầu</h2><LeadStatusForm lead={{ id: lead.id, status: lead.status }} /></section>
+      <section className="detail-panel">
+        <h2>Xử lý yêu cầu</h2>
+        <LeadStatusForm lead={{ id: lead.id, status: lead.status, notes: lead.notes }} />
+      </section>
     </div>
   </>;
 }

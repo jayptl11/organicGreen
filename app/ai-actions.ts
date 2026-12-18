@@ -17,6 +17,7 @@ import { field } from "@/lib/validation";
 import { serviceDatabase } from "@/lib/supabase";
 import { chatReplySchema, parseModelReply } from "@/lib/ai-chat-evidence";
 import { assignChatConnection, readAIConnection } from "@/lib/ai-connection-store";
+import { supportsVideoInput } from "@/lib/ai-connections";
 
 export type AIConfigFeedback = { error?: string; message?: string; saved?: boolean };
 const aiDocumentBucket = "og-ai-document-uploads";
@@ -65,7 +66,7 @@ async function verifyConnection(values: AIConfiguration, key: string) {
 
 export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {
   const admin = await requireAdmin();
-  const provider = field(form, "provider");
+  const provider = field(form, "provider") as AIProvider;
   const model = field(form, "model");
   const mode = field(form, "moderation_mode");
   const connectionId = field(form, "connection_id");
@@ -87,9 +88,9 @@ export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Pr
     const connection = connectionId ? await readAIConnection(connectionId) : null;
     if (connectionId && (!connection || connection.provider !== provider)) return { error: "Chọn lại kết nối AI." };
     const base = connection?.base_url ?? (provider === "compatible" ? compatibleBaseURL(field(form, "base_url")) : "");
-    const video = provider === "gemini" && field(form, "video") === "1";
+    const video = supportsVideoInput({ provider, base_url: base }) && field(form, "video") === "1";
     const images = field(form, "images") === "1" && (provider !== "deepseek" || model !== deepSeekModels.pro);
-    const values: AIConfiguration = { provider: provider as AIProvider, model, base_url: base,
+    const values: AIConfiguration = { provider, model, base_url: base,
       capabilities: { images: video || images, video, chatJSON: current?.capabilities.chatJSON }, chat_enabled: field(form, "chat_enabled") === "1",
       moderation_mode: mode as ModerationMode, chat_daily_limit: chatLimit, moderation_daily_limit: moderationLimit };
     const providerChanged = !current || current.provider !== provider || current.base_url !== base;
@@ -177,7 +178,7 @@ export async function manageAIDocumentAction(_state: AIConfigFeedback, form: For
   try {
     if (!await changeAIDocument(id, intent)) return { error: "Không tìm thấy tài liệu." };
     revalidatePath("/quan-tri/ai");
-    const message = { enable: "Đã bật tài liệu.", disable: "Đã tắt tài liệu.", delete: "Đã xoá tài liệu." };
+    const message = { enable: "Đã bật tài liệu.", disable: "Đã tắt tài liệu.", delete: "Đã xóa tài liệu." };
     return { message: message[intent] };
   } catch {
     return { error: "Chưa cập nhật được tài liệu. Hãy thử lại." };

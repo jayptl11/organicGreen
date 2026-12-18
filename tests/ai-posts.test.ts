@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { generateCommunityImage, loadProviderModels, connectionError } from "@/lib/ai-connection-provider";
-import { fluxModel } from "@/lib/ai-connections";
+import { fluxModel, openRouterBaseURL } from "@/lib/ai-connections";
 import { isDailyPostDue, vietnamDate, type AIPostRun, type AIPostSettings } from "@/lib/ai-post-config";
 import { parseWritingDraft, nextPostSubject } from "@/lib/ai-post-generation";
 import { readAIConnection } from "@/lib/ai-connection-store";
@@ -29,6 +29,7 @@ vi.mock("@/lib/ai-post-store", () => ({
 vi.mock("@/lib/ai-provider", async original => ({ ...await original<typeof import("@/lib/ai-provider")>(), askAI: vi.fn() }));
 
 const cloud = { provider: "cloudflare" as const, base_url: "", account_id: "a".repeat(32) };
+const router = { provider: "compatible" as const, base_url: openRouterBaseURL, account_id: "" };
 const source = { id: "1", title: "Giới thiệu Organic Green", text: "Organic Green cung cấp thức ăn chăn nuôi." };
 const modelReply = {
   title: "Tìm thức ăn chăn nuôi cùng Organic Green", body: "Organic Green cung cấp thức ăn chăn nuôi. Bạn có thể tham khảo danh mục sản phẩm của Organic Green.",
@@ -51,6 +52,36 @@ afterEach(() => {
 });
 
 describe("AI post provider integration", () => {
+  it("lists OpenRouter text models and supported image models from their own catalogues", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ data: [
+      { id: "google/gemini-3.1-flash-lite", architecture: { output_modalities: ["text"] } },
+      { id: "google/gemini-3.1-flash-lite-image", architecture: { output_modalities: ["image", "text"] } },
+    ] })).mockResolvedValueOnce(Response.json({ data: [
+      { id: "google/gemini-3.1-flash-lite-image", name: "Nano Banana 2 Lite" },
+      { id: "unintegrated/image" },
+    ] }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(loadProviderModels(router, "token")).resolves.toEqual([
+      { id: "google/gemini-3.1-flash-lite", name: "google/gemini-3.1-flash-lite", text: true, image: false },
+      { id: "google/gemini-3.1-flash-lite-image", name: "Nano Banana 2 Lite", text: false, image: true },
+    ]);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`${openRouterBaseURL}/models`, `${openRouterBaseURL}/images/models`]);
+  });
+
+  it("calls the OpenRouter image endpoint and keeps other compatible endpoints isolated", async () => {
+    const model = "openai/gpt-image-2.5-flare";
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ data: [{ b64_json: (await photo()).toString("base64") }] }));
+    vi.stubGlobal("fetch", fetcher);
+    const image = await generateCommunityImage(router, "token", model, "A farm supply room");
+    expect(fetcher.mock.calls[0][0]).toBe(`${openRouterBaseURL}/images`);
+    expect(new Headers(fetcher.mock.calls[0][1].headers).get("authorization")).toBe("Bearer token");
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ model, prompt: "A farm supply room", aspect_ratio: "1:1" });
+    expect(image.type).toBe("image/jpeg");
+    await expect(generateCommunityImage({ ...router, base_url: "https://example.test/v1" }, "token", model, "A farm supply room"))
+      .rejects.toThrow("AI_IMAGE_MODEL");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("lists only implemented Cloudflare image models and follows catalogue pagination", async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ success: true, result_info: { total_pages: 2 }, result: [
       { name: "@cf/black-forest-labs/flux-2-klein-9b" },

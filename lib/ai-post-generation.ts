@@ -3,6 +3,18 @@ import type { AIPostDraft } from "./ai-post-config";
 import { maskChatIdentifiers } from "./chat-privacy";
 
 export type WritingSource = { id: string; title: string; text: string };
+export const writingDraftSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "body", "imagePrompt", "evidence"],
+  properties: {
+    title: { type: "string" }, body: { type: "string" }, imagePrompt: { type: "string" },
+    evidence: { type: "array", items: {
+      type: "object", additionalProperties: false, required: ["id", "quote"],
+      properties: { id: { type: "string" }, quote: { type: "string" } },
+    } },
+  },
+};
 const unsupported = /\b(gia ban|bao gia|don gia|chi phi|lieu luong|lieu dung|dieu tri|chua benh|phong benh|cam ket|bao dam|tang trong|giam ty le|giam tu vong)\b/;
 const normalized = (text: string) => text.normalize("NFC").replace(/\s+/gu, " ").trim();
 const numbers = (text: string) => text.match(/(?<![\p{L}\p{N}])\d+(?:[.,]\d+)*(?![\p{L}\p{N}])/gu) ?? [];
@@ -12,7 +24,8 @@ export function parseWritingDraft(raw: string, sources: WritingSource[]): AIPost
     title?: string; body?: string; imagePrompt?: string; evidence?: { id: string; quote: string }[];
   };
   if (!value || typeof value.title !== "string" || typeof value.body !== "string" || typeof value.imagePrompt !== "string" ||
-    !Array.isArray(value.evidence) || !value.evidence.length || value.evidence.length > 4) throw new Error("AI_POST_INVALID");
+    !Array.isArray(value.evidence) || value.evidence.length > 4) throw new Error("AI_POST_INVALID");
+  if (!value.evidence.length) throw new Error("AI_POST_EVIDENCE");
   const draft = { title: normalized(value.title), body: value.body.normalize("NFC").trim(),
     imagePrompt: normalized(value.imagePrompt), sources: [] as string[] };
   const article = `${draft.title}\n${draft.body}`;

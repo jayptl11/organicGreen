@@ -41,7 +41,7 @@ export async function saveAIPostSettingsAction(_state: Feedback, form: FormData)
     if ((writer_id || mode !== "off") && (!writer?.encrypted_key || writer.provider === "cloudflare")) {
       return { error: "Chọn kết nối có model viết chữ hoặc lưu cấu hình chat trước." };
     }
-    if ((image_id || mode !== "off") && (!image || !canGenerateImage(image.provider, image_model))) {
+    if ((image_id || mode !== "off") && (!image || !canGenerateImage(image, image_model))) {
       return { error: "Chọn kết nối và model tạo ảnh được hỗ trợ." };
     }
     if (!await saveAIPostSettings({ mode, run_time, topic, subjects, writer_id, writer_model, image_id, image_model, revision })) {

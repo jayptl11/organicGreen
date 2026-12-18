@@ -15,8 +15,13 @@ const reasons = { missing_data: "Thiếu dữ liệu", missing_feed: "Chưa có 
 async function Unanswered() {
   const questions = await listUnanswered().catch(() => null);
   return <section className="detail-panel admin-panel">
-    <h2>Câu hỏi chưa trả lời được</h2>
-    <p className="dim">Hiển thị tối đa 50 câu gần nhất trong 30 ngày. Số điện thoại, email và đường dẫn được che trước khi lưu.</p>
+    <div className="section-heading">
+      <div>
+        <h2>Câu hỏi chưa trả lời được</h2>
+        <p className="dim">Hiển thị tối đa 50 câu gần nhất trong 30 ngày. Số điện thoại, email và đường dẫn được che trước khi lưu.</p>
+      </div>
+      <Link className="button outline" href="/quan-tri/ai#tai-lieu-ai">Bổ sung tài liệu cho chatbox →</Link>
+    </div>
     {questions === null ? <p>Chưa tải được câu hỏi.</p> : questions.length === 0 ? <p>Chưa có câu hỏi nào.</p> :
       <ul className="ai-unanswered-list">{questions.map(({ id, question, reason, created_at }) => <li key={id}>
         <p>{question}</p><small className="dim">{reasons[reason]} · {dateInVietnam(created_at)}</small>
@@ -33,7 +38,7 @@ async function Sessions({ page }: { page: number }) {
     <p className="dim">Lịch sử theo tài khoản. Số điện thoại, email và đường dẫn được che trước khi lưu.</p>
     {result.sessions.length === 0 ? <p>Chưa có cuộc chat nào trên trang này.</p> : <ul className="ai-unanswered-list">{result.sessions.map((item) => <li key={item.id}>
       <Link className="inline-link" href={`${root}?phien=${item.id}${page > 1 ? `&trang=${page}` : ""}`}>{item.title}</Link>
-      <p className="dim"><small>{item.displayName || `Tài khoản ${item.user_id.slice(0, 8)}`} · {dateInVietnam(item.updated_at)}</small></p>
+      <p className="dim"><small>{item.displayName || `Khách hàng #${item.user_id.slice(0, 6)}`} · {dateInVietnam(item.updated_at)}</small></p>
     </li>)}</ul>}
     {(page > 1 || result.hasMore) && <nav className="pager filters" aria-label="Trang lịch sử chat">
       {page > 1 && <Link className="chip" href={pageUrl(page - 1)}>← Trang trước</Link>}

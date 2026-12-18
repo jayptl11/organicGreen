@@ -103,10 +103,21 @@ export function localPartners() {
 }
 
 export function localApplyAsPartner(input: PartnerApplicationInput) {
-  db().prepare(`insert into partner_applications (id, email, display_name, phone, farm_name, created_at)
-    select ?, ?, ?, ?, ?, ? where not exists (select 1 from partners where email = ?)
-    on conflict (email) do nothing`)
-    .run(randomUUID(), input.email, input.display_name, input.phone, input.farm_name, now(), input.email);
+  transaction((database) => {
+    if (database.prepare("select 1 from partners where email = ?").get(input.email)) return;
+    const existing = database.prepare("select id, status from partner_applications where email = ?").get(input.email) as { id: string; status: string } | undefined;
+    if (existing) {
+      if (existing.status === "declined") {
+        database.prepare(`update partner_applications set display_name = ?, phone = ?, farm_name = ?, status = 'pending',
+          created_at = ?, reviewed_at = null where id = ? and status = 'declined'`)
+          .run(input.display_name, input.phone, input.farm_name, now(), existing.id);
+      }
+      return;
+    }
+    database.prepare(`insert into partner_applications (id, email, display_name, phone, farm_name, created_at)
+      values (?, ?, ?, ?, ?, ?)`)
+      .run(randomUUID(), input.email, input.display_name, input.phone, input.farm_name, now());
+  });
 }
 
 export function localPartnerApplications() {
@@ -114,9 +125,10 @@ export function localPartnerApplications() {
     order by reviewed_at is not null, created_at desc limit 100`).all() as PartnerApplication[];
 }
 
-export function localReviewPartnerApplication(id: string, status: "approved" | "declined", retry: boolean) {
+export function localReviewPartnerApplication(id: string, status: "approved" | "declined", retry: boolean, allowDeclined = false) {
   if (retry) return db().prepare("select * from partner_applications where id = ? and status = 'approved'").get(id) as PartnerApplication | undefined;
-  return db().prepare(`update partner_applications set status = ?, reviewed_at = ? where id = ? and status = 'pending'
+  const fromStatus = allowDeclined ? "status in ('pending', 'declined')" : "status = 'pending'";
+  return db().prepare(`update partner_applications set status = ?, reviewed_at = ? where id = ? and ${fromStatus}
     returning id, display_name, email, phone, farm_name, status, created_at`).get(status, now(), id) as PartnerApplication | undefined;
 }
 
@@ -157,14 +169,41 @@ export function localInvite(email: string, name: string, farmName = "", resend =
   return token;
 }
 
-export function localAcceptInvite(token: string, password: string) {
+export function localAcceptInvite(token: string, password: string, type: "invite" | "recovery" = "invite") {
   return transaction((database) => {
     const hash = digest(token);
-    const row = database.prepare("select user_id from partners where invite_hash = ? and invite_expires > ? and status = 'invited'").get(hash, Date.now());
+    const allowed = type === "recovery" ? "status in ('invited', 'active')" : "status = 'invited'";
+    const row = database.prepare(`select user_id from partners where invite_hash = ? and invite_expires > ? and ${allowed}`).get(hash, Date.now());
     if (!row) return null;
     const id = String(row.user_id);
     database.prepare("update partners set status = 'active', password = ?, invite_hash = null, invite_expires = null where user_id = ?").run(passwordHash(password), id);
     return id;
+  });
+}
+
+export function localPartnerResetToken(lookup: { email?: string; id?: string }) {
+  const token = randomBytes(32).toString("hex");
+  return transaction((database) => {
+    const row = lookup.id
+      ? database.prepare("select user_id, status from partners where user_id = ? and status = 'active'").get(lookup.id)
+      : database.prepare("select user_id, status from partners where email = ? and status = 'active'").get(lookup.email || "");
+    if (!row) return null;
+    database.prepare("update partners set invite_hash = ?, invite_expires = ? where user_id = ?")
+      .run(digest(token), Date.now() + 24 * 60 * 60 * 1000, String(row.user_id));
+    return token;
+  });
+}
+
+export function localChangePartnerPassword(id: string, currentPassword: string, newPassword: string) {
+  return transaction((database) => {
+    const row = database.prepare("select email, password from partners where user_id = ? and status = 'active'").get(id);
+    if (!row) return false;
+    const stored = typeof row.password === "string" ? row.password : null;
+    const ok = stored ? equal(passwordHash(currentPassword, stored.split(":")[0]), stored)
+      : String(row.email) === demoPartnerEmail && currentPassword === process.env.OG_DEMO_PASSWORD;
+    if (!ok) return false;
+    database.prepare("update partners set password = ? where user_id = ?").run(passwordHash(newPassword), id);
+    return true;
   });
 }
 
@@ -206,11 +245,32 @@ export function localFeed({ slug, topic, author, offset, limit }: { slug?: strin
   if (topic) { filters.push("json_extract(p.approved, '$.topic') = ?"); args.push(topic); }
   if (author) { filters.push("p.author_id = ?"); args.push(author); }
   const rows = db().prepare(`select p.id, p.slug, p.approved as content, p.published_at, p.pinned,
-    coalesce(a.display_name,'Organic Green') as author_name, case when a.status = 'active' and not a.profile_hidden then a.user_id end as author_id,
-    (select count(*) from likes l where l.post_id = p.id) as likes
+    coalesce(a.display_name,'Organic Green') as author_name,
+    case when a.status = 'active' and not a.profile_hidden then a.user_id end as author_id,
+    case when a.status = 'active' and not a.profile_hidden then a.avatar_file end as author_avatar,
+    (select count(*) from likes l where l.post_id = p.id) as likes,
+    (select count(*) from comments c where c.post_id = p.id and c.status = 'approved') as comments
     from posts p left join partners a on a.user_id = p.author_id where ${filters.join(" and ")}
     order by p.pinned desc, p.published_at desc, p.id limit ? offset ?`).all(...args, limit, offset);
   return rows.map((row) => ({ ...row, content: JSON.parse(String(row.content)), pinned: Boolean(row.pinned) }) as PublicPost);
+}
+
+export function localPartnerDeletePost(id: string, author: string, revision: number) {
+  return transaction((database) => {
+    if (localPartner(author)?.status !== "active") throw new Error("PARTNER_INACTIVE");
+    const result = database.prepare(`update posts set review_state = 'deleted', hidden = 1, pinned = 0, pending = null,
+      revision = revision + 1, updated_at = ? where id = ? and author_id = ? and revision = ? and review_state <> 'deleted'`)
+      .run(now(), id, author, revision);
+    return Boolean(result.changes);
+  });
+}
+
+export function localCommunityCounts() {
+  const database = db();
+  const pendingPosts = Number(database.prepare("select count(*) as total from posts where review_state = 'pending'").get()?.total ?? 0);
+  const pendingComments = Number(database.prepare("select count(*) as total from comments where status = 'pending'").get()?.total ?? 0);
+  const pendingApplications = Number(database.prepare("select count(*) as total from partner_applications where status = 'pending'").get()?.total ?? 0);
+  return { pendingPosts, pendingComments, pendingApplications };
 }
 
 export function localSaveGeneratedPost(id: string, slug: string, content: PostContent, publish: boolean) {

@@ -91,7 +91,7 @@ describe("QA admin password reset", () => {
     reset.set("token", "qa-recovery-fixture");
     reset.set("password", "qa-new-password");
     reset.set("confirm_password", "qa-new-password");
-    await expect(completeAdminResetAction({}, reset)).rejects.toThrow("REDIRECT:/quan-tri/san-pham");
+    await expect(completeAdminResetAction({}, reset)).rejects.toThrow("REDIRECT:/quan-tri");
     expect(auth.verifyOtp).toHaveBeenCalledWith({ type: "recovery", token_hash: "qa-recovery-fixture" });
     expect(auth.rpc).toHaveBeenCalledWith("is_og_admin");
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "qa-new-password" });

@@ -18,9 +18,18 @@ export function useObjectUrl(file: File | null) {
   return url;
 }
 
+async function hasMp4Header(file: File) {
+  try {
+    const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    return header.length >= 12 && header[4] === 0x66 && header[5] === 0x74 && header[6] === 0x79 && header[7] === 0x70;
+  } catch {
+    return true;
+  }
+}
+
 export function CommunityVideoUpload({ id, revision, initialFile, initialLink, onChange }: {
   id: string; revision: number; initialFile?: string | null; initialLink?: string | null;
-  onChange: (file: string, busy: boolean, keepLink: boolean) => void;
+  onChange: (file: string, busy: boolean, keepLink: boolean, failed?: boolean) => void;
 }) {
   const [current, setCurrent] = useState(initialFile || "");
   const [link, setLink] = useState(initialLink || "");
@@ -48,19 +57,19 @@ export function CommunityVideoUpload({ id, revision, initialFile, initialLink, o
     setSelected(null);
     setProgress(null);
     setError("");
-    onChange("", false, false);
+    onChange("", false, false, false);
   }
 
   async function upload(file: File) {
     const attempt = sequence.current;
     setError("");
     setProgress(0);
-    onChange("", true, false);
+    onChange("", true, false, false);
     function fail(message: string) {
       if (sequence.current !== attempt) return;
       setError(message);
       setProgress(null);
-      onChange("", true, false);
+      onChange("", true, false, true);
     }
     try {
       if (transfer.current) { transfer.current.start(); return; }
@@ -77,7 +86,7 @@ export function CommunityVideoUpload({ id, revision, initialFile, initialLink, o
         request.current = null;
         setCurrent(ticket.file);
         setProgress(null);
-        onChange(ticket.file, false, false);
+        onChange(ticket.file, false, false, false);
       }
       if (ticket.localUrl) {
         const xhr = new XMLHttpRequest();
@@ -126,12 +135,16 @@ export function CommunityVideoUpload({ id, revision, initialFile, initialLink, o
   return <div className="community-video-upload">
     {!selected && !current && !link && <label className="button outline community-file">
       <Film size={17} aria-hidden="true" /> Video MP4
-      <input type="file" accept="video/mp4,.mp4" aria-label="Thêm video MP4" onChange={(event) => {
+      <input type="file" accept="video/mp4,.mp4" aria-label="Thêm video MP4" onChange={async (event) => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         if (!file) return;
         if (!/\.mp4$/i.test(file.name) || file.size < 12 || file.size > communityVideoLimit) {
-          setError("Chọn video MP4 tối đa 50 MB.");
+          setError("Chọn video định dạng MP4 tối đa 50 MB.");
+          return;
+        }
+        if (!await hasMp4Header(file)) {
+          setError("Tệp này không phải định dạng MP4 hợp lệ (nếu quay từ iPhone ở định dạng MOV, hãy chuyển sang MP4 trước khi tải).");
           return;
         }
         clear();

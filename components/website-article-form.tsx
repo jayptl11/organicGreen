@@ -11,8 +11,10 @@ import {
   List,
   ListOrdered,
   Plus,
+  Redo2,
   Table,
   Trash2,
+  Undo2,
   Unlink,
   X,
 } from "lucide-react";
@@ -180,7 +182,7 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
       </div>}
       <label className="field">Tải ảnh bìa<input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
         const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void upload(file, true);
-      }} /></label>
+      }} /><small>JPG, PNG hoặc WebP, tối đa 2 MB.</small></label>
     </fieldset>
     <fieldset className="website-article-editor" disabled={pending}>
       <legend>Nội dung</legend>
@@ -192,6 +194,31 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
       }}>
         <div className="website-article-toolbar-dock">
           <div className="website-article-toolbar" role="toolbar" aria-label="Định dạng bài viết">
+            <div className="website-article-toolbar-group">
+              <button
+                type="button"
+                title="Hoàn tác (Ctrl+Z)"
+                aria-label="Hoàn tác"
+                disabled={!editor?.can().undo()}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => editor?.chain().focus().undo().run()}
+              >
+                <Undo2 size={15} strokeWidth={2} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                title="Làm lại (Ctrl+Y)"
+                aria-label="Làm lại"
+                disabled={!editor?.can().redo()}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => editor?.chain().focus().redo().run()}
+              >
+                <Redo2 size={15} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+
+            <span className="website-article-toolbar-sep" aria-hidden="true" />
+
             <div className="website-article-toolbar-group">
               <button
                 type="button"
@@ -302,6 +329,33 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
                   >
                     <Plus size={15} strokeWidth={2} aria-hidden="true" />
                     <span>Thêm hàng</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Xóa hàng hiện tại"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => editor?.chain().focus().deleteRow().run()}
+                  >
+                    <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Xóa hàng</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Thêm cột bên phải"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => editor?.chain().focus().addColumnAfter().run()}
+                  >
+                    <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Thêm cột</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Xóa cột hiện tại"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => editor?.chain().focus().deleteColumn().run()}
+                  >
+                    <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Xóa cột</span>
                   </button>
                   <button
                     type="button"

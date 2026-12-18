@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { deleteAIConnectionAction, saveAIConnectionAction, testAIModelAction } from "@/app/ai-connection-actions";
 import { aiProviders } from "@/lib/ai-config";
-import { imageModels, type AIConnection, type ConnectionProvider } from "@/lib/ai-connections";
+import { supportsImageGeneration, type AIConnection, type ConnectionProvider } from "@/lib/ai-connections";
 import { AIModelPicker } from "./ai-model-picker";
 
 export const connectionProviderLabels = { ...aiProviders, cloudflare: "Cloudflare Workers AI" } as const;
@@ -27,6 +27,7 @@ function ConnectionEditor({ connection, onSaved, onDeleted }: {
   const [testing, setTesting] = useState(false);
 
   const effectiveId = connection?.id ?? state.id ?? "";
+  const supportsImages = supportsImageGeneration({ provider, base_url: connection?.base_url ?? baseUrl });
 
   useEffect(() => {
     if (state.id) {
@@ -73,7 +74,14 @@ function ConnectionEditor({ connection, onSaved, onDeleted }: {
         </label>}
         {provider === "compatible" && <label className="field">Địa chỉ API
           <input name="base_url" type="url" required maxLength={400} value={baseUrl}
-            onChange={event => { setBaseUrl(event.target.value); setCredentialsRevision(value => value + 1); }} />
+            onChange={event => {
+              const address = event.target.value;
+              setBaseUrl(address);
+              setCredentialsRevision(value => value + 1);
+              if (!connection && !supportsImageGeneration({ provider, base_url: address })) setMode("text");
+              setModel("");
+              setResult(undefined);
+            }} />
         </label>}
         <label className="field">{provider === "cloudflare" ? "API Token" : "API key"}
           <input name="api_key" type="password" autoComplete="new-password" maxLength={1600} value={apiKey}
@@ -88,7 +96,7 @@ function ConnectionEditor({ connection, onSaved, onDeleted }: {
       {state.error && <p role="alert" className="error-message">{state.error}</p>}
       <fieldset className="ai-settings-group">
         <legend>Thử model</legend>
-        {provider !== "cloudflare" && Object.hasOwn(imageModels, provider) && <label className="field">Tác vụ thử
+        {provider !== "cloudflare" && supportsImages && <label className="field">Tác vụ thử
           <select value={mode} onChange={event => { setMode(event.target.value as typeof mode); setModel(""); setResult(undefined); }}>
             <option value="text">Tạo chữ</option><option value="image">Tạo ảnh</option>
           </select>

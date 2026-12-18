@@ -1,39 +1,68 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { Upload } from "lucide-react";
 import { manageAIDocumentAction, prepareAIDocumentUpload, setAIDocumentPublishingAction, uploadAIDocumentAction } from "@/app/ai-actions";
 import { aiDocumentInlineMaxBytes, aiDocumentMaxBytes, aiDocumentSizeError, type AIDocument } from "@/lib/ai-config";
 
 function DocumentRow({ document }: { document: AIDocument }) {
   const [state, action, pending] = useActionState(manageAIDocumentAction, {});
+  const [togglingPublic, startTogglePublic] = useTransition();
+  const [publicNotice, setPublicNotice] = useState("");
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
-    if (data.get("intent") === "delete" && !window.confirm(`Xoá tài liệu “${document.title}” khỏi kho chatbox?`)) return;
+    if (data.get("intent") === "delete" && !window.confirm(`Xóa tài liệu “${document.title}” khỏi kho chatbox?`)) return;
     startTransition(() => action(data));
   }
+
+  function togglePublicPosts() {
+    const nextAllowed = !document.allow_public_posts;
+    setPublicNotice("");
+    const data = new FormData();
+    data.set("id", document.id);
+    data.set("allow_public_posts", nextAllowed ? "1" : "0");
+    startTogglePublic(async () => {
+      try {
+        await setAIDocumentPublishingAction(data);
+        setPublicNotice(nextAllowed ? "Đã cho phép dùng tài liệu này cho Bài AI Cộng đồng." : "Đã tắt quyền dùng tài liệu này cho Bài AI Cộng đồng.");
+      } catch {
+        setPublicNotice("Chưa cập nhật được. Vui lòng thử lại.");
+      }
+    });
+  }
+
   return <li className="ai-document-row">
     <div>
       <strong>{document.title}</strong>
       <small className="dim">{document.file_name}</small>
-      <small>{document.enabled ? "Đang dùng" : "Đã tắt"}</small>
+      <small>
+        {document.enabled ? "Đang dùng cho chatbox" : "Đã tắt"}
+        {document.allow_public_posts ? " · Cho phép viết Bài AI Cộng đồng" : ""}
+      </small>
     </div>
-    <form action={action} onSubmit={submit} className="product-actions">
-      <input type="hidden" name="id" value={document.id} />
-      <button className="button outline" name="intent" value={document.enabled ? "disable" : "enable"} disabled={pending}>
-        {document.enabled ? "Tắt" : "Bật"}
-      </button>
-      <button className="button outline" name="intent" value="delete" disabled={pending}>Xoá</button>
-    </form>
-    {document.allow_public_posts !== undefined && <form action={setAIDocumentPublishingAction}>
-      <input type="hidden" name="id" value={document.id} />
-      <button className="button outline" name="allow_public_posts" value={document.allow_public_posts ? "0" : "1"}>
-        {document.allow_public_posts ? "Ngừng dùng để viết bài công khai" : "Cho phép dùng để viết bài công khai"}
-      </button>
-    </form>}
+    <div className="product-actions">
+      <form action={action} onSubmit={submit} className="product-actions">
+        <input type="hidden" name="id" value={document.id} />
+        <button className="button outline" name="intent" value={document.enabled ? "disable" : "enable"} disabled={pending || togglingPublic}>
+          {document.enabled ? "Tắt" : "Bật"}
+        </button>
+        <button className="button outline" name="intent" value="delete" disabled={pending || togglingPublic}>Xóa</button>
+      </form>
+      {document.allow_public_posts !== undefined && (
+        <button type="button" className="button outline" disabled={togglingPublic || pending} onClick={togglePublicPosts}>
+          {togglingPublic
+            ? "Đang lưu…"
+            : document.allow_public_posts
+              ? "Tắt dùng cho Bài AI Cộng đồng"
+              : "Cho phép viết Bài AI Cộng đồng"}
+        </button>
+      )}
+    </div>
     {state.error && <p className="form-message error-message" role="alert">{state.error}</p>}
     {state.message && <p className="form-message success-message" role="status">{state.message}</p>}
+    {publicNotice && <p className="form-message success-message" role="status">{publicNotice}</p>}
   </li>;
 }
 
@@ -79,15 +108,15 @@ export function AIKnowledgePanel({ documents, demo }: { documents: AIDocument[] 
   const error = uploadError || state.error;
 
   return <section className="detail-panel admin-panel ai-settings-panel">
-    <h2>Tài liệu cho chatbox</h2>
-    <p className="dim">Chatbox tra tài liệu đang bật cùng nội dung website. Chỉ tải thông tin được phép dùng để tư vấn khách.</p>
+    <h2>Tài liệu tri thức cho Chatbox AI</h2>
+    <p className="dim">Tải lên tài liệu sản phẩm, quy trình chăn nuôi hoặc chính sách bán hàng để chatbox tra cứu và trả lời khách. Chỉ tải thông tin được phép chia sẻ công khai.</p>
     {documents === null ? <p className="dim">Kho tài liệu chưa sẵn sàng.</p> : <>
       <form ref={form} action={action} onSubmit={upload} className="form">
         <div className="fields-grid ai-document-fields">
-          <label className="field">Tên nguồn hiển thị trong chat<input name="title" placeholder="Ví dụ: Hướng dẫn đổi trả" maxLength={120} required /></label>
+          <label className="field">Tên tài liệu hiển thị<input name="title" placeholder="Ví dụ: Hướng dẫn đặt hàng & giao nhận" maxLength={120} required /></label>
           <label className="field">Tệp tài liệu
             <input type="file" name="document" accept=".pdf,.docx,.txt" onChange={() => setUploadError("")} aria-describedby="ai-document-hint" required />
-            <small id="ai-document-hint">PDF có chữ, Word (.docx) hoặc TXT UTF-8, dưới 5 MB mỗi tệp.</small>
+            <small id="ai-document-hint">Chấp nhận PDF (có chữ), Word (.docx) hoặc tệp chữ (.txt), dưới 5 MB mỗi tệp.</small>
           </label>
         </div>
         {error && <p className="form-message error-message" role="alert">{error}</p>}
@@ -98,7 +127,7 @@ export function AIKnowledgePanel({ documents, demo }: { documents: AIDocument[] 
       </form>
       {documents.length ? <ul className="ai-document-list" aria-label="Tài liệu đã tải">
         {documents.map((document) => <DocumentRow key={document.id} document={document} />)}
-      </ul> : <p className="dim ai-document-list">Chưa có tài liệu.</p>}
+      </ul> : <p className="dim ai-document-list">Chưa có tài liệu nào được tải lên.</p>}
     </>}
   </section>;
 }
