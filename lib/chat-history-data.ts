@@ -5,7 +5,7 @@ import { localDemo } from "./config";
 import { localAIStore, localAITransaction } from "./ai-store";
 import type { ChatConversation } from "./ai-chat-conversation";
 import type { ChatHistorySession } from "./chat-history";
-import { chatContactAllowlist, maskChatIdentifiers } from "./chat-privacy";
+import { chatContactAllowlist, maskChatIdentifiers, maskChatSecrets } from "./chat-privacy";
 import { cleanChatMessage, type ChatDisplayMessage } from "./chat-tab-storage";
 import { readSiteContact } from "./site-content-data";
 import { randomUUID } from "node:crypto";
@@ -116,7 +116,9 @@ export async function readChatTurns(owner: string | null, id: string, limit: num
     if (error) throw error;
     rows = data as SavedChatTurn[];
   }
-  const turns = await cleanSavedTurns(rows.slice(0, limit).reverse());
+  const page = rows.slice(0, limit).reverse();
+  const turns = owner ? await cleanSavedTurns(page) : page.map(row => ({ ...row, question: maskChatSecrets(row.question),
+    reply: { ...row.reply, content: maskChatSecrets(row.reply.content) } }));
   return { session, turns, before: rows.length > limit ? turns[0].id : undefined };
 }
 
@@ -135,10 +137,10 @@ export async function readChatForReply(owner: string, id: string) {
 }
 
 export async function saveChatTurn(owner: string, id: string | undefined, turn: NewTurn): Promise<string> {
-  const question = maskChatIdentifiers(turn.question).trim().slice(0, 1000) || "[thông tin riêng]";
-  const title = question.replace(/\s+/g, " ").slice(0, 160);
-  const reply = cleanChatMessage({ ...turn.reply, content: turn.reply.content.slice(0, 1800), proof: undefined }, await readPublicContacts());
-  reply.content = reply.content.slice(0, 1800);
+  const question = maskChatSecrets(turn.question).trim().slice(0, 1000) || "[thông tin riêng]";
+  const title = maskChatIdentifiers(question).replace(/\s+/g, " ").slice(0, 160);
+  const content = maskChatSecrets(turn.reply.content).slice(0, 1800);
+  const reply = { ...cleanChatMessage({ ...turn.reply, content, proof: undefined }, await readPublicContacts()), content };
   if (localDemo()) {
     demoStore();
     return localAITransaction(db => {

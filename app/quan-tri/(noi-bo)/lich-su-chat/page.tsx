@@ -35,7 +35,7 @@ async function Sessions({ page }: { page: number }) {
   if (!result) return <div className="empty">Chưa tải được lịch sử chat.</div>;
   return <section className="detail-panel admin-panel">
     <h2>Cuộc chat đã lưu</h2>
-    <p className="dim">Lịch sử theo tài khoản. Số điện thoại, email và đường dẫn được che trước khi lưu.</p>
+    <p className="dim">Mở cuộc chat để xem nội dung, số điện thoại, email và đường dẫn. Dữ liệu đã che trong các cuộc chat cũ vẫn hiển thị như lúc lưu.</p>
     {result.sessions.length === 0 ? <p>Chưa có cuộc chat nào trên trang này.</p> : <ul className="ai-unanswered-list">{result.sessions.map((item) => <li key={item.id}>
       <Link className="inline-link" href={`${root}?phien=${item.id}${page > 1 ? `&trang=${page}` : ""}`}>{item.title}</Link>
       <p className="dim"><small>{item.displayName || `Khách hàng #${item.user_id.slice(0, 6)}`} · {dateInVietnam(item.updated_at)}</small></p>
