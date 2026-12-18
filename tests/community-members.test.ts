@@ -47,6 +47,7 @@ const user = { id: "00000000-0000-4000-8000-000000000200", email_confirmed_at: "
 const post = "00000000-0000-4000-8000-000000000201";
 const email = "member@example.test";
 const next = "/cong-dong/bai-viet/bai-mau#binh-luan";
+const registration = { email, name: "Nguyễn A", full_name: "Nguyễn Văn A", phone: "0912 345 678" };
 
 function form(fields: Record<string, string>) {
   const data = new FormData();
@@ -66,7 +67,7 @@ beforeEach(() => {
 
 it("keeps public registration unavailable until email delivery is configured", async () => {
   vi.stubEnv("OG_COMMUNITY_OTP_ENABLED", "0");
-  expect(await registerCommunityAction({}, form({ email, name: "Nguyễn A" }))).toHaveProperty("error");
+  expect(await registerCommunityAction({}, form(registration))).toHaveProperty("error");
   expect(test.signUp).not.toHaveBeenCalled();
 });
 
@@ -90,10 +91,25 @@ it("retries a password update after recovery without consuming the same code twi
   expect(test.cookies.get("og_partner_password_retry")).toBe("");
 });
 
+it.each([
+  { field: "email", value: "mail@localhost", error: "email đúng định dạng" },
+  { field: "email", value: "mail@-domain.vn", error: "email đúng định dạng" },
+  { field: "email", value: "mail..test@domain.vn", error: "email đúng định dạng" },
+  { field: "email", value: "mail@domain.123", error: "email đúng định dạng" },
+  { field: "phone", value: "091234567", error: "số điện thoại Việt Nam" },
+  { field: "phone", value: "+1 202 555 0123", error: "số điện thoại Việt Nam" },
+  { field: "phone", value: "+84 0912 345 678", error: "số điện thoại Việt Nam" },
+  { field: "full_name", value: "1234", error: "họ và tên" },
+])("does not send a signup code when $field is $value", async ({ field, value, error }) => {
+  expect(await registerCommunityAction({}, form({ ...registration, [field]: value }))).toHaveProperty("error", expect.stringContaining(error));
+  expect(test.rateLimit).not.toHaveBeenCalled();
+  expect(test.signUp).not.toHaveBeenCalled();
+});
+
 it("sends and resends a signup code without creating an invitation", async () => {
   test.signUp.mockResolvedValue({ data: { user: { identities: [{ provider: "email" }] }, session: null }, error: null });
   test.resend.mockResolvedValue({ error: null });
-  const result = await registerCommunityAction({}, form({ email: email.toUpperCase(), name: "Nguyễn A" }));
+  const result = await registerCommunityAction({}, form({ ...registration, email: email.toUpperCase() }));
   expect(result.verificationEmail).toBe(email);
   expect(test.signUp).toHaveBeenCalledWith({ email, password: expect.stringMatching(/^[a-f0-9]{48}aA1!$/),
     options: { data: { community_display_name: "Nguyễn A" } } });
@@ -107,26 +123,29 @@ it.each([
   { caseName: "an explicit duplicate", response: { data: { user: null, session: null }, error: { code: "user_already_exists" } } },
 ])("keeps the signup form visible for $caseName", async ({ response }) => {
   test.signUp.mockResolvedValue(response);
-  const result = await registerCommunityAction({}, form({ email, name: "Nguyễn A" }));
+  const result = await registerCommunityAction({}, form(registration));
   expect(result).toEqual({ error: expect.stringContaining("dùng email khác") });
   expect(test.resend).not.toHaveBeenCalled();
 });
 
-it("rejects invalid OTP and returns a verified member to the article", async () => {
-  const otp = form({ email, intent: "verify", otp: "012345", password: "test-password-2026", next });
+it("saves name and phone on successful OTP verification and returns the member to the article", async () => {
+  const otp = form({ ...registration, intent: "verify", otp: "012345", password: "test-password-2026", next });
   test.emailStatus.mockResolvedValue({ data: "pending", error: null });
   test.updateUser.mockResolvedValue({ error: null });
   test.verifyOtp.mockResolvedValueOnce({ data: {}, error: { code: "otp_expired" } })
     .mockResolvedValueOnce({ data: { user, session: {} }, error: null });
   expect(await registerCommunityAction({}, otp)).toMatchObject({ verificationEmail: email, error: expect.any(String) });
+  expect(test.updateUser).not.toHaveBeenCalled();
   await expect(registerCommunityAction({}, otp)).rejects.toThrow(next);
   expect(test.verifyOtp).toHaveBeenCalledWith({ type: "email", email, token: "012345" });
-  expect(test.updateUser).toHaveBeenCalledWith({ password: "test-password-2026" });
+  expect(test.updateUser).toHaveBeenCalledWith({ password: "test-password-2026", data: {
+    community_display_name: "Nguyễn A", community_full_name: "Nguyễn Văn A", community_contact_phone: "+84912345678",
+  } });
 });
 
 it.each(["registered", "recoverable"])("blocks a new signup and resending for a %s email before calling Auth", async (status) => {
   test.emailStatus.mockResolvedValue({ data: status, error: null });
-  expect(await registerCommunityAction({}, form({ email, name: "Nguyễn A" }))).toHaveProperty("error");
+  expect(await registerCommunityAction({}, form(registration))).toHaveProperty("error");
   expect(await registerCommunityAction({}, form({ email, intent: "resend" }))).toHaveProperty("error");
   expect(test.signUp).not.toHaveBeenCalled();
   expect(test.resend).not.toHaveBeenCalled();
@@ -134,7 +153,7 @@ it.each(["registered", "recoverable"])("blocks a new signup and resending for a 
 
 it("continues pending confirmation without signing up again", async () => {
   test.emailStatus.mockResolvedValue({ data: "pending", error: null });
-  const result = await registerCommunityAction({}, form({ email, name: "Nguyễn A" }));
+  const result = await registerCommunityAction({}, form({ ...registration, phone: "+84 912 345 678" }));
   expect(result).toMatchObject({ verificationEmail: email, message: expect.stringContaining("đang chờ xác thực") });
   expect(test.signUp).not.toHaveBeenCalled();
   expect(test.resend).not.toHaveBeenCalled();

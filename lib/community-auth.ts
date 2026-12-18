@@ -11,6 +11,7 @@ import {
 } from "./community-local";
 import { authenticatedDatabase, authenticatedUser, serviceDatabase } from "./supabase";
 import { safePartnerNext, type Partner } from "./community";
+import type { CommunityRegistrationDetails } from "./community-registration";
 
 const cookieName = "og_demo_partner";
 const fields = "user_id,email,display_name,status";
@@ -154,7 +155,7 @@ export async function sendCommunityRegistrationCode(email: string, name?: string
   return Boolean(data.user && data.user.identities?.length !== 0);
 }
 
-export async function verifyCommunityRegistrationCode(email: string, token: string, password: string) {
+export async function verifyCommunityRegistrationCode(email: string, token: string, password: string, details: CommunityRegistrationDetails) {
   const db = await authenticatedDatabase();
   if (!db) return false;
   const { data, error } = await db.auth.verifyOtp({ type: "email", email, token });
@@ -164,7 +165,11 @@ export async function verifyCommunityRegistrationCode(email: string, token: stri
     await db.auth.signOut({ scope: "local" });
     return false;
   }
-  const { error: passwordError } = await db.auth.updateUser({ password });
+  const { error: passwordError } = await db.auth.updateUser({ password, data: {
+    community_display_name: details.name,
+    community_full_name: details.fullName,
+    community_contact_phone: details.phone,
+  } });
   if (passwordError) {
     await db.auth.signOut({ scope: "local" });
     throw new Error("COMMUNITY_SIGNUP_PASSWORD_FAILED");

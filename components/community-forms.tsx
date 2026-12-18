@@ -9,6 +9,7 @@ import {
   requestPartnerResetAction, reviewPartnerApplicationAction, registerCommunityAction, type CommunityState,
 } from "@/app/community-actions";
 import { postPath, type CommunityComment, type CommunityPost, type Partner, type PartnerApplication } from "@/lib/community";
+import { registrationEmailPattern, registrationPhonePattern } from "@/lib/community-registration";
 
 const inviteStorageKey = "og_partner_invite_token";
 
@@ -111,17 +112,18 @@ export function PartnerChangePasswordForm() {
   </form>;
 }
 
+type RegistrationDraft = { name: string; fullName: string; email: string; phone: string };
+
 export function PartnerRegistrationForm({ next }: { next?: string }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [draft, setDraft] = useState<RegistrationDraft>({ name: "", fullName: "", email: "", phone: "" });
   const [version, reset] = useState(0);
-  return <RegistrationSteps key={version} next={next} name={name} email={email}
-    onNameChange={setName} onEmailChange={setEmail} onReset={() => reset(current => current + 1)} />;
+  return <RegistrationSteps key={version} next={next} draft={draft} onDraftChange={setDraft}
+    onReset={() => reset(current => current + 1)} />;
 }
 
-function RegistrationSteps({ next, name, email, onNameChange, onEmailChange, onReset }: {
-  next?: string; name: string; email: string;
-  onNameChange: (value: string) => void; onEmailChange: (value: string) => void; onReset: () => void;
+function RegistrationSteps({ next, draft, onDraftChange, onReset }: {
+  next?: string; draft: RegistrationDraft;
+  onDraftChange: (draft: RegistrationDraft) => void; onReset: () => void;
 }) {
   const [state, action, pending] = useActionState(registerCommunityAction, {});
   const [otp, setOtp] = useState("");
@@ -135,6 +137,9 @@ function RegistrationSteps({ next, name, email, onNameChange, onEmailChange, onR
   if (state.verificationEmail) return <form key="verify" action={action} className="form">
     <input type="hidden" name="email" value={state.verificationEmail} />
     <input type="hidden" name="next" value={next} />
+    <input type="hidden" name="name" value={draft.name} />
+    <input type="hidden" name="full_name" value={draft.fullName} />
+    <input type="hidden" name="phone" value={draft.phone} />
     <p className="dim">Nhập mã 6 chữ số gửi đến <strong>{state.verificationEmail}</strong> và tạo mật khẩu cho tài khoản Cộng đồng. Mã có hiệu lực trong 5 phút.</p>
     <label className="field">Mã xác thực<input name="otp" inputMode="numeric" autoComplete="one-time-code"
       pattern="[0-9]{6}" maxLength={6} required value={otp} onChange={event => setOtp(event.target.value)} /></label>
@@ -149,10 +154,21 @@ function RegistrationSteps({ next, name, email, onNameChange, onEmailChange, onR
   </form>;
   return <form key="send" action={action} className="form">
     <input type="hidden" name="next" value={next} />
+    <label className="field">Họ và tên<input name="full_name" autoComplete="name" required maxLength={100}
+      value={draft.fullName} onChange={event => onDraftChange({ ...draft, fullName: event.target.value })} /></label>
     <label className="field">Tên hiển thị<input name="name" autoComplete="nickname" required maxLength={60}
-      value={name} onChange={event => onNameChange(event.target.value)} /></label>
+      value={draft.name} onChange={event => onDraftChange({ ...draft, name: event.target.value })} />
+      <small>Tên xuất hiện khi bạn bình luận.</small>
+    </label>
     <label className="field">Email<input type="email" name="email" autoComplete="email" required maxLength={254}
-      value={email} onChange={event => onEmailChange(event.target.value)} /></label>
+      pattern={registrationEmailPattern} title="Ví dụ ten@example.com" placeholder="ten@example.com"
+      value={draft.email} onChange={event => onDraftChange({ ...draft, email: event.target.value })} /></label>
+    <label className="field">Số điện thoại<input type="tel" name="phone" autoComplete="tel" required maxLength={25}
+      pattern={registrationPhonePattern} title="Ví dụ 0912 345 678 hoặc +84 912 345 678" placeholder="0912 345 678"
+      value={draft.phone} onChange={event => onDraftChange({ ...draft, phone: event.target.value })} />
+      <small>Dùng số Việt Nam, bắt đầu bằng 0 hoặc +84.</small>
+    </label>
+    <p className="dim">Họ tên, email và số điện thoại được lưu riêng trong tài khoản.</p>
     <label hidden>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label>
     <p className="dim">Xem <Link className="inline-link" href="/chinh-sach-bao-mat">chính sách bảo mật</Link> về cách sử dụng thông tin đăng ký.</p>
     <Feedback state={state} />
