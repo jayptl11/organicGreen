@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import * as nextHeaders from "next/headers";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -127,32 +127,49 @@ export async function signOutPartner() {
   else await (await authenticatedDatabase())?.auth.signOut({ scope: "local" });
 }
 
-export async function sendCommunityRegistrationCode(email: string, details?: { name: string; password: string }) {
+export async function communityEmailStatus(email: string) {
+  const { data, error } = await serviceDatabase().rpc("og_community_email_status", { p_email: email });
+  if (error) throw error;
+  if (data === "new" || data === "pending" || data === "recoverable" || data === "registered") return data;
+  throw new Error("COMMUNITY_REGISTRATION_UNAVAILABLE");
+}
+
+export async function sendCommunityRegistrationCode(email: string, name?: string) {
   const db = await authenticatedDatabase();
   if (!db) throw new Error("COMMUNITY_REGISTRATION_UNAVAILABLE");
-  if (!details) {
+  if (!name) {
     const { error } = await db.auth.resend({ type: "signup", email });
     if (error) throw error;
-    return;
+    return true;
   }
-  const { data, error } = await db.auth.signUp({ email, password: details.password,
-    options: { data: { community_display_name: details.name } } });
+  // An unverified registration has no password known to the person who submitted it.
+  const { data, error } = await db.auth.signUp({ email, password: randomBytes(24).toString("hex") + "aA1!",
+    options: { data: { community_display_name: name } } });
   if (error) throw error;
   if (data.session) {
     await db.auth.signOut({ scope: "local" });
     throw new Error("COMMUNITY_EMAIL_CONFIRMATION_REQUIRED");
   }
+  // Supabase can return an obfuscated user with no identities for an existing confirmed email.
+  return Boolean(data.user && data.user.identities?.length !== 0);
 }
 
-export async function verifyCommunityRegistrationCode(email: string, token: string) {
+export async function verifyCommunityRegistrationCode(email: string, token: string, password: string) {
   const db = await authenticatedDatabase();
   if (!db) return false;
   const { data, error } = await db.auth.verifyOtp({ type: "email", email, token });
   if (error || !data.user?.email_confirmed_at || !data.session) return false;
   const partner = await readCommunityPartner(data.user.id);
-  if (partner?.status === "active" || (!partner && communityDisplayName(data.user.user_metadata))) return true;
-  await db.auth.signOut({ scope: "local" });
-  return false;
+  if (partner || !communityDisplayName(data.user.user_metadata)) {
+    await db.auth.signOut({ scope: "local" });
+    return false;
+  }
+  const { error: passwordError } = await db.auth.updateUser({ password });
+  if (passwordError) {
+    await db.auth.signOut({ scope: "local" });
+    throw new Error("COMMUNITY_SIGNUP_PASSWORD_FAILED");
+  }
+  return true;
 }
 
 export async function partnersForAdmin(ids?: string[]) {
@@ -179,12 +196,8 @@ export async function requestPartnerPasswordReset(email: string) {
     const token = localPartnerResetToken({ email });
     return { demo: true as const, resetLink: token ? `/cong-dong/dat-mat-khau#token_hash=${token}&type=recovery` : undefined };
   }
+  if (await communityEmailStatus(email) !== "recoverable") return { demo: false as const };
   const redirectTo = inviteRedirect();
-  const service = serviceDatabase();
-  const { data: partner, error: lookupError } = await service.from("community_partners")
-    .select("user_id,status").eq("email", email).eq("status", "active").maybeSingle();
-  if (lookupError) throw lookupError;
-  if (!partner && !communityRegistrationAvailable()) return { demo: false as const };
   const db = await authenticatedDatabase();
   if (!db) throw new Error("RESET_UNAVAILABLE");
   const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo });

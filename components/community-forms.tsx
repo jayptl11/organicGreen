@@ -121,9 +121,11 @@ function RegistrationSteps({ next, onReset }: { next?: string; onReset: () => vo
   if (state.verificationEmail) return <form key="verify" action={action} className="form">
     <input type="hidden" name="email" value={state.verificationEmail} />
     <input type="hidden" name="next" value={next} />
-    <p className="dim">Nhập mã xác thực đã gửi đến <strong>{state.verificationEmail}</strong>.</p>
+    <p className="dim">Xác thực email <strong>{state.verificationEmail}</strong> và đặt mật khẩu.</p>
     <label className="field">Mã xác thực<input name="otp" inputMode="numeric" autoComplete="one-time-code"
       pattern="[0-9]{6}" maxLength={6} required /></label>
+    <PasswordInput label="Mật khẩu mới" name="password" autoComplete="new-password" minLength={10} maxLength={72}
+      hint="Tối thiểu 10 ký tự." />
     <Feedback state={state} />
     <button className="button" name="intent" value="verify" disabled={pending}>{pending ? "Đang xử lý…" : "Xác thực và đăng nhập"}</button>
     <div className="partner-access-links">
@@ -135,7 +137,6 @@ function RegistrationSteps({ next, onReset }: { next?: string; onReset: () => vo
     <input type="hidden" name="next" value={next} />
     <label className="field">Tên hiển thị<input name="name" autoComplete="nickname" required maxLength={60} /></label>
     <label className="field">Email<input type="email" name="email" autoComplete="email" required maxLength={254} /></label>
-    <label className="field">Mật khẩu<input type="password" name="password" autoComplete="new-password" required minLength={10} maxLength={72} /></label>
     <label hidden>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label>
     <p className="dim">Xem <Link className="inline-link" href="/chinh-sach-bao-mat">chính sách bảo mật</Link> về cách sử dụng thông tin đăng ký.</p>
     <Feedback state={state} />

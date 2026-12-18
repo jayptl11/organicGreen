@@ -5,7 +5,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { scheduleAIReview } from "@/lib/ai-moderation";
 import {
-  acceptPartnerInvite, changePartnerPassword, communityMemberSession, communityRegistrationAvailable, invitePartner, partnerSession, requestPartnerPasswordReset,
+  acceptPartnerInvite, changePartnerPassword, communityEmailStatus, communityMemberSession, communityRegistrationAvailable, invitePartner, partnerSession, requestPartnerPasswordReset,
   requirePartner, sendCommunityRegistrationCode, sendPartnerPasswordResetByAdmin, setPartnerAccess, signInPartner, signOutPartner, verifyCommunityRegistrationCode,
 } from "@/lib/community-auth";
 import {
@@ -73,39 +73,49 @@ export async function registerCommunityAction(_state: CommunityRegistrationState
     return { error: "Nhập địa chỉ email hợp lệ." };
   }
   const verificationEmail = followUp ? email : undefined;
+  const emailUnavailable = "Email này không thể dùng để đăng ký mới. Hãy đăng nhập nếu đã có tài khoản hoặc dùng email khác.";
   if (intent === "verify") {
     const token = field(form, "otp");
+    const password = form.get("password");
     if (!/^\d{6}$/.test(token)) return { verificationEmail, error: "Nhập đúng 6 chữ số trong email." };
+    if (typeof password !== "string" || password.length < 10 || Buffer.byteLength(password) > 72) {
+      return { verificationEmail, error: "Chọn mật khẩu từ 10 ký tự và không quá dài." };
+    }
     try {
-      if (!await verifyCommunityRegistrationCode(email, token)) return { verificationEmail, error: "Mã không đúng hoặc đã hết hạn. Bạn có thể gửi lại mã." };
-    } catch {
+      if (await communityEmailStatus(email) !== "pending") return { error: emailUnavailable };
+      if (!await verifyCommunityRegistrationCode(email, token, password)) return { verificationEmail, error: "Mã không đúng hoặc đã hết hạn. Bạn có thể gửi lại mã." };
+    } catch (error) {
+      if (reason(error) === "COMMUNITY_SIGNUP_PASSWORD_FAILED") {
+        return { error: "Email đã xác thực nhưng chưa lưu được mật khẩu. Hãy chọn Quên mật khẩu ở trang đăng nhập để đặt lại." };
+      }
       return { verificationEmail, error: "Chưa xác thực được tài khoản. Vui lòng thử lại." };
     }
     redirect(safePartnerNext(field(form, "next")) || "/cong-dong");
   }
 
   const name = field(form, "name").replace(/\s+/gu, " ");
-  const password = form.get("password");
   if (intent !== "resend" && (intent !== "send" || !name || name.length > 60)) {
     return { error: "Nhập tên hiển thị từ 1 đến 60 ký tự." };
-  }
-  if (intent === "send" && (typeof password !== "string" || password.length < 10 || Buffer.byteLength(password) > 72)) {
-    return { error: "Dùng mật khẩu từ 10 ký tự, tối đa 72 byte." };
   }
   try {
     if (await communityMemberSession()) return { error: "Bạn đã đăng nhập Cộng đồng." };
     if (!await acceptPublicForm("partner-application")) {
       return { verificationEmail, error: "Bạn đã yêu cầu nhiều mã. Vui lòng thử lại sau ít phút." };
     }
-    await sendCommunityRegistrationCode(email, intent === "send" && typeof password === "string" ? { name, password } : undefined);
+    const status = await communityEmailStatus(email);
+    if (intent === "send" && status === "pending") {
+      return { verificationEmail: email, message: "Email này đang chờ xác thực. Nhập mã cũ hoặc bấm Gửi lại mã." };
+    }
+    if (intent === "resend" ? status !== "pending" : status !== "new") return { error: emailUnavailable };
+    const sent = await sendCommunityRegistrationCode(email, intent === "send" ? name : undefined);
+    if (!sent) return { error: emailUnavailable };
   } catch (error) {
     const code = (error as { code?: string })?.code;
-    if (code !== "user_already_exists" && code !== "email_exists") {
-      return { verificationEmail, error: code === "over_email_send_rate_limit" ? "Vui lòng chờ trước khi yêu cầu mã mới."
-        : "Chưa gửi được mã xác thực. Vui lòng thử lại sau." };
-    }
+    if (code === "user_already_exists" || code === "email_exists") return { error: emailUnavailable };
+    return { verificationEmail, error: code === "over_email_send_rate_limit" ? "Vui lòng chờ trước khi yêu cầu mã mới."
+      : "Chưa gửi được mã xác thực. Vui lòng thử lại sau." };
   }
-  return { verificationEmail: email, message: "Kiểm tra hộp thư để lấy mã xác thực. Nếu email đã xác thực, bạn có thể đăng nhập." };
+  return { verificationEmail: email, message: "Kiểm tra hộp thư để lấy mã xác thực." };
 }
 
 export async function requestPartnerResetAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
