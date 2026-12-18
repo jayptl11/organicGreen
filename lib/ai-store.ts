@@ -2,11 +2,11 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { defaultAISettings, type AIConfiguration, type AISettingsView } from "./ai-config";
+import { defaultAISettings, type AIConfiguration, type AISettingsView, type ReviewAssignment, type ReviewAssignments, type ReviewKind } from "./ai-config";
 import { localDemo, supabaseConnection } from "./config";
 import { serviceDatabase } from "./supabase";
 
-export type StoredAISettings = AIConfiguration & { encrypted_key: string; revision: number; connection_id?: string | null };
+export type StoredAISettings = AIConfiguration & ReviewAssignments & { encrypted_key: string; revision: number; connection_id?: string | null };
 const localState = globalThis as typeof globalThis & { organicGreenAIStore?: DatabaseSync };
 
 export function localAIStore() {
@@ -76,11 +76,21 @@ export async function readAISettings(): Promise<StoredAISettings | null> {
   return data as StoredAISettings | null;
 }
 
+export function aiKeyDisplay(encrypted: string) {
+  if (!encrypted) return {};
+  try {
+    const key = decryptAIKey(encrypted);
+    return key.length >= 8 ? { keySuffix: key.slice(-4) } : {};
+  } catch { return { keyUnreadable: true }; }
+}
+
 export function aiSettingsView(settings: StoredAISettings | null): AISettingsView {
   if (!settings) return defaultAISettings;
   const { provider, model, base_url, capabilities, chat_enabled, moderation_mode, chat_daily_limit, moderation_daily_limit, revision } = settings;
   return { provider, model, base_url, capabilities, chat_enabled, moderation_mode, chat_daily_limit, moderation_daily_limit, revision,
-    connection_id: settings.connection_id, hasKey: Boolean(settings.encrypted_key) };
+    connection_id: settings.connection_id, hasKey: Boolean(settings.encrypted_key), ...aiKeyDisplay(settings.encrypted_key),
+    post_review: settings.post_review, comment_review: settings.comment_review,
+    post_review_connection_id: settings.post_review_connection_id, comment_review_connection_id: settings.comment_review_connection_id };
 }
 
 export async function writeAISettings(input: AIConfiguration, encryptedKey: string, revision: number, admin: string, connectionId?: string | null) {
@@ -89,7 +99,7 @@ export async function writeAISettings(input: AIConfiguration, encryptedKey: stri
   if (localDemo()) {
     const result = revision === 0
       ? localAIStore().prepare("insert or ignore into settings values(1,?)").run(JSON.stringify(updated))
-      : localAIStore().prepare("update settings set content=? where id=1 and json_extract(content,'$.revision')=?").run(JSON.stringify(updated), revision);
+      : localAIStore().prepare("update settings set content=json_patch(content,?) where id=1 and json_extract(content,'$.revision')=?").run(JSON.stringify(updated), revision);
     if (!result.changes) throw new Error("AI_CONFIG_CHANGED");
   } else {
     const rows = serviceDatabase().from("og_ai_settings");
@@ -99,6 +109,22 @@ export async function writeAISettings(input: AIConfiguration, encryptedKey: stri
     if (error?.code === "23505" || (!error && !data)) throw new Error("AI_CONFIG_CHANGED");
     if (error) throw error;
   }
+}
+
+export async function writeAIReviewAssignment(kind: ReviewKind, assignment: ReviewAssignment, connectionId: string | null, revision: number, admin: string, limit?: number) {
+  const next = { [`${kind}_review`]: assignment, [`${kind}_review_connection_id`]: connectionId, revision: revision + 1,
+    ...(limit === undefined ? {} : { moderation_daily_limit: limit }) };
+  if (localDemo()) {
+    const result = localAIStore().prepare("update settings set content=json_patch(content,?) where id=1 and json_extract(content,'$.revision')=?")
+      .run(JSON.stringify(next), revision);
+    if (!result.changes) throw new Error("AI_CONFIG_CHANGED");
+    return;
+  }
+  const { data, error } = await serviceDatabase().from("og_ai_settings")
+    .update({ ...next, updated_at: new Date().toISOString(), updated_by: admin }).eq("singleton", true).eq("revision", revision)
+    .select("revision").maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("AI_CONFIG_CHANGED");
 }
 
 export function usageWindows() {

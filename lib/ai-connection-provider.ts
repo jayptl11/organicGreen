@@ -38,7 +38,8 @@ async function readJSON(url: string, keyHeaders: HeadersInit, signal: AbortSigna
 }
 
 type CatalogueRow = { id?: string; name?: string; displayName?: string; display_name?: string; shutdown_date?: string;
-  output_modalities?: string[]; architecture?: { output_modalities?: string[] }; supportedGenerationMethods?: string[]; task?: { name?: string } };
+  input_modalities?: string[]; output_modalities?: string[]; architecture?: { input_modalities?: string[]; output_modalities?: string[] };
+  supportedGenerationMethods?: string[]; task?: { name?: string } };
 type CataloguePage = { data?: CatalogueRow[]; models?: CatalogueRow[]; result?: CatalogueRow[];
   has_more?: boolean; last_id?: string; nextPageToken?: string; success?: boolean; result_info?: { total_pages?: number } };
 
@@ -97,7 +98,9 @@ export async function loadProviderModels(connection: Pick<AIConnection, "provide
         provider === "gemini" ? Boolean(row.supportedGenerationMethods?.includes("generateContent")) :
         provider === "openai" ? /^(gpt-|o[134]|chatgpt-)/.test(id) && !/audio|image|realtime|transcribe|tts|search/.test(id) :
           provider === "deepseek" ? row.output_modalities?.includes("text") ?? true : true);
-    if (text || image) models.set(id, { id, name: (row.displayName ?? row.display_name ?? row.name ?? id).slice(0, 160), text, image });
+    const vision = text && (row.architecture?.input_modalities ?? row.input_modalities)?.includes("image");
+    if (text || image) models.set(id, { id, name: (row.displayName ?? row.display_name ?? row.name ?? id).slice(0, 160), text, image,
+      ...(vision ? { vision: true } : {}) });
   }
   return [...models.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

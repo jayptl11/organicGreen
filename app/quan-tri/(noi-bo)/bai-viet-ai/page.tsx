@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AIPostPreview, AIPostRetry, AIPostSettingsForm } from "@/components/ai-post-settings";
 import { requireAdmin } from "@/lib/auth";
-import { listAIConnections } from "@/lib/ai-connection-store";
+import { listAIConnectionViews } from "@/lib/ai-connection-store";
 import { listAIPostRuns, readAIPostSettings } from "@/lib/ai-post-store";
 import { dateInVietnam } from "@/lib/catalog";
 import type { AIPostRun } from "@/lib/ai-post-config";
@@ -28,7 +28,7 @@ async function RunRow({ run }: { run: AIPostRun }) {
 
 export default async function AIPostAdminPage() {
   await requireAdmin();
-  const data = await Promise.all([readAIPostSettings(), listAIConnections(), listAIPostRuns()]).catch(() => null);
+  const data = await Promise.all([readAIPostSettings(), listAIConnectionViews(), listAIPostRuns()]).catch(() => null);
   return <>
     <div className="section-heading">
       <div className="admin-page-heading-copy">

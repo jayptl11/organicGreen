@@ -1,18 +1,45 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { testAIModelAction } from "@/app/ai-connection-actions";
 import { editAIPendingPostAction, previewAIPostAction, retryAIPostAction, saveAIPostSettingsAction } from "@/app/ai-post-actions";
-import { fluxModel, supportsImageGeneration, type AIConnection } from "@/lib/ai-connections";
+import { fluxModel, supportsImageGeneration, type AIConnectionView } from "@/lib/ai-connections";
 import { aiPostModes, type AIPostSettings } from "@/lib/ai-post-config";
 import { communityTitleLimit, topics, type PostContent } from "@/lib/community";
 import { AIModelPicker } from "./ai-model-picker";
+import { AIKeyStatus, connectionOptionLabel } from "./ai-connection-panel";
 
 function Feedback({ state }: { state: { error?: string; message?: string } }) {
   return state.error ? <p className="form-message error-message" role="alert">{state.error}</p> :
     state.message ? <p className="form-message success-message" role="status">{state.message}</p> : null;
 }
 
-export function AIPostSettingsForm({ settings, connections }: { settings: AIPostSettings; connections: AIConnection[] }) {
+function TestPostModel({ id, model, kind }: { id: string; model: string; kind: "text" | "image" }) {
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof testAIModelAction>>>({});
+  async function test() {
+    const data = new FormData();
+    data.set("connection_id", id);
+    data.set("model", model);
+    data.set("kind", kind);
+    setPending(true);
+    setResult({});
+    try { setResult(await testAIModelAction(data)); }
+    catch { setResult({ error: "Chưa thử được model. Vui lòng thử lại." }); }
+    finally { setPending(false); }
+  }
+  return <>
+    <div className="product-actions"><button type="button" className="button outline" onClick={() => void test()} disabled={!model || pending}>
+      {pending ? "Đang thử…" : kind === "image" ? "Tạo ảnh thử" : "Thử viết chữ"}
+    </button></div>
+    <Feedback state={result} />
+    {result.image && <img className="ai-post-preview" src={result.image} alt="Ảnh thử từ model đã chọn" />}
+  </>;
+}
+
+export function AIPostSettingsForm({ settings, connections, assignmentsOnly = false }: {
+  settings: AIPostSettings; connections: AIConnectionView[]; assignmentsOnly?: boolean;
+}) {
   const [state, save, pending] = useActionState(saveAIPostSettingsAction, {});
   const [mode, setMode] = useState(settings.mode);
   const [runTime, setRunTime] = useState(settings.run_time);
@@ -22,8 +49,14 @@ export function AIPostSettingsForm({ settings, connections }: { settings: AIPost
   const [writerModel, setWriterModel] = useState(settings.writer_model);
   const [image, setImage] = useState(settings.image_id ?? "");
   const [imageModel, setImageModel] = useState(settings.image_model);
-  return <form action={save} className="form">
+  const writerConnection = connections.find(item => item.id === writer);
+  const imageConnection = connections.find(item => item.id === image);
+  return <form action={save} className="form ai-task-form">
     <input type="hidden" name="revision" value={settings.revision} />
+    {assignmentsOnly ? <>
+      <input type="hidden" name="mode" value={mode} /><input type="hidden" name="run_time" value={runTime} />
+      <input type="hidden" name="topic" value={topic} /><input type="hidden" name="subjects" value={subjects} />
+    </> : <>
     <div className="fields-grid">
       <label className="field">Chế độ chạy<select name="mode" value={mode} onChange={event => setMode(event.target.value as AIPostSettings["mode"])}>
         {Object.entries(aiPostModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -36,6 +69,7 @@ export function AIPostSettingsForm({ settings, connections }: { settings: AIPost
     <label className="field">Danh sách đề tài gợi ý (mỗi dòng một đề tài)
       <textarea name="subjects" rows={5} required maxLength={3400} value={subjects} onChange={event => setSubjects(event.target.value)} />
     </label>
+    </>}
     <div className="fields-grid">
       <fieldset className="ai-settings-group form">
         <legend>Viết bài</legend>
@@ -43,10 +77,12 @@ export function AIPostSettingsForm({ settings, connections }: { settings: AIPost
           setWriter(event.target.value); setWriterModel("");
         }}>
           <option value="">Dùng cấu hình chat hiện tại</option>
-          {connections.filter(item => item.provider !== "cloudflare").map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          {connections.filter(item => item.provider !== "cloudflare").map(item => <option key={item.id} value={item.id}>{connectionOptionLabel(item)}</option>)}
         </select></label>
+        {writerConnection && <AIKeyStatus {...writerConnection} />}
         {writer && <AIModelPicker key={writer} label="Model viết bài" name="writer_model" kind="text" connectionId={writer}
           value={writerModel} onChange={setWriterModel} />}
+        {writer && <TestPostModel key={`${writer}-${writerModel}`} id={writer} model={writerModel} kind="text" />}
       </fieldset>
       <fieldset className="ai-settings-group form">
         <legend>Tạo ảnh</legend>
@@ -56,10 +92,12 @@ export function AIPostSettingsForm({ settings, connections }: { settings: AIPost
           setImageModel(connections.find(item => item.id === id)?.provider === "cloudflare" ? fluxModel : "");
         }}>
           <option value="">Chọn kết nối tạo ảnh</option>
-          {connections.filter(supportsImageGeneration).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          {connections.filter(supportsImageGeneration).map(item => <option key={item.id} value={item.id}>{connectionOptionLabel(item)}</option>)}
         </select></label>
+        {imageConnection && <AIKeyStatus {...imageConnection} />}
         {image && <AIModelPicker key={image} label="Model tạo ảnh" name="image_model" kind="image" connectionId={image}
           value={imageModel} onChange={setImageModel} manualAllowed={false} />}
+        {image && <TestPostModel key={`${image}-${imageModel}`} id={image} model={imageModel} kind="image" />}
       </fieldset>
     </div>
     <Feedback state={state} />

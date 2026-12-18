@@ -14,7 +14,8 @@ export const imageModels = {
 export type ConnectionProvider = AIProvider | "cloudflare";
 export type AIConnection = { id: string; label: string; provider: ConnectionProvider; base_url: string; account_id: string; revision: number };
 export type StoredConnection = AIConnection & { encrypted_key: string };
-export type AvailableModel = { id: string; name: string; text: boolean; image: boolean };
+export type AIConnectionView = AIConnection & { hasKey: boolean; keySuffix?: string; keyUnreadable?: boolean };
+export type AvailableModel = { id: string; name: string; text: boolean; image: boolean; vision?: boolean };
 export const modelIdPattern = /^[\w./:@+-]{1,160}$/;
 
 type ConnectionTarget = Pick<AIConnection, "provider" | "base_url">;

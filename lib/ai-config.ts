@@ -10,7 +10,9 @@ export type AIConfiguration = {
   capabilities: AICapabilities; chat_enabled: boolean; moderation_mode: ModerationMode;
   chat_daily_limit: number; moderation_daily_limit: number;
 };
-export type AISettingsView = AIConfiguration & { hasKey: boolean; revision: number; connection_id?: string | null };
+export type AISettingsView = AIConfiguration & ReviewAssignments & {
+  hasKey: boolean; keySuffix?: string; keyUnreadable?: boolean; revision: number; connection_id?: string | null;
+};
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { title: string; href?: string };
 export type ChatRecommendation = { title: string; href: string; section: "community" };
@@ -21,13 +23,23 @@ export const aiDocumentSizeError = "Chọn tệp có nội dung và dung lượn
 export type AIDocument = { id: string; title: string; file_name: string; enabled: boolean; allow_public_posts?: boolean; created_at: string };
 export type ReviewKind = "post" | "comment";
 export type ReviewVerdict = "clean" | "spam" | "review" | "reject";
+export type ReviewAssignment = { mode: ModerationMode; model: string; images: boolean; video?: boolean };
+export type ReviewAssignments = {
+  post_review?: ReviewAssignment | null; comment_review?: ReviewAssignment | null;
+  post_review_connection_id?: string | null; comment_review_connection_id?: string | null;
+};
 
 export function deepSeekCommentModeration(config: Pick<AIConfiguration, "provider" | "capabilities"> | null) {
   return config?.provider === "deepseek" && config.capabilities.commentModeration === true;
 }
 
-export function moderationModeFor(config: AIConfiguration | null, kind: ReviewKind): ModerationMode {
-  return kind === "comment" && deepSeekCommentModeration(config) ? "auto" : config?.moderation_mode ?? "off";
+export function usesCommentReviewPolicy(config: (AIConfiguration & ReviewAssignments) | null) {
+  return Boolean(config?.comment_review || deepSeekCommentModeration(config));
+}
+
+export function moderationModeFor(config: (AIConfiguration & ReviewAssignments) | null, kind: ReviewKind): ModerationMode {
+  return config?.[`${kind}_review`]?.mode ??
+    (kind === "comment" && deepSeekCommentModeration(config) ? "auto" : config?.moderation_mode ?? "off");
 }
 export type AIReview = {
   subject_kind: ReviewKind; subject_id: string; revision: number; attempt: string; config_revision: number;

@@ -5,7 +5,7 @@ import { loadAIModelsAction } from "@/app/ai-connection-actions";
 import type { AvailableModel } from "@/lib/ai-connections";
 
 export function AIModelPicker({ name = "model", label = "Model", kind, connectionId, value, onChange, manualAllowed = true }: {
-  name?: string; label?: string; kind: "text" | "image"; connectionId?: string;
+  name?: string; label?: string; kind: "text" | "image" | "vision"; connectionId?: string;
   value: string; onChange: (value: string) => void; manualAllowed?: boolean;
 }) {
   const id = useId();

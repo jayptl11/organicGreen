@@ -20,7 +20,7 @@ async function Unanswered() {
         <h2>Câu hỏi chưa trả lời được</h2>
         <p className="dim">Hiển thị tối đa 50 câu gần nhất trong 30 ngày. Số điện thoại, email và đường dẫn được che trước khi lưu.</p>
       </div>
-      <Link className="button outline" href="/quan-tri/ai#tai-lieu-ai">Bổ sung tài liệu cho chatbox →</Link>
+      <Link className="button outline" href="/quan-tri/ai?muc=tai-lieu#tai-lieu-ai">Bổ sung tài liệu cho chatbox →</Link>
     </div>
     {questions === null ? <p>Chưa tải được câu hỏi.</p> : questions.length === 0 ? <p>Chưa có câu hỏi nào.</p> :
       <ul className="ai-unanswered-list">{questions.map(({ id, question, reason, created_at }) => <li key={id}>

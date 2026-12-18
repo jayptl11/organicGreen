@@ -6,6 +6,7 @@ import { AIReviewResult } from "@/components/ai-review-result";
 import { PostPhotos, PostVideo } from "@/components/community-view";
 import { partnersForAdmin } from "@/lib/community-auth";
 import { aiReviews } from "@/lib/ai-moderation";
+import { moderationModeFor } from "@/lib/ai-config";
 import { readAISettings } from "@/lib/ai-store";
 import { communityPostForAdmin, communityPostsForAdmin } from "@/lib/community-data";
 import { postLabel, postPath, reviewLabels, topics, type PostContent } from "@/lib/community";
@@ -50,10 +51,10 @@ export default async function ReviewPost({ params }: { params: Promise<{ id: str
       {post.approved && <ReviewCopy id={id} content={post.approved} label="Bản đã duyệt" />}
     </div>
     {post.review_reason && <p className="form-message warning-message review-reason"><strong>Lý do cần sửa:</strong> {post.review_reason}</p>}
-    {(review || (post.review_state === "pending" && ai && ai.moderation_mode !== "off")) && <section className="detail-panel admin-panel">
+    {(review || (post.review_state === "pending" && moderationModeFor(ai, "post") !== "off")) && <section className="detail-panel admin-panel">
       <h2>Kiểm tra bằng AI</h2>
       <AIReviewResult review={review} detailed />
-      {post.review_state === "pending" && ai && ai.moderation_mode !== "off" && review?.state !== "running" &&
+      {post.review_state === "pending" && moderationModeFor(ai, "post") !== "off" && review?.state !== "running" &&
         <AIReviewForm id={id} kind="post" revision={post.revision} />}
     </section>}
     <ModerationDecisionPanels post={post} />

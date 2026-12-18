@@ -1,3 +1,35 @@
 .ai-model-picker { min-width: 0; gap: 7px; }
 .ai-post-preview { display: block; width: min(100%, 440px); height: auto; border-radius: 16px; margin-block-start: 12px; }
 .ai-post-draft { margin-block-start: 14px; display: grid; gap: 10px; overflow-wrap: anywhere; }
+.ai-console { min-width: 0; }
+.ai-console-nav { margin-block: 14px; }
+.ai-usage { margin-block: 14px 0; }
+.ai-assignment-list { display: grid; gap: 10px; }
+.admin-shell .ai-assignment-list .ai-assignment { margin-top: 0; padding: 0; }
+.ai-assignment summary {
+  display: grid; grid-template-columns: minmax(130px, .9fr) minmax(0, 1.4fr) auto; align-items: center;
+  gap: 10px 18px; padding: 16px 20px; cursor: pointer; list-style: none;
+}
+.ai-assignment summary::-webkit-details-marker { display: none; }
+.ai-assignment summary > strong::before { content: "+"; margin-inline-end: 9px; color: var(--muted); }
+.ai-assignment[open] summary > strong::before { content: "−"; }
+.ai-assignment summary > :is(span, strong) { min-width: 0; overflow-wrap: anywhere; }
+.ai-assignment summary .tag { justify-self: start; white-space: normal; }
+.ai-assignment-body { border-top: 1px solid var(--line); padding: 18px 20px; }
+.ai-assignment-body > a { display: inline-block; margin-top: 12px; }
+.ai-task-form .fields-grid, .ai-console .fields-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.ai-task-form :is(input, textarea, select), .ai-console :is(input, textarea, select) { min-width: 0; max-width: 100%; }
+.ai-task-form .field, .ai-console .field { min-width: 0; overflow-wrap: anywhere; }
+.ai-key-status { display: inline-block; color: var(--muted); font-size: .8rem; font-weight: 500; overflow-wrap: anywhere; }
+.ai-connection-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 10px; margin-block: 12px; align-items: start; }
+.ai-connection-choice { display: grid; gap: 4px; text-align: left; border: 1px solid var(--line); border-radius: 12px;
+  min-width: 0; color: inherit; background: transparent; padding: 10px 12px; cursor: pointer; overflow-wrap: anywhere; }
+.ai-connection-choice[aria-pressed="true"] { background: var(--cream); border-color: currentColor; }
+.ai-connection-test > summary { cursor: pointer; font-weight: 600; }
+
+@media (max-width: 760px) {
+  .ai-task-form .fields-grid, .ai-console .fields-grid { grid-template-columns: minmax(0, 1fr); }
+  .ai-assignment summary { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 14px; }
+  .ai-assignment summary > span:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .ai-assignment-body { padding: 14px; }
+}

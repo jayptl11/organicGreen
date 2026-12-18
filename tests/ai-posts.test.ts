@@ -54,7 +54,7 @@ afterEach(() => {
 describe("AI post provider integration", () => {
   it("lists OpenRouter text models and supported image models from their own catalogues", async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ data: [
-      { id: "google/gemini-3.1-flash-lite", architecture: { output_modalities: ["text"] } },
+      { id: "google/gemini-3.1-flash-lite", architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] } },
       { id: "google/gemini-3.1-flash-lite-image", architecture: { output_modalities: ["image", "text"] } },
     ] })).mockResolvedValueOnce(Response.json({ data: [
       { id: "google/gemini-3.1-flash-lite-image", name: "Nano Banana 2 Lite" },
@@ -62,7 +62,7 @@ describe("AI post provider integration", () => {
     ] }));
     vi.stubGlobal("fetch", fetcher);
     await expect(loadProviderModels(router, "token")).resolves.toEqual([
-      { id: "google/gemini-3.1-flash-lite", name: "google/gemini-3.1-flash-lite", text: true, image: false },
+      { id: "google/gemini-3.1-flash-lite", name: "google/gemini-3.1-flash-lite", text: true, image: false, vision: true },
       { id: "google/gemini-3.1-flash-lite-image", name: "Nano Banana 2 Lite", text: false, image: true },
     ]);
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`${openRouterBaseURL}/models`, `${openRouterBaseURL}/images/models`]);

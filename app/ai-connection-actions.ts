@@ -83,7 +83,7 @@ export async function deleteAIConnectionAction(_state: Feedback, form: FormData)
   try {
     const outcome = await deleteAIConnection(id);
     if (outcome === "in_use") {
-      return { error: "Kết nối đang được dùng cho Chatbox hoặc Bài viết AI. Hãy chuyển sang kết nối khác trước khi xóa." };
+      return { error: "Kết nối đang được một chức năng sử dụng. Hãy đổi kết nối của chức năng đó trước khi xóa." };
     }
     if (outcome === "missing") return { error: "Không tìm thấy kết nối cần xóa." };
     updateTag(chatAvailabilityTag);

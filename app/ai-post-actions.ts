@@ -48,6 +48,7 @@ export async function saveAIPostSettingsAction(_state: Feedback, form: FormData)
       return { error: "Cấu hình vừa thay đổi. Tải lại trang trước khi lưu." };
     }
     revalidatePath("/quan-tri/bai-viet-ai");
+    revalidatePath("/quan-tri/ai");
     return { message: "Đã lưu cấu hình bài viết AI." };
   } catch (error) { return { error: postingError(error) }; }
 }

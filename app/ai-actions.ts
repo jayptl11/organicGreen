@@ -1,14 +1,15 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import sharp from "sharp";
 import { revalidatePath, updateTag } from "next/cache";
 import { chatAvailabilityTag } from "@/lib/ai-chat-availability";
 import { requireAdmin } from "@/lib/auth";
 import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, deepSeekModels, moderationModeFor, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
 import { AIProviderError, askAI, compatibleBaseURL } from "@/lib/ai-provider";
-import { decryptAIKey, encryptAIKey, readAISettings, writeAISettings } from "@/lib/ai-store";
+import { decryptAIKey, encryptAIKey, readAISettings, writeAIReviewAssignment, writeAISettings } from "@/lib/ai-store";
 import { addAIDocument, changeAIDocument, setAIDocumentPublishing } from "@/lib/ai-documents";
 import { aiDocumentType, InvalidAIDocument, readDocumentText } from "@/lib/ai-document-text";
 import { scheduleAIReview } from "@/lib/ai-moderation";
@@ -17,7 +18,7 @@ import { field } from "@/lib/validation";
 import { serviceDatabase } from "@/lib/supabase";
 import { chatReplySchema, parseModelReply } from "@/lib/ai-chat-evidence";
 import { assignChatConnection, readAIConnection } from "@/lib/ai-connection-store";
-import { supportsVideoInput } from "@/lib/ai-connections";
+import { modelIdPattern, supportsVideoInput } from "@/lib/ai-connections";
 
 export type AIConfigFeedback = { error?: string; message?: string; saved?: boolean };
 const aiDocumentBucket = "og-ai-document-uploads";
@@ -68,7 +69,8 @@ export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Pr
   const admin = await requireAdmin();
   const provider = field(form, "provider") as AIProvider;
   const model = field(form, "model");
-  const mode = field(form, "moderation_mode");
+  const chatOnly = field(form, "chat_only") === "1";
+  const mode = field(form, "moderation_mode") || "off";
   const connectionId = field(form, "connection_id");
   const chatLimit = Number(field(form, "chat_daily_limit"));
   const moderationLimit = Number(field(form, "moderation_daily_limit"));
@@ -88,27 +90,98 @@ export async function saveAIAction(_state: AIConfigFeedback, form: FormData): Pr
     const connection = connectionId ? await readAIConnection(connectionId) : null;
     if (connectionId && (!connection || connection.provider !== provider)) return { error: "Chọn lại kết nối AI." };
     const base = connection?.base_url ?? (provider === "compatible" ? compatibleBaseURL(field(form, "base_url")) : "");
-    const video = supportsVideoInput({ provider, base_url: base }) && field(form, "video") === "1";
-    const images = field(form, "images") === "1" && (provider !== "deepseek" || model !== deepSeekModels.pro);
+    const video = !chatOnly && supportsVideoInput({ provider, base_url: base }) && field(form, "video") === "1";
+    const images = !chatOnly && field(form, "images") === "1" && (provider !== "deepseek" || model !== deepSeekModels.pro);
     const values: AIConfiguration = { provider, model, base_url: base,
       capabilities: { images: video || images, video, chatJSON: current?.capabilities.chatJSON,
-        commentModeration: provider === "deepseek" && field(form, "comment_moderation") === "1" }, chat_enabled: field(form, "chat_enabled") === "1",
-      moderation_mode: mode as ModerationMode, chat_daily_limit: chatLimit, moderation_daily_limit: moderationLimit };
+        commentModeration: chatOnly ? current?.capabilities.commentModeration : provider === "deepseek" && field(form, "comment_moderation") === "1" },
+      chat_enabled: field(form, "chat_enabled") === "1",
+      moderation_mode: chatOnly ? current?.moderation_mode ?? "off" : mode as ModerationMode,
+      chat_daily_limit: chatLimit, moderation_daily_limit: moderationLimit };
     const providerChanged = !current || current.provider !== provider || current.base_url !== base;
     if (!connection && !apiKey && providerChanged) return { error: "Nhập API key cho nhà cung cấp đang chọn." };
-    const strictChange = providerChanged || current?.model !== model || current?.capabilities.images !== values.capabilities.images ||
-      current?.capabilities.video !== video || Boolean(apiKey) || (connection && connection.id !== current?.connection_id);
+    const strictChange = providerChanged || current?.model !== model || (!chatOnly &&
+      (current?.capabilities.images !== values.capabilities.images || current?.capabilities.video !== video)) ||
+      Boolean(apiKey) || (connection && connection.id !== current?.connection_id);
     const encryptedKey = connection?.encrypted_key ?? (apiKey ? (intent === "save" ? encryptAIKey(apiKey) : "") : current?.encrypted_key || "");
     if (strictChange || intent === "test" || (values.chat_enabled && current?.capabilities.chatJSON === undefined)) {
       values.capabilities.chatJSON = await verifyConnection(values, (connection ? "" : apiKey) || decryptAIKey(encryptedKey));
     }
     if (intent === "test") return { message: "Kết nối thành công với các khả năng đã chọn." };
+    if (chatOnly && current && !current.post_review) {
+      values.capabilities = { ...values.capabilities, images: current.capabilities.images, video: current.capabilities.video };
+    }
     if (connection) await assignChatConnection(connection, values, revision, admin.userId);
     else await writeAISettings(values, encryptedKey, revision, admin.userId, current?.connection_id ? null : undefined);
     updateTag(chatAvailabilityTag);
     revalidatePath("/", "layout");
     return { message: "Đã lưu cấu hình AI.", saved: true };
   } catch (error) { return { error: apiError(error) }; }
+}
+
+async function checkReviewModel(connection: { provider: AIProvider; base_url: string; model: string }, key: string, images: boolean) {
+  if (!images) {
+    await askAI(connection, key, { system: "Reply briefly in Vietnamese.",
+      messages: [{ role: "user", content: "Đọc câu này và trả lời Đã nhận." }], maxTokens: 200 });
+    return true;
+  }
+  const colors = ["red", "green", "blue", "yellow", "orange", "purple", "black", "white"];
+  const first = randomInt(colors.length);
+  const second = (first + randomInt(1, colors.length)) % colors.length;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="192" height="96"><rect width="96" height="96" fill="${colors[first]}"/><rect x="96" width="96" height="96" fill="${colors[second]}"/></svg>`;
+  const data = await sharp(Buffer.from(svg)).png().toBuffer();
+  const reply = await askAI(connection, key, {
+    system: "Inspect the attached image. Reply with two English color names in order, left then right. Do not add commentary.",
+    messages: [{ role: "user", content: "Give the two colors, left first. Choose from red, green, blue, yellow, orange, purple, black, white." }],
+    media: [{ mime: "image/png", data }], maxTokens: 256, timeout: 25000,
+  });
+  const names = reply.toLowerCase().match(/\b(?:red|green|blue|yellow|orange|purple|black|white)\b/g);
+  return names?.length === 2 && names[0] === colors[first] && names[1] === colors[second];
+}
+
+export async function saveAIReviewAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {
+  const admin = await requireAdmin();
+  const kind = field(form, "kind");
+  const mode = field(form, "review_mode") as ModerationMode;
+  const id = field(form, "connection_id");
+  const model = field(form, "model");
+  const intent = field(form, "intent") || "save";
+  const revision = Number(field(form, "revision"));
+  const limitInput = field(form, "shared_moderation_limit");
+  const limit = limitInput ? Number(limitInput) : undefined;
+  if ((kind !== "post" && kind !== "comment") || !Object.hasOwn(moderationModes, mode) ||
+    !["test", "save"].includes(intent) || !Number.isSafeInteger(revision) || revision < 0 ||
+    (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 10000)) ||
+    ((id || mode !== "off" || intent === "test") && (!uuid.test(id) || !modelIdPattern.test(model)))) {
+    return { error: "Chọn kết nối, model và chế độ duyệt hợp lệ." };
+  }
+  try {
+    const current = await readAISettings();
+    if ((current?.revision ?? 0) !== revision) throw new Error("AI_CONFIG_CHANGED");
+    const connection = id ? await readAIConnection(id) : null;
+    if (id && (!connection?.encrypted_key || connection.provider === "cloudflare")) return { error: "Chọn kết nối có model kiểm duyệt." };
+    const previous = current?.[`${kind}_review`];
+    const unchanged = current?.[`${kind}_review_connection_id`] === id && previous?.model === model;
+    const checkImages = kind === "post";
+    let images = Boolean(unchanged && previous?.images);
+    if (connection && (intent === "test" || (mode !== "off" && (!unchanged || previous?.mode === "off" || (checkImages && !images))))) {
+      if (!await checkReviewModel({ ...connection, provider: connection.provider as AIProvider, model }, decryptAIKey(connection.encrypted_key), checkImages)) {
+        return { error: "Model chưa đọc đúng ảnh mẫu. Chọn model có khả năng đọc ảnh hoặc thử lại." };
+      }
+      images = checkImages;
+    }
+    if (intent === "test") return { message: checkImages ? "Model đã đọc đúng ảnh thử." : "Model đã nhận và trả lời câu thử." };
+    if (!current) await writeAISettings({ provider: "deepseek", model: "", base_url: "", capabilities: { images: false, video: false },
+      chat_enabled: false, moderation_mode: "off", chat_daily_limit: 200, moderation_daily_limit: 200 }, "", 0, admin.userId);
+    await writeAIReviewAssignment(kind, { mode, model: id ? model : "", images, video: Boolean(unchanged && previous?.video) }, id || null,
+      current ? revision : 1, admin.userId, limit);
+    revalidatePath("/quan-tri/ai");
+    revalidatePath("/quan-tri/kiem-duyet", "layout");
+    return { message: "Đã lưu cấu hình kiểm duyệt.", saved: true };
+  } catch (error) {
+    if ((error as { code?: string })?.code === "PGRST204") return { error: "Cơ sở dữ liệu chưa được cập nhật cấu hình kiểm duyệt." };
+    return { error: apiError(error) };
+  }
 }
 
 export async function retryAIReviewAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {

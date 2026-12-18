@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AIConfiguration } from "./ai-config";
-import type { AIConnection, StoredConnection } from "./ai-connections";
-import { localAIStore, localAITransaction, writeAISettings, type StoredAISettings } from "./ai-store";
+import type { AIConnection, AIConnectionView, StoredConnection } from "./ai-connections";
+import { aiKeyDisplay, localAIStore, localAITransaction, writeAISettings, type StoredAISettings } from "./ai-store";
 import { localDemo } from "./config";
 import { serviceDatabase } from "./supabase";
 
@@ -21,6 +21,15 @@ export async function listAIConnections(): Promise<AIConnection[]> {
   const { data, error } = await serviceDatabase().from(table).select(publicFields).order("label");
   if (error) throw error;
   return data as AIConnection[];
+}
+
+export async function listAIConnectionViews(): Promise<AIConnectionView[]> {
+  const fields = `${publicFields},encrypted_key`;
+  const rows = localDemo() ? { data: localConnections().prepare(`select ${fields} from ${table} order by label,id`).all(), error: null }
+    : await serviceDatabase().from(table).select(fields).order("label");
+  if (rows.error) throw rows.error;
+  return (rows.data as StoredConnection[]).map(({ encrypted_key, ...connection }) => ({ ...connection,
+    hasKey: Boolean(encrypted_key), ...aiKeyDisplay(encrypted_key) }));
 }
 
 export async function readAIConnection(id: string): Promise<StoredConnection | null> {
@@ -88,7 +97,7 @@ export async function deleteAIConnection(id: string): Promise<"deleted" | "in_us
     return localAITransaction(db => {
       const settingsRow = db.prepare("select content from settings where id=1").get();
       const chatSettings = settingsRow ? JSON.parse(String(settingsRow.content)) as StoredAISettings : null;
-      if (chatSettings?.connection_id === id) return "in_use";
+      if (chatSettings?.connection_id === id || chatSettings?.post_review_connection_id === id || chatSettings?.comment_review_connection_id === id) return "in_use";
       const postTable = db.prepare("select name from sqlite_master where type='table' and name='og_ai_post_settings'").get();
       if (postTable) {
         const postRow = db.prepare("select writer_id,image_id from og_ai_post_settings where id=1").get() as
@@ -101,6 +110,7 @@ export async function deleteAIConnection(id: string): Promise<"deleted" | "in_us
   }
   const db = serviceDatabase();
   const { data, error } = await db.rpc("og_ai_delete_connection", { p_id: id });
+  if (error?.code === "23503") return "in_use";
   if (error) throw error;
   return data === "deleted" || data === "in_use" ? data : "missing";
 }
