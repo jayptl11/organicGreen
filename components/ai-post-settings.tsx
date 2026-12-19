@@ -44,7 +44,7 @@ export function AIPostSettingsForm({ settings, connections, assignmentsOnly = fa
   const [mode, setMode] = useState(settings.mode);
   const [runTime, setRunTime] = useState(settings.run_time);
   const [topic, setTopic] = useState(settings.topic);
-  const [subjects, setSubjects] = useState(settings.subjects.join("\n"));
+  const [subjects, setSubjects] = useState(settings.subjects.map(subject => subject.replace(/\s+/g, " ").trim()).join("\n"));
   const [writer, setWriter] = useState(settings.writer_id ?? "");
   const [writerModel, setWriterModel] = useState(settings.writer_model);
   const [image, setImage] = useState(settings.image_id ?? "");

@@ -6,7 +6,7 @@ import { cache } from "react";
 import { requireAdmin } from "./auth";
 import { authSiteOrigin, localDemo, supabaseConnection } from "./config";
 import {
-  localAcceptInvite, localChangePartnerPassword, localInvite, localPartner, localPartnerLogin,
+  localAcceptInvite, localChangePartnerPassword, localInvite, localPartner, localPartnerLogin, localPartnerProfile,
   localPartnerResetToken, localPartners, localSetPartner,
 } from "./community-local";
 import { authenticatedDatabase, authenticatedUser, serviceDatabase } from "./supabase";
@@ -26,7 +26,7 @@ export function communityRegistrationAvailable() {
 async function readCommunityPartner(id: string) {
   const db = await authenticatedDatabase();
   if (!db) return null;
-  const { data, error } = await db.from("community_partners").select(fields).eq("user_id", id).maybeSingle();
+  const { data, error } = await db.from("community_partners").select("user_id,email,display_name,status,avatar_file").eq("user_id", id).maybeSingle();
   if (error) throw error;
   return data as Partner | null;
 }
@@ -66,7 +66,7 @@ export const partnerSession = cache(async function partnerSession(): Promise<Par
     return row?.status === "active" ? row : null;
   }
   const user = await authenticatedUser();
-  if (!user) return null;
+  if (!user?.email_confirmed_at) return null;
   const partner = await signedInCommunityPartner(user.id);
   return partner?.status === "active" ? partner : null;
 });
@@ -74,19 +74,42 @@ export const partnerSession = cache(async function partnerSession(): Promise<Par
 export const communityMemberSession = cache(async function communityMemberSession() {
   if (localDemo()) {
     const partner = await partnerSession();
-    return partner ? { id: partner.user_id, displayName: partner.display_name, partner: true } : null;
+    return partner ? { id: partner.user_id, displayName: partner.display_name, partner: true,
+      avatar: localPartnerProfile(partner.user_id)?.avatar_file ?? null, fullName: partner.display_name, phone: "" } : null;
   }
   const user = await authenticatedUser();
   if (!user?.email_confirmed_at) return null;
   const partner = await signedInCommunityPartner(user.id);
-  if (partner && partner.status !== "active") return null;
+  if (partner?.status === "invited") return null;
   const name = partner?.display_name || communityDisplayName(user.user_metadata);
-  return name ? { id: user.id, displayName: name, partner: Boolean(partner) } : null;
+  return name ? { id: user.id, displayName: name, partner: partner?.status === "active",
+    avatar: partner && "avatar_file" in partner && typeof partner.avatar_file === "string" ? partner.avatar_file : null,
+    fullName: typeof user.user_metadata?.community_full_name === "string" ? user.user_metadata.community_full_name : name,
+    phone: typeof user.user_metadata?.community_contact_phone === "string" ? user.user_metadata.community_contact_phone : "" } : null;
 });
+
+export async function communityProfileSession() {
+  if (localDemo()) return partnerSession();
+  const member = await communityMemberSession();
+  if (!member) return null;
+  return signedInCommunityPartner(member.id);
+}
+
+export async function requireCommunityProfile() {
+  const profile = await communityProfileSession();
+  if (profile) return profile;
+  if (await communityMemberSession()) redirect("/cong-dong?ho-so=chua-san-sang");
+  return redirectCommunityLogin();
+}
 
 export async function requirePartner() {
   const partner = await partnerSession();
   if (partner) return partner;
+  if (await communityMemberSession()) redirect("/cong-dong?quyen-dang=tam-dung");
+  return redirectCommunityLogin();
+}
+
+async function redirectCommunityLogin(): Promise<never> {
   const jar = await cookies();
   const hadSessionCookie = localDemo()
     ? Boolean(jar.get(cookieName)?.value)
@@ -119,6 +142,7 @@ export async function signInPartner(email: string, password: string) {
     const role = await readCommunityPartner(data.user.id);
     if (!role && communityDisplayName(data.user.user_metadata)) return "member" as const;
     if (role?.status === "active") return "partner" as const;
+    if (role?.status === "disabled" && communityDisplayName(data.user.user_metadata)) return "member" as const;
   }
   await db.auth.signOut({ scope: "local" });
   return false;
@@ -236,7 +260,7 @@ export async function sendPartnerPasswordResetByAdmin(id: string) {
 }
 
 export async function changePartnerPassword(currentPassword: string, newPassword: string) {
-  const partner = await requirePartner();
+  const partner = await requireCommunityProfile();
   if (localDemo()) return localChangePartnerPassword(partner.user_id, currentPassword, newPassword);
   const db = await authenticatedDatabase();
   if (!db) throw new Error("AUTH_UNAVAILABLE");
@@ -317,7 +341,7 @@ export async function acceptPartnerInvite(token: string, type: "invite" | "recov
     user = data.user;
   }
   const service = serviceDatabase();
-  const allowedStatuses = type === "recovery" ? ["invited", "active"] : ["invited"];
+  const allowedStatuses = type === "recovery" ? ["invited", "active", "disabled"] : ["invited"];
   const { data: row, error: roleError } = await service.from("community_partners").select("status")
     .eq("user_id", user.id).maybeSingle();
   const isMemberRecovery = type === "recovery" && !row && communityDisplayName(user.user_metadata);
@@ -341,7 +365,7 @@ export async function acceptPartnerInvite(token: string, type: "invite" | "recov
     }
   }
   jar.set(recoveryCookie, "", { ...recoveryOptions, maxAge: 0 });
-  return isMemberRecovery ? "member" as const : true;
+  return isMemberRecovery || row?.status === "disabled" ? "member" as const : true;
 }
 
 export async function setPartnerAccess(id: string, active: boolean) {

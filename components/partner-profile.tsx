@@ -68,7 +68,7 @@ export function ProfileForm({ profile, admin = false }: { profile: PartnerProfil
             setPhoto(picked);
             setRemove(false);
           }} />
-          <small>JPG, PNG hoặc WebP, tối đa 2 MB. Ảnh sẽ hiển thị trên trang hồ sơ và các bài viết của bạn.</small>
+          <small>JPG, PNG hoặc WebP, tối đa 2 MB. Ảnh sẽ hiển thị trên trang hồ sơ và các bài viết {admin ? "của thành viên" : "của bạn"}.</small>
         </label>
         {photo && <button type="button" className="link-button" onClick={clearSelectedPhoto}>Hủy ảnh vừa chọn</button>}
         {profile.avatar_file && <label className="profile-check"><input type="checkbox" name="remove_avatar" value="1"

@@ -660,7 +660,7 @@ dialog h2 { margin: 0 35px 7px 0; font-size: clamp(28px, 4vw, 41px); }
   .sidebar-panel { padding: 13px; }
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1000px) {
   html { scroll-padding-top: 74px; }
   .header-inner { position: relative; height: 64px; gap: 8px; }
   .brand img { width: clamp(125px, 37vw, 148px); }

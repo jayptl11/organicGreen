@@ -26,6 +26,7 @@ export async function SiteFooter() {
           <li><Link href="/kien-thuc">Kiến thức và tin tức</Link></li>
           <li><Link href="/cong-dong">Cộng đồng</Link></li>
           <li><Link href="/lien-he">Liên hệ</Link></li>
+          <li><Link href="/tai-ve">Tải về</Link></li>
         </ul>
       </nav>
 
@@ -34,7 +35,7 @@ export async function SiteFooter() {
         {phoneHref ? <a className="footer-phone" href={phoneHref}>{phone}</a> :
           <p>Gửi mã sản phẩm hoặc cho biết vật nuôi và giai đoạn nuôi.</p>}
         {backupPhoneHref && <p><a className="footer-phone" href={backupPhoneHref}>{backupPhone}</a></p>}
-        {emailHref && <p><a href={emailHref}>{email}</a></p>}
+        {emailHref && <p className="footer-email"><a href={emailHref}>{email}</a></p>}
         <ConsultationLink className="button footer-cta">Nhận tư vấn <span aria-hidden="true">↗</span></ConsultationLink>
         {(zalo || messenger) && <div className="footer-social">
           {zalo && <a href={zalo} target="_blank" rel="noopener noreferrer">Zalo</a>}

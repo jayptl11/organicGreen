@@ -55,7 +55,7 @@ export async function requireAdmin() {
     next = safeAdminNext(reqHeaders?.get("x-og-admin-next"));
   } catch {}
   const params = new URLSearchParams();
-  if (hadSessionCookie) params.set("het-phien", "1");
+  if (hadSessionCookie && (localDemo() || !await authenticatedUser().catch(() => null))) params.set("het-phien", "1");
   if (next && next !== "/quan-tri") params.set("next", next);
   const suffix = params.toString();
   redirect(suffix ? `/quan-tri/dang-nhap?${suffix}` : "/quan-tri/dang-nhap");

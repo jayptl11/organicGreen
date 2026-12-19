@@ -44,7 +44,7 @@ export function AIReviewSettings({ kind, config, connections }: { kind: ReviewKi
     <div className="product-actions">
       <button type="submit" className="button outline" name="intent" value="test" disabled={pending || !connectionId || !model}>{post ? "Thử đọc ảnh" : "Thử model"}</button>
       <button type="submit" className="button" name="intent" value="save" disabled={pending || (mode !== "off" && (!connectionId || !model))}>
-        {pending ? "Đang xử lý…" : "Lưu kiểm duyệt"}
+        {pending ? "Đang xử lý…" : post ? "Lưu duyệt bài viết" : "Lưu duyệt bình luận"}
       </button>
     </div>
   </form>;

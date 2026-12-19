@@ -21,7 +21,7 @@ export async function saveAIPostSettingsAction(_state: Feedback, form: FormData)
   const mode = field(form, "mode") as AIPostSettings["mode"];
   const run_time = field(form, "run_time");
   const topic = field(form, "topic") as Topic;
-  const subjects = [...new Set(field(form, "subjects").split(/\r?\n/).map(subject => subject.trim()).filter(Boolean))];
+  const subjects = [...new Set(field(form, "subjects").split(/\r?\n/).map(subject => subject.replace(/\s+/g, " ").trim()).filter(Boolean))];
   const writer_id = field(form, "writer_id") || null;
   const writer_model = writer_id ? field(form, "writer_model") : "";
   const image_id = field(form, "image_id") || null;

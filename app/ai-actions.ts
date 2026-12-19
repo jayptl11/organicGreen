@@ -190,7 +190,7 @@ export async function retryAIReviewAction(_state: AIConfigFeedback, form: FormDa
   const kind = field(form, "kind");
   const revision = Number(field(form, "revision"));
   if (!uuid.test(id) || !Number.isSafeInteger(revision) ||
-    !((kind === "post" && revision > 0) || (kind === "comment" && revision === 0))) return { error: "Nội dung yêu cầu kiểm tra chưa hợp lệ." };
+    !((kind === "post" && revision > 0) || (kind === "comment" && revision >= 0))) return { error: "Nội dung yêu cầu kiểm tra chưa hợp lệ." };
   const config = await readAISettings().catch(() => null);
   if (moderationModeFor(config, kind) === "off") return { error: "Bật kiểm duyệt AI trong phần Cấu hình AI trước." };
   scheduleAIReview({ id, kind, revision }, true);

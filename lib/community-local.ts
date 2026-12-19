@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
   CommentDecision, CommunityComment, CommunityPost, Partner, PartnerApplication, PartnerApplicationInput, PartnerProfile,
-  PostContent, PostDecision, ProfileFields, PublicComment, PublicPost, Topic,
+  PostContent, PostDecision, ProfileFields, PublicComment, PublicCommentThread, PublicPost, Topic,
 } from "./community";
 
 const directory = join(process.cwd(), ".local", "community");
@@ -60,6 +60,13 @@ function db() {
     avatar_file: "text", profile_hidden: "integer not null default 0" })) {
     if (!partnerColumns.has(column)) database.exec(`alter table partners add column ${column} ${definition}`);
   }
+  if (!database.prepare("pragma table_info(comments)").all().some(({ name }) => name === "parent_id")) {
+    database.exec("alter table comments add column parent_id text references comments(id)");
+  }
+  if (!database.prepare("pragma table_info(comments)").all().some(({ name }) => name === "revision")) {
+    database.exec("alter table comments add column revision integer not null default 0");
+  }
+  database.exec("create index if not exists comments_replies on comments(parent_id, status, created_at desc, id)");
   database.prepare(`insert into partners (user_id, email, display_name, status)
     values (?, ?, 'Đối tác minh họa', 'active') on conflict (user_id) do nothing`).run(demoPartner, demoPartnerEmail);
   const example: PostContent = {
@@ -238,20 +245,25 @@ export function localPost(id: string) {
 
 const visible = "approved is not null and hidden = 0 and review_state <> 'deleted'";
 
-export function localFeed({ slug, topic, author, offset, limit }: { slug?: string; topic?: Topic; author?: string; offset: number; limit: number }) {
+export function localFeed({ slug, topic, author, offset, limit, search, popular }: {
+  slug?: string; topic?: Topic; author?: string; offset: number; limit: number; search?: string; popular?: boolean;
+}) {
   const filters = [visible];
   const args: (string | number)[] = [];
   if (slug) { filters.push("p.slug = ?"); args.push(slug); }
   if (topic) { filters.push("json_extract(p.approved, '$.topic') = ?"); args.push(topic); }
   if (author) { filters.push("p.author_id = ?"); args.push(author); }
+  if (search) { filters.push("instr(lower(coalesce(json_extract(p.approved, '$.title'), '') || ' ' || coalesce(json_extract(p.approved, '$.body'), '')), lower(?)) > 0"); args.push(search); }
   const rows = db().prepare(`select p.id, p.slug, p.approved as content, p.published_at, p.pinned,
     coalesce(a.display_name,'Organic Green') as author_name,
     case when a.status = 'active' and not a.profile_hidden then a.user_id end as author_id,
     case when a.status = 'active' and not a.profile_hidden then a.avatar_file end as author_avatar,
     (select count(*) from likes l where l.post_id = p.id) as likes,
-    (select count(*) from comments c where c.post_id = p.id and c.status = 'approved') as comments
+    (select count(*) from comments c where c.post_id = p.id and c.status = 'approved'
+      and (c.parent_id is null or exists (select 1 from comments parent where parent.id=c.parent_id
+        and parent.post_id=c.post_id and parent.status='approved' and parent.parent_id is null))) as comments
     from posts p left join partners a on a.user_id = p.author_id where ${filters.join(" and ")}
-    order by p.pinned desc, p.published_at desc, p.id limit ? offset ?`).all(...args, limit, offset);
+    order by ${popular ? "likes desc," : search ? "" : "p.pinned desc,"} p.published_at desc, p.id limit ? offset ?`).all(...args, limit, offset);
   return rows.map((row) => ({ ...row, content: JSON.parse(String(row.content)), pinned: Boolean(row.pinned) }) as PublicPost);
 }
 
@@ -347,41 +359,71 @@ export function localModerate(id: string, revision: number, admin: string | null
   });
 }
 
-export function localPublicComments(id: string, offset: number, limit: number) {
-  return db().prepare(`select c.id, c.display_name, c.body, c.created_at from comments c
-    where c.post_id = ? and c.status = 'approved' and exists (select 1 from posts where id = c.post_id and ${visible})
-    order by c.created_at desc, c.id limit ? offset ?`).all(id, limit, offset).map((row) => ({ ...row }) as PublicComment);
+function readPublicComment(row: Record<string, unknown>): PublicComment {
+  return { id: String(row.id), display_name: String(row.display_name), body: String(row.body), created_at: String(row.created_at) };
+}
+
+export function localPublicComments(id: string, offset: number, limit: number): PublicCommentThread[] {
+  return db().prepare(`select c.id, c.display_name, c.body, c.created_at,
+    (select count(*) from comments r where r.parent_id=c.id and r.post_id=c.post_id and r.status='approved') as reply_count
+    from comments c where c.post_id = ? and c.status = 'approved' and c.parent_id is null
+    and exists (select 1 from posts where id = c.post_id and ${visible})
+    order by c.created_at desc, c.id limit ? offset ?`).all(id, limit, offset)
+    .map(row => ({ ...readPublicComment(row), reply_count: Number(row.reply_count) }));
+}
+
+export function localPublicCommentReplies(id: string, parentId: string, offset: number, limit: number) {
+  return db().prepare(`select r.id, r.display_name, r.body, r.created_at from comments r
+    join comments c on c.id=r.parent_id and c.post_id=r.post_id
+    where c.id=? and c.post_id=? and c.parent_id is null and c.status='approved' and r.status='approved'
+    and exists (select 1 from posts where id=c.post_id and ${visible})
+    order by r.created_at desc, r.id limit ? offset ?`).all(parentId, id, limit, offset).map(readPublicComment);
 }
 
 export function localComments(status: string, offset: number, limit: number) {
-  return db().prepare(`select id, post_id, display_name, body, status, created_at, reviewed_at, reviewed_by
+  return db().prepare(`select id, post_id, parent_id, revision, display_name, body, status, created_at, reviewed_at, reviewed_by
     from comments where status = ? order by created_at desc, id limit ? offset ?`).all(status, limit, offset)
     .map((row) => ({ ...row }) as CommunityComment);
 }
 
-export function localAddComment(id: string, guest: string, name: string, body: string) {
+export function localAddComment(id: string, guest: string, name: string, body: string, parentId?: string) {
   return transaction((database) => {
     if (!database.prepare("select 1 from posts where id = ? and " + visible).get(id)) throw new Error("POST_UNAVAILABLE");
+    if (parentId && !database.prepare("select 1 from comments where id=? and post_id=? and status='approved' and parent_id is null").get(parentId, id)) {
+      throw new Error("COMMENT_PARENT_UNAVAILABLE");
+    }
     const commentId = randomUUID();
-    database.prepare("insert into comments (id, post_id, guest_key, display_name, body, created_at) values (?, ?, ?, ?, ?, ?)")
-      .run(commentId, id, guest, name, body, now());
+    database.prepare("insert into comments (id, post_id, parent_id, guest_key, display_name, body, created_at) values (?, ?, ?, ?, ?, ?, ?)")
+      .run(commentId, id, parentId ?? null, guest, name, body, now());
     return commentId;
   });
 }
 
-export function localPendingComment(id: string) {
-  return db().prepare("select body, post_id from comments where id=? and status='pending'").get(id);
+export function localOwnCommentIds(postId: string, ids: string[], key: string) {
+  return db().prepare(`select id from comments where post_id=? and guest_key=? and id in (${ids.map(() => "?").join(",")})`)
+    .all(postId, key, ...ids).map(row => String(row.id));
 }
 
-export function localDecideAIComment(id: string, status: "approved" | "deleted") {
-  const result = db().prepare(`update comments set status=?,reviewed_at=?,reviewed_by=null where id=? and status='pending'
-    and exists (select 1 from posts where id=comments.post_id and ${visible})`).run(status, now(), id);
+export function localWriteOwnComment(postId: string, id: string, key: string, body: string | null) {
+  const result = db().prepare(`update comments set body=coalesce(?,body), status=?, revision=revision+1, reviewed_at=null, reviewed_by=null
+    where post_id=? and id=? and guest_key=? and status in ('pending','approved') returning revision`)
+    .get(body, body === null ? "deleted" : "pending", postId, id, key);
+  return result ? Number(result.revision) : null;
+}
+
+export function localPendingComment(id: string, revision: number) {
+  return db().prepare("select body, post_id from comments where id=? and revision=? and status='pending'").get(id, revision);
+}
+
+export function localDecideAIComment(id: string, status: "approved" | "deleted", revision: number) {
+  const result = db().prepare(`update comments set status=?,reviewed_at=?,reviewed_by=null where id=? and revision=? and status='pending'
+    and exists (select 1 from posts where id=comments.post_id and ${visible})`).run(status, now(), id, revision);
   return Boolean(result.changes);
 }
 
-export function localModerateComment(id: string, status: CommentDecision, admin: string) {
-  const result = db().prepare("update comments set status = ?, reviewed_at = ?, reviewed_by = ? where id = ? and status <> 'deleted'")
-    .run(status, now(), admin, id);
+export function localModerateComment(id: string, status: CommentDecision, admin: string, revision: number) {
+  const result = db().prepare("update comments set status = ?, reviewed_at = ?, reviewed_by = ? where id = ? and revision = ? and status <> 'deleted'")
+    .run(status, now(), admin, id, revision);
   if (!result.changes) throw new Error("COMMENT_CHANGED");
 }
 

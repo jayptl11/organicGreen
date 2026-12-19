@@ -57,9 +57,9 @@ async function finish(target: Target, config: StoredAISettings, attempt: string,
       let applied = false;
       if (!failure && current?.revision === config.revision && moderationModeFor(current, target.kind) === "auto") {
         if (target.kind === "comment") {
-          if (result.verdict === "clean") applied = localDecideAIComment(target.id, "approved");
+          if (result.verdict === "clean") applied = localDecideAIComment(target.id, "approved", target.revision);
           if (usesCommentReviewPolicy(current) && ["spam", "reject"].includes(result.verdict)) {
-            applied = localDecideAIComment(target.id, "deleted");
+            applied = localDecideAIComment(target.id, "deleted", target.revision);
           }
         } else if (result.verdict === "clean") {
           const post = localPost(target.id);
@@ -88,13 +88,13 @@ async function getPost(id: string) {
   return data as CommunityPost | null;
 }
 
-async function getComment(id: string): Promise<{ body: string; parent: PostContent | null } | null> {
+async function getComment(id: string, revision: number): Promise<{ body: string; parent: PostContent | null } | null> {
   if (localDemo()) {
-    const row = localPendingComment(id);
+    const row = localPendingComment(id, revision);
     return row ? { body: String(row.body), parent: localPost(String(row.post_id))?.approved ?? null } : null;
   }
   const { data, error } = await serviceDatabase().from("community_comments")
-    .select("body, community_posts(approved)").eq("id", id).eq("status", "pending").maybeSingle();
+    .select("body, community_posts(approved)").eq("id", id).eq("revision", revision).eq("status", "pending").maybeSingle();
   if (error) throw error;
   const row = data as unknown as { body: string; community_posts: { approved: PostContent | null } | null } | null;
   return row ? { body: row.body, parent: row.community_posts?.approved ?? null } : null;
@@ -181,7 +181,7 @@ export async function runAIReview(target: Target, retry = false) {
   const settings = await readAISettings();
   if (!settings || moderationModeFor(settings, target.kind) === "off") return;
   const post = target.kind === "post" ? await getPost(target.id) : null;
-  const comment = target.kind === "comment" ? await getComment(target.id) : null;
+  const comment = target.kind === "comment" ? await getComment(target.id, target.revision) : null;
   if (target.kind === "post" ? !post?.pending || post.review_state !== "pending" || post.revision !== target.revision : !comment) return;
   const attempt = randomUUID();
   const assignment = settings[`${target.kind}_review`];

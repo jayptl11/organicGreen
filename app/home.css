@@ -59,6 +59,7 @@
 }
 .og-home-brand { display: grid; justify-items: center; gap: clamp(8px, 1.65svh, 17px); width: min(68%, 680px, 95svh); }
 .og-home-brand img { display: block; height: auto; filter: drop-shadow(0 6px 18px rgba(7, 20, 14, .75)); }
+.og-home-brand h1 { color: #fffdf6; font-size: clamp(1.6rem, 4.1vw, 3.3rem); text-align: center; text-wrap: balance; text-shadow: 0 2px 12px #11251d; }
 .og-home-company-logo { width: clamp(68px, 25%, 145px); }
 .og-home-wordmark { width: 100%; }
 .og-home-brand-divider { display: grid; place-items: center; width: 48%; height: 1px; background: linear-gradient(90deg, transparent, var(--home-gold), transparent); }

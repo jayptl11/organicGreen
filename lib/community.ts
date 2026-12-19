@@ -26,9 +26,11 @@ export type PublicPost = {
 export type CommentStatus = "pending" | "approved" | "hidden" | "deleted";
 export type CommunityComment = {
   id: string; post_id: string; display_name: string; body: string; status: CommentStatus;
+  parent_id?: string | null; revision?: number;
   created_at: string; reviewed_at: string | null; reviewed_by: string | null;
 };
-export type PublicComment = Pick<CommunityComment, "id" | "display_name" | "body" | "created_at">;
+export type PublicComment = Pick<CommunityComment, "id" | "display_name" | "body" | "created_at"> & { owned?: boolean };
+export type PublicCommentThread = PublicComment & { reply_count: number };
 export type PostDecision = "approve" | "return" | "pin" | "unpin" | "hide" | "restore" | "delete";
 export type CommentDecision = "approved" | "hidden" | "deleted";
 
@@ -38,6 +40,7 @@ export const commentLabels: Record<CommentStatus, string> = { pending: "Chờ du
 export const communityPageSize = 8;
 export const communityTitleLimit = 120;
 export const feedCommentPageSize = 5;
+export const commentReplyPageSize = 5;
 export const communityVideoLimit = 50 * 1024 * 1024;
 export const communityVideoBucket = "community-videos";
 export const communityVideoFilename = /^[a-f0-9-]{36}\.mp4$/;

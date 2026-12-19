@@ -20,7 +20,7 @@ export default async function AdminPartnerProfile({ params }: { params: Promise<
   if (!result?.privateView) notFound();
   const { profile } = result;
   return <>
-    <Link className="inline-link" href="/quan-tri/doi-tac">← Đối tác</Link>
+    <Link className="inline-link" href="/quan-tri/doi-tac">← Thành viên</Link>
     <div className="section-heading">
       <h1>{profile.display_name}</h1>
       <Link className="button outline" href={partnerProfilePath(id)} target="_blank" rel="noopener noreferrer">Xem hồ sơ công khai ↗</Link>
@@ -51,7 +51,9 @@ export default async function AdminPartnerProfile({ params }: { params: Promise<
             <td>{dateInVietnam(post.updated_at)}</td>
           </tr>;
         })}</tbody>
-      </table></div> : <p className="dim">Đối tác chưa có bài viết nào trên Cộng đồng.</p>}
+      </table></div> : <p className="dim">Thành viên chưa có bài viết nào trên Cộng đồng.</p>}
     </section>
   </>;
 }
+
+export const metadata = { title: "Hồ sơ thành viên" };

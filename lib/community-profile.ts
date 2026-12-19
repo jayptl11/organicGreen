@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { adminSession } from "./auth";
-import { partnerSession } from "./community-auth";
+import { communityProfileSession } from "./community-auth";
 import { localCommunityProfileImage, localPartnerProfile, localSaveProfile } from "./community-local";
 import type { PartnerProfile, ProfileFields } from "./community";
 import { localDemo } from "./config";
@@ -20,7 +20,7 @@ async function loadProfile(id: string) {
 }
 
 export async function partnerProfile(id: string) {
-  const partner = await partnerSession().catch(() => null);
+  const partner = await communityProfileSession().catch(() => null);
   const admin = !partner || partner.user_id !== id ? await adminSession().catch(() => null) : null;
   const profile = await loadProfile(id);
   const privateView = Boolean(admin || partner?.user_id === id);
@@ -39,7 +39,7 @@ async function removeAvatar(id: string, file: string) {
 export async function savePartnerProfile(id: string, fields: Omit<ProfileFields, "avatar_file">, photo: File | null,
   remove: boolean, hidden?: boolean) {
   const admin = hidden !== undefined ? await adminSession() : null;
-  const partner = hidden === undefined ? await partnerSession() : null;
+  const partner = hidden === undefined ? await communityProfileSession() : null;
   if (!admin && partner?.user_id !== id) throw new Error("Không có quyền sửa hồ sơ này.");
   const previous = await loadProfile(id);
   if (!previous) throw new Error("Không tìm thấy hồ sơ đối tác.");
@@ -64,7 +64,7 @@ export async function savePartnerProfile(id: string, fields: Omit<ProfileFields,
   else {
     let query = serviceDatabase().from("community_partners").update(admin ? { ...changes, profile_hidden: hidden } : changes).eq("user_id", id);
     query = previous.avatar_file ? query.eq("avatar_file", previous.avatar_file) : query.is("avatar_file", null);
-    if (!admin) query = query.eq("status", "active");
+    if (!admin) query = query.neq("status", "invited");
     const { data, error } = await query.select("user_id").maybeSingle();
     if (error) throw new Error("Chưa lưu được hồ sơ. Hãy thử lại.");
     saved = Boolean(data);

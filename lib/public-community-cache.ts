@@ -11,9 +11,9 @@ const cachedFeed = unstable_cache((topic?: Topic) => communityFeed({ topic, limi
 const cachedJournal = unstable_cache(() => communityFeed({ limit: 3 }),
   [publicCommunityJournalTag], { tags: [publicCommunityJournalTag], revalidate: 60 });
 
-export function readPublicCommunityFeed(topic: Topic | undefined, page: number) {
-  return page === 1 && !localDemo() ? cachedFeed(topic)
-    : communityFeed({ topic, offset: (page - 1) * communityPageSize, limit: communityPageSize + 1 });
+export function readPublicCommunityFeed(topic: Topic | undefined, page: number, search?: string, popular?: boolean) {
+  return page === 1 && !search && !popular && !localDemo() ? cachedFeed(topic)
+    : communityFeed({ topic, search, popular, offset: (page - 1) * communityPageSize, limit: communityPageSize + 1 });
 }
 
 export function readPublicCommunityJournal() {

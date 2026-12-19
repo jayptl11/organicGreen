@@ -62,19 +62,25 @@ async function historyDatabase(owner: string | null) {
   return db;
 }
 
-export async function listChatSessions(owner: string | null, page: number, size: number): Promise<{ sessions: AdminChatSession[]; hasMore: boolean }> {
+export async function listChatSessions(owner: string | null, page: number, size: number, filter?: { query: string; after: string }) {
   if (!owner) await requireAdmin();
   const offset = (page - 1) * size;
   if (localDemo()) {
     const db = demoStore();
-    const rows = db.prepare(`select ${sessionFields} from chat_sessions${owner ? " where user_id=?" : ""}
-      order by updated_at desc,id limit ? offset ?`).all(...(owner ? [owner] : []), size + 1, offset);
+    const term = filter?.query ?? "";
+    const rows = db.prepare(`select s.id,s.title,s.updated_at,s.user_id from chat_sessions s
+      where (? is null or s.user_id=?) and (?='' or s.updated_at>=?)
+        and (?='' or instr(lower(s.title),lower(?))>0 or instr(lower(s.user_id),lower(?))=1
+          or exists (select 1 from chat_history_turns t where t.session_id=s.id and instr(lower(t.question),lower(?))>0))
+      order by s.updated_at desc,s.id limit ? offset ?`).all(owner, owner, filter?.after ?? "", filter?.after ?? "", term, term, term, term, size + 1, offset);
     return { sessions: rows.slice(0, size).map(row => ({ ...row }) as AdminChatSession), hasMore: rows.length > size };
   }
   const db = await historyDatabase(owner);
   let query = db.from("og_chat_sessions").select(sessionFields);
   if (owner) query = query.eq("user_id", owner);
-  const { data, error } = await query.order("updated_at", { ascending: false }).order("id").range(offset, offset + size);
+  const { data, error } = !owner && (filter?.query || filter?.after)
+    ? await db.rpc("og_search_admin_chat_sessions", { p_query: filter.query, p_after: filter.after || null, p_offset: offset, p_limit: size + 1 })
+    : await query.order("updated_at", { ascending: false }).order("id").range(offset, offset + size);
   if (error) throw error;
   const sessions = data.slice(0, size) as AdminChatSession[];
   if (!owner && sessions.length) {

@@ -198,15 +198,19 @@ export async function recordUnanswered(question: string, reason: UnansweredReaso
   if (error) throw error;
 }
 
-export async function listUnanswered(): Promise<Unanswered[]> {
-  const cutoff = unansweredCutoff();
+export async function listUnanswered({ offset = 0, size = 50, query = "", reason = "", after = "" } = {}): Promise<Unanswered[]> {
+  const cutoff = [unansweredCutoff(), after].sort().at(-1)!;
   if (localDemo()) {
     const db = localAIStore();
     db.prepare("delete from unanswered where created_at < ?").run(cutoff);
-    return db.prepare("select id,question,reason,created_at from unanswered order by created_at desc limit 50").all() as Unanswered[];
+    return db.prepare(`select id,question,reason,created_at from unanswered where created_at>=?
+      and (?='' or reason=?) and (?='' or instr(lower(question),lower(?))>0)
+      order by created_at desc,id desc limit ? offset ?`).all(cutoff, reason, reason, query, query, size, offset) as Unanswered[];
   }
-  const { data, error } = await serviceDatabase().from("og_ai_unanswered").select("id,question,reason,created_at")
-    .gte("created_at", cutoff).order("created_at", { ascending: false }).limit(50);
+  let request = serviceDatabase().from("og_ai_unanswered").select("id,question,reason,created_at").gte("created_at", cutoff);
+  if (reason) request = request.eq("reason", reason);
+  if (query) request = request.ilike("question", `%${query.replace(/[\\%_]/g, "\\$&")}%`);
+  const { data, error } = await request.order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + size - 1);
   if (error) throw error;
   return data;
 }

@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { FloatingContact } from "@/components/floating-contact";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
+import { FormValidation, RouteMain } from "@/components/form-validation";
+import { SessionNotice } from "@/components/session-notice";
 import { ConsultationProvider } from "@/components/consultation-dialog";
 import { canIndex, localDemo, publicSiteOrigin } from "@/lib/config";
 import { readChatAvailability } from "@/lib/ai-chat-availability";
@@ -39,7 +41,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <ConsultationProvider demo={localDemo()}>
         <a href="#noi-dung" className="skip-link">Đến nội dung chính</a>
         <SiteNav />
-        <main id="noi-dung">{children}</main>
+        <RouteMain>{children}</RouteMain>
+        <FormValidation />
+        <Suspense fallback={null}><SessionNotice /></Suspense>
         <Suspense fallback={null}><SiteFooter /></Suspense>
         <Suspense fallback={null}><SiteContactWidget /></Suspense>
       </ConsultationProvider>

@@ -7,7 +7,7 @@ import { dupeKey, param, type Query } from "@/lib/catalog";
 import { applicationLabels, partnerLabels, type PartnerStatus } from "@/lib/community";
 import { partnerApplicationsForAdmin } from "@/lib/partner-applications";
 
-export const metadata: Metadata = { title: "Quản lý đối tác" };
+export const metadata: Metadata = { title: "Quản lý thành viên" };
 const receivedDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 
 export default async function PartnersPage({ searchParams }: { searchParams: Promise<Query> }) {
@@ -48,7 +48,7 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
     <div className="section-heading">
       <div className="admin-page-heading-copy">
         <div className="admin-heading-title-row">
-          <h1>Quản lý đối tác</h1>
+          <h1>Quản lý thành viên</h1>
           <span className="admin-count-pill">{partners.length} tài khoản</span>
         </div>
         <p className="dim">Xét duyệt đơn đăng ký mới, mời đối tác và hỗ trợ tài khoản Cộng đồng.</p>
@@ -97,7 +97,7 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
     </section>
 
     <section className="admin-panel">
-      <h2 className="community-subtitle">Danh sách tài khoản đối tác</h2>
+      <h2 className="community-subtitle">Danh sách thành viên Cộng đồng</h2>
       <form method="get" className="catalog-filter partner-admin-filter">
         {rawAppTab && <input type="hidden" name="don" value={rawAppTab} />}
         <label className="field">Tên hoặc email<input name="q" type="search" maxLength={160} defaultValue={search} placeholder="Tìm theo tên hoặc email…" /></label>
@@ -105,27 +105,27 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
           <option value="">Tất cả trạng thái</option>
           {Object.entries(partnerLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        <button className="button">Tìm đối tác</button>
+        <button className="button">Tìm thành viên</button>
       </form>
       <div className="admin-list-meta">
-        <p className="dim">Hiển thị <strong>{filtered.length}</strong> / {partners.length} tài khoản đối tác</p>
+        <p className="dim">Hiển thị <strong>{filtered.length}</strong> / {partners.length} tài khoản</p>
         {(search || status) && <Link className="admin-reset-filter" href="/quan-tri/doi-tac"><RotateCcw size={14} aria-hidden="true" /> Xóa bộ lọc</Link>}
       </div>
-      {filtered.length ? <div className="table-wrap"><table>
+      {filtered.length ? <div className="table-wrap"><table className="admin-member-table">
         <thead><tr><th scope="col">Tên hiển thị</th><th scope="col">Email</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
         <tbody>{filtered.map((partner) => <tr key={partner.user_id}>
           <td><strong>{partner.display_name}</strong></td>
           <td>{partner.email}</td>
           <td><span className="tag">{partnerLabels[partner.status]}</span></td>
-          <td><div className="partner-admin-actions">
+          <td><details className="admin-product-menu"><summary aria-label={`Thao tác cho ${partner.display_name}`}>⋯</summary><div className="partner-admin-actions">
             <Link className="inline-link" href={`/quan-tri/doi-tac/${partner.user_id}`}>Quản lý hồ sơ</Link>
             {partner.status === "invited" ? <InvitePartnerForm partner={partner} /> : <>
               {partner.status === "active" && <AdminResetPartnerForm partner={partner} />}
               <PartnerStatusForm partner={partner} />
             </>}
-          </div></td>
+          </div></details></td>
         </tr>)}</tbody>
-      </table></div> : <p className="dim">{search || status ? "Không tìm thấy đối tác phù hợp." : "Chưa có tài khoản đối tác."}</p>}
+      </table></div> : <p className="dim">{search || status ? "Không tìm thấy thành viên phù hợp." : "Chưa có thành viên."}</p>}
     </section>
   </>;
 }

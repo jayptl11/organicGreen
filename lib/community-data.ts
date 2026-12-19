@@ -3,16 +3,16 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { cookies } from "next/headers";
 import { requireAdmin, adminSession } from "./auth";
-import { partnerSession } from "./community-auth";
+import { communityProfileSession } from "./community-auth";
 import { localDemo } from "./config";
 import { authenticatedDatabase, publicDatabase, serviceDatabase } from "./supabase";
 import {
   demoIllustration, localAddComment, localComments, localCommunityImage, localFeed, localLiked, localLike,
-  localModerate, localModerateComment, localPartnerDeletePost, localPost, localPosts, localPublicComments, localSubmit,
+  localModerate, localModerateComment, localOwnCommentIds, localPartnerDeletePost, localPost, localPosts, localPublicComments, localPublicCommentReplies, localSubmit, localWriteOwnComment,
 } from "./community-local";
 import {
   communityPageSize, type CommentDecision, type CommentStatus, type CommunityComment, type CommunityPost,
-  type Partner, type PostContent, type PostDecision, type PublicComment, type PublicPost, type Topic,
+  type Partner, type PostContent, type PostDecision, type PublicComment, type PublicCommentThread, type PublicPost, type Topic,
 } from "./community";
 import { imageFile } from "./validation";
 
@@ -41,13 +41,18 @@ function verifyVisitorCookie(raw?: string) {
   return timingSafeEqual(Buffer.from(sig), Buffer.from(expected)) ? token : null;
 }
 
-export async function communityFeed({ slug, topic, author, offset = 0, limit = communityPageSize }: {
-  slug?: string; topic?: Topic; author?: string; offset?: number; limit?: number;
+export async function communityFeed({ slug, topic, author, offset = 0, limit = communityPageSize, search, popular }: {
+  slug?: string; topic?: Topic; author?: string; offset?: number; limit?: number; search?: string; popular?: boolean;
 } = {}) {
-  if (localDemo()) return localFeed({ slug, topic, author, offset, limit });
+  if (localDemo()) return localFeed({ slug, topic, author, offset, limit, search, popular });
   const db = publicDatabase();
   if (!db) return [];
   const args = { p_slug: slug || null, p_topic: topic || null, p_offset: offset, p_limit: limit };
+  if (search || popular) {
+    const result = await db.rpc("og_search_community_posts", { p_topic: topic || null, p_search: search || "", p_popular: Boolean(popular), p_offset: offset, p_limit: limit });
+    if (result.error) throw result.error;
+    return result.data as PublicPost[];
+  }
   let { data, error } = await db.rpc("og_community_feed_v3", { ...args, p_author: author || null });
   if (error?.code === "PGRST202") {
     ({ data, error } = await db.rpc("og_community_feed_v2", { ...args, p_author: author || null }));
@@ -277,20 +282,23 @@ export async function communityMediaAuthor(id: string, file: string, kind: "imag
   const isPending = includes(post.pending);
   if (!isApproved || post.hidden) {
     if (!isApproved && !isPending) return null;
-    const partner = await partnerSession();
-    if (partner?.user_id !== post.author_id && !await adminSession()) return null;
+    const [admin, member] = await Promise.all([adminSession().catch(() => null), communityProfileSession().catch(() => null)]);
+    if (!admin && (!member || member.user_id !== post.author_id)) return null;
   }
   return post.author_id ?? (kind === "image" ? "organic-green-ai" : null);
 }
 
 export async function readCommunityImage(id: string, file: string) {
   if (!await communityMediaAuthor(id, file, "image")) return null;
-  if (localDemo()) return new Blob([await readFile(localCommunityImage(id, file))], {
+  if (localDemo()) {
+    const bytes = await readFile(localCommunityImage(id, file)).catch(() => null);
+    return bytes ? new Blob([bytes], {
     type: file.endsWith(".jpg") ? "image/jpeg" : file.endsWith(".png") ? "image/png" : "image/webp",
-  });
+    }) : null;
+  }
   if (file === demoIllustration) return null;
   const { data, error } = await serviceDatabase().storage.from(bucket).download(id + "/" + file);
-  if (error) return null;
+  if (error || !data.size) return null;
   return data;
 }
 
@@ -330,20 +338,72 @@ export async function setCommunityLike(id: string, on: boolean) {
   if (error) throw error;
 }
 
-export async function publishedComments(id: string, offset: number, limit: number) {
+export async function publishedComments(id: string, offset: number, limit: number): Promise<PublicCommentThread[]> {
   if (localDemo()) return localPublicComments(id, offset, limit);
   const db = publicDatabase();
   if (!db) return [];
-  const { data, error } = await db.rpc("og_community_comments", { p_post_id: id, p_offset: offset, p_limit: limit });
+  const args = { p_post_id: id, p_offset: offset, p_limit: limit };
+  const { data, error } = await db.rpc("og_community_comment_threads", args);
+  if (error?.code === "PGRST202") {
+    const legacy = await db.rpc("og_community_comments", args);
+    if (legacy.error) throw legacy.error;
+    return (legacy.data as PublicComment[]).map(comment => ({ ...comment, reply_count: 0 }));
+  }
+  if (error) throw error;
+  return data as PublicCommentThread[];
+}
+
+export async function publishedCommentReplies(id: string, parentId: string, offset: number, limit: number): Promise<PublicComment[]> {
+  if (localDemo()) return localPublicCommentReplies(id, parentId, offset, limit);
+  const db = publicDatabase();
+  if (!db) return [];
+  const { data, error } = await db.rpc("og_community_comment_replies", { p_post_id: id, p_parent_id: parentId, p_offset: offset, p_limit: limit });
   if (error) throw error;
   return data as PublicComment[];
 }
 
-export async function addCommunityComment(id: string, memberId: string, name: string, body: string) {
+export async function withOwnComments<T extends PublicComment>(id: string, rows: T[], memberId?: string): Promise<T[]> {
+  if (!memberId || !rows.length) return rows;
+  const ids = rows.map(row => row.id);
   const key = "member:" + memberId;
-  if (localDemo()) return localAddComment(id, key, name, body);
+  let owned: string[];
+  if (localDemo()) owned = localOwnCommentIds(id, ids, key);
+  else {
+    const { data, error } = await serviceDatabase().from("community_comments").select("id").eq("post_id", id).eq("guest_key", key).in("id", ids);
+    if (error) return rows;
+    owned = data.map(row => String(row.id));
+  }
+  const matching = new Set(owned);
+  return rows.map(row => matching.has(row.id) ? { ...row, owned: true } : row);
+}
+
+export async function writeOwnComment(postId: string, id: string, memberId: string, body: string | null) {
+  const key = "member:" + memberId;
+  if (localDemo()) return localWriteOwnComment(postId, id, key, body);
+  const db = serviceDatabase();
+  const { data: current, error: lookup } = await db.from("community_comments").select("revision").eq("id", id).eq("post_id", postId)
+    .eq("guest_key", key).in("status", ["pending", "approved"]).maybeSingle();
+  if (lookup) throw lookup;
+  if (!current) return null;
+  const { data, error } = await db.from("community_comments").update({ ...(body === null ? {} : { body }),
+    status: body === null ? "deleted" : "pending", revision: current.revision + 1, reviewed_at: null, reviewed_by: null })
+    .eq("id", id).eq("post_id", postId).eq("guest_key", key).eq("revision", current.revision).in("status", ["pending", "approved"])
+    .select("revision").maybeSingle();
+  if (error) throw error;
+  return data?.revision ?? null;
+}
+
+export async function addCommunityComment(id: string, memberId: string, name: string, body: string, parentId?: string) {
+  const key = "member:" + memberId;
+  if (localDemo()) return localAddComment(id, key, name, body, parentId);
   const db = serviceDatabase();
   const args = { p_post_id: id, p_guest: key, p_name: name, p_body: body };
+  if (parentId) {
+    const reply = await db.rpc("og_submit_comment_reply", { ...args, p_parent_id: parentId });
+    if (reply.error) throw reply.error;
+    if (typeof reply.data !== "string") throw new Error("COMMENT_REPLY_NOT_SAVED");
+    return reply.data;
+  }
   const { data, error } = await db.rpc("og_submit_comment_v2", args);
   if (error?.code === "PGRST202") {
     const legacy = await db.rpc("og_submit_comment", args);
@@ -358,17 +418,17 @@ export async function commentsForAdmin(status: CommentStatus, offset: number, li
   const admin = await requireAdmin();
   if (admin.demo) return localComments(status, offset, limit);
   const { data, error } = await admin.db.from("community_comments")
-    .select("id,post_id,display_name,body,status,created_at,reviewed_at,reviewed_by").eq("status", status)
+    .select("id,post_id,parent_id,revision,display_name,body,status,created_at,reviewed_at,reviewed_by").eq("status", status)
     .order("created_at", { ascending: false }).order("id").range(offset, offset + limit - 1);
   if (error) throw error;
   return data as CommunityComment[];
 }
 
-export async function moderateCommunityComment(id: string, decision: CommentDecision) {
+export async function moderateCommunityComment(id: string, decision: CommentDecision, revision: number) {
   const admin = await requireAdmin();
-  if (admin.demo) return localModerateComment(id, decision, admin.userId);
+  if (admin.demo) return localModerateComment(id, decision, admin.userId, revision);
   const { data, error } = await serviceDatabase().from("community_comments")
     .update({ status: decision, reviewed_at: new Date().toISOString(), reviewed_by: admin.userId })
-    .eq("id", id).neq("status", "deleted").select("id").maybeSingle();
+    .eq("id", id).eq("revision", revision).neq("status", "deleted").select("id").maybeSingle();
   if (error || !data) throw error || new Error("COMMENT_CHANGED");
 }

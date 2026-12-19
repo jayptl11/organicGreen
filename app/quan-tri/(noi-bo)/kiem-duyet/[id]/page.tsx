@@ -12,12 +12,14 @@ import { communityPostForAdmin, communityPostsForAdmin } from "@/lib/community-d
 import { postLabel, postPath, reviewLabels, topics, type PostContent } from "@/lib/community";
 import { uuid } from "@/lib/data";
 
+export const metadata = { title: "Duyệt bài Cộng đồng" };
+
 function ReviewCopy({ id, content, label }: { id: string; content: PostContent; label: string }) {
   return <section className="detail-panel review-copy">
     <p className="kicker">{label}</p><h2>{postLabel(content)}</h2>
     <span className="tag">{topics[content.topic]}</span>
     {content.body && <p className="post-body">{content.body}</p>}
-    <PostPhotos id={id} content={content} /><PostVideo id={id} content={content} preview />
+    <PostPhotos id={id} content={content} eager /><PostVideo id={id} content={content} preview />
   </section>;
 }
 

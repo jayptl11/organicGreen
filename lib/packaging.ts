@@ -36,7 +36,11 @@ export const productImagesMaxUpload = 3 * 1024 * 1024;
 export const productImageViews = { photo: "Ảnh thường", front: "Mặt trước bao", back: "Mặt sau bao" } as const;
 
 export function productImages(item?: Pick<Product, "image_url" | "images"> | null): ProductImage[] {
-  if (item?.images?.length) return item.images;
+  if (item?.images?.length) {
+    const front = item.images.find(image => image.view === "front") ?? item.images.find(image => image.view !== "back");
+    return item.images.filter(image => image.view !== "back" || !front || image.url !== front.url ||
+      (front.crop === "front" && image.crop === "back" && Boolean(packagingArtwork(image.url))));
+  }
   if (!item?.image_url) return [];
   const url = item.image_url === "/assets/1101s.png" ? "/assets/packaging/1101s.webp" : item.image_url;
   if (packagingArtwork(url)) return [{ url, view: "front", crop: "front" }, { url, view: "back", crop: "back" }];

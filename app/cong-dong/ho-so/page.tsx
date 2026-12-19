@@ -5,14 +5,14 @@ import { partnerLogoutAction } from "@/app/community-actions";
 import { PartnerChangePasswordForm } from "@/components/community-forms";
 import { ProfileForm } from "@/components/partner-profile";
 import { PublicMasthead } from "@/components/public";
-import { requirePartner } from "@/lib/community-auth";
+import { requireCommunityProfile } from "@/lib/community-auth";
 import { partnerProfile } from "@/lib/community-profile";
 import { partnerLabels, partnerProfilePath } from "@/lib/community";
 
 export const metadata: Metadata = { title: "Hồ sơ của tôi", robots: { index: false, follow: false } };
 
 export default async function MyProfile() {
-  const partner = await requirePartner();
+  const partner = await requireCommunityProfile();
   const result = await partnerProfile(partner.user_id);
   if (!result) notFound();
   const { profile } = result;
@@ -33,9 +33,9 @@ export default async function MyProfile() {
         )}
         <ProfileForm profile={profile} />
       </section>
-      <section className="detail-panel profile-panel">
+      <section className="detail-panel profile-panel" id="doi-mat-khau">
         <h2>Đổi mật khẩu</h2>
-        <p className="dim">Cập nhật mật khẩu đăng nhập tài khoản đối tác của bạn.</p>
+        <p className="dim">Cập nhật mật khẩu đăng nhập tài khoản Cộng đồng.</p>
         <PartnerChangePasswordForm />
       </section>
     </div>

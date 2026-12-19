@@ -266,10 +266,17 @@ export function AcceptInviteForm() {
   </form>;
 }
 
-export function LikeArticle({ id, slug, liked, count, compact = false }: { id: string; slug: string; liked: boolean; count: number; compact?: boolean }) {
+export function LikeArticle({ id, slug, liked, count, compact = false, signedIn = false }: {
+  id: string; slug: string; liked: boolean; count: number; compact?: boolean; signedIn?: boolean;
+}) {
   const [state, action, pending] = useActionState(likeAction, {});
   const [optimistic, setOptimistic] = useOptimistic({ liked, count });
   const nextLiked = !optimistic.liked;
+  if (!signedIn) return <Link className={compact ? "feed-action" : "button outline"}
+    href={{ pathname: "/cong-dong/dang-nhap", query: { next: postPath(slug) } }}
+    aria-label="Đăng nhập để thả tim">
+    <Heart size={19} aria-hidden="true" />{count > 0 && <span className="reaction-count">{count}</span>}
+  </Link>;
   return <form action={(formData) => {
     setOptimistic({ liked: nextLiked, count: Math.max(0, optimistic.count + (nextLiked ? 1 : -1)) });
     action(formData);
@@ -278,7 +285,7 @@ export function LikeArticle({ id, slug, liked, count, compact = false }: { id: s
     <input type="hidden" name="slug" value={slug} />
     <input type="hidden" name="liked" value={optimistic.liked ? "off" : "on"} />
     <button className={(compact ? "feed-action" : "button outline") + (optimistic.liked ? " article-liked" : "")}
-      aria-label={optimistic.count > 0 ? `Thả tim, ${optimistic.count} lượt` : "Thả tim"}
+      aria-label={`${optimistic.liked ? "Bỏ thả tim" : "Thả tim"}${optimistic.count > 0 ? `, ${optimistic.count} lượt` : ""}`}
       aria-pressed={optimistic.liked} disabled={pending}>
       <Heart size={19} fill={optimistic.liked ? "currentColor" : "none"} aria-hidden="true" />
       {optimistic.count > 0 && <span className="reaction-count">{optimistic.count}</span>}
@@ -293,8 +300,8 @@ export function CommentLoginPrompt({ slug }: { slug: string }) {
   }}>Đăng nhập</Link> để bình luận.</p>;
 }
 
-export function CommentForm({ id, slug, displayName, compact = false, onSubmitted }: {
-  id: string; slug: string; displayName?: string; compact?: boolean; onSubmitted?: () => void;
+export function CommentForm({ id, slug, displayName, parentId, compact = false, onSubmitted }: {
+  id: string; slug: string; displayName?: string; parentId?: string; compact?: boolean; onSubmitted?: () => void;
 }) {
   const [state, action, pending] = useActionState(commentAction, {});
   const [body, setBody] = useState("");
@@ -306,20 +313,24 @@ export function CommentForm({ id, slug, displayName, compact = false, onSubmitte
       onSubmittedRef.current?.();
     }
   }, [state]);
+  const reply = Boolean(parentId);
+  const sendLabel = reply ? "Gửi phản hồi" : "Gửi bình luận";
   if (!displayName) return <CommentLoginPrompt slug={slug} />;
   return <form action={action} className={compact ? "form feed-comment-form" : "form"}>
     <input type="hidden" name="id" value={id} />
+    {parentId && <input type="hidden" name="parent_id" value={parentId} />}
     <div className="trap" aria-hidden="true"><label>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label></div>
-    <p className="dim comment-identity">Bình luận với tên: <strong>{displayName}</strong></p>
+    {!reply && <p className="dim comment-identity">Bình luận với tên: <strong>{displayName}</strong></p>}
     <div className={compact ? "feed-comment-composer" : undefined}>
-      <label className="field"><span className={compact ? "skip-visual" : undefined}>Nội dung bình luận</span>
+      <label className="field"><span className={compact ? "skip-visual" : undefined}>{reply ? "Nội dung phản hồi" : "Nội dung bình luận"}</span>
         <textarea name="body" rows={compact ? 1 : 3} required maxLength={800} value={body}
-          onChange={(event) => setBody(event.target.value)} placeholder={compact ? "Viết bình luận…" : "Viết câu hỏi hoặc chia sẻ của bạn"} />
+          onChange={(event) => setBody(event.target.value)} placeholder={reply ? "Viết câu trả lời…" : compact ? "Viết bình luận…" : "Viết câu hỏi hoặc chia sẻ của bạn"} />
       </label>
-      <button className="button" disabled={pending || !body.trim()} aria-label={compact ? "Gửi bình luận" : undefined}>
-        {compact ? <Send size={18} aria-hidden="true" /> : pending ? "Đang gửi…" : "Gửi bình luận"}
+      <button className="button" disabled={pending || !body.trim()} aria-label={compact ? sendLabel : undefined}>
+        {compact ? <Send size={18} aria-hidden="true" /> : pending ? "Đang gửi…" : sendLabel}
       </button>
     </div>
+    <div className="comment-form-meta"><small>Bình luận công khai sau khi được duyệt.</small><small>{body.length}/800</small></div>
     <Feedback state={state} />
   </form>;
 }
@@ -433,6 +444,7 @@ export function ModerateCommentForm({ comment }: { comment: CommunityComment }) 
   const [state, action, pending] = useActionState(commentDecisionAction, {});
   return <form action={action} className="form compact-form">
     <input type="hidden" name="id" value={comment.id} />
+    <input type="hidden" name="revision" value={comment.revision ?? 0} />
     <Feedback state={state} />
     <div className="product-actions">
       {comment.status !== "approved" && <button className="button" name="decision" value="approved" disabled={pending}>Duyệt bình luận</button>}

@@ -8,3 +8,5 @@ export default function NewProduct() {
     <section className="detail-panel admin-panel"><ProductForm /></section>
   </>;
 }
+
+export const metadata = { title: "Thêm sản phẩm" };

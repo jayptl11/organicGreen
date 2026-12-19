@@ -5,12 +5,13 @@ import { cache } from "react";
 import { MessageCircle } from "lucide-react";
 import { Breadcrumb } from "@/components/public";
 import { CommentForm, LikeArticle } from "@/components/community-forms";
+import { CommunityCommentThreads } from "@/components/community-comment-threads";
 import { PostAuthor, PostPhotos, PostVideo } from "@/components/community-view";
 import { ShareButton } from "@/components/share-button";
-import { communityPost, likedByVisitor, publishedComments } from "@/lib/community-data";
+import { communityPost, likedByVisitor, publishedComments, withOwnComments } from "@/lib/community-data";
 import { communityMemberSession } from "@/lib/community-auth";
 import { postExcerpt, postImagePath, postLabel, postPath, topics } from "@/lib/community";
-import { dateInVietnam, param, type Query } from "@/lib/catalog";
+import { param, type Query } from "@/lib/catalog";
 
 const getPost = cache(communityPost);
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Query> };
@@ -42,7 +43,8 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
   const content = post.content;
   const title = postLabel(content);
   const profileId = !content.ai_generated && post.author_id && post.author_id !== "organic-green-ai" ? post.author_id : null;
-  const totalComments = post.comments ?? comments.slice(0, 20).length;
+  const totalComments = post.comments ?? comments.slice(0, 20).reduce((total, comment) => total + 1 + comment.reply_count, 0);
+  const visibleComments = await withOwnComments(post.id, comments.slice(0, 20), member?.id);
   return <article className="og-public og-article">
     <header className="og-article-heading">
       <div className="og-public-wrap">
@@ -58,7 +60,7 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
       {content.body && <p className="post-body">{content.body}</p>}
       <PostVideo id={post.id} content={content} preview />
       <div className="product-actions article-actions">
-        <LikeArticle id={post.id} slug={post.slug} liked={liked} count={post.likes} />
+        <LikeArticle id={post.id} slug={post.slug} liked={liked} count={post.likes} signedIn={Boolean(member)} />
         <a className="button outline" href="#binh-luan" aria-label={totalComments > 0 ? `Bình luận, ${totalComments} lượt` : "Bình luận"}>
           <MessageCircle size={19} aria-hidden="true" />
           {totalComments > 0 && <span className="reaction-count">{totalComments}</span>}
@@ -68,9 +70,9 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
       <section className="detail-panel comments-panel" id="binh-luan">
         <h2>Bình luận{totalComments > 0 ? ` (${totalComments})` : ""}</h2>
         <CommentForm id={post.id} slug={post.slug} displayName={member?.displayName} />
-        {comments.length ? <ul className="comments-list">{comments.slice(0, 20).map((item) => <li key={item.id}>
-          <strong>{item.display_name}</strong> <span className="dim">{dateInVietnam(item.created_at)}</span><p>{item.body}</p>
-        </li>)}</ul> : <p className="dim">Chưa có bình luận công khai.</p>}
+        {comments.length ? <CommunityCommentThreads postId={post.id} slug={post.slug} comments={visibleComments}
+          displayName={member?.displayName} returnPath={postPath(post.slug) + (page > 1 ? `?binh-luan=${page}` : "")} /> :
+          <p className="dim">Chưa có bình luận công khai.</p>}
         {(page > 1 || comments.length > 20) && <nav className="filters pager" aria-label="Trang bình luận">
           {page > 1 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page - 1) + "#binh-luan"}>← Trang trước</Link>}
           <span className="og-page-count">Trang {page}</span>

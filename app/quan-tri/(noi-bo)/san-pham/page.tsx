@@ -74,8 +74,8 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
       <thead><tr><th scope="col">Mã</th><th scope="col">Sản phẩm</th><th scope="col">Danh mục</th>
         <th scope="col">Trạng thái</th><th scope="col" className="admin-product-actions-cell">Thao tác</th></tr></thead>
       <tbody>{products.map((product) => <tr key={product.id}>
-        <td><strong>{product.code}</strong></td>
-        <td>
+        <td data-label="Mã"><strong>{product.code}</strong></td>
+        <td className="admin-product-name-cell">
           <Link className="admin-article-item" href={"/quan-tri/san-pham/" + product.id}>
             <span className="admin-article-thumb" aria-hidden="true">
               {product.image_url ? <img src={product.image_url} alt="" width={48} height={44} loading="lazy" /> : <Package size={18} strokeWidth={1.75} />}
@@ -83,8 +83,8 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
             <span className="admin-article-copy"><strong className="admin-article-title">{product.name}</strong></span>
           </Link>
         </td>
-        <td>{categories[product.category].name}</td>
-        <td>
+        <td data-label="Danh mục">{categories[product.category].name}</td>
+        <td data-label="Trạng thái">
           <span className={`admin-status-badge admin-status-${product.status}`}>
             <span className="admin-status-dot" aria-hidden="true" />
             {productStatuses[product.status]}

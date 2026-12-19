@@ -1,20 +1,21 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { revalidatePath, updateTag } from "next/cache";
+import { revalidatePath, revalidateTag, updateTag } from "next/cache";
+import { after } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { scheduleAIReview } from "@/lib/ai-moderation";
 import { blockedCommunityComment } from "@/lib/community-comment-filter";
 import {
   acceptPartnerInvite, changePartnerPassword, communityEmailStatus, communityMemberSession, communityRegistrationAvailable, invitePartner, partnerSession, requestPartnerPasswordReset,
-  requirePartner, sendCommunityRegistrationCode, sendPartnerPasswordResetByAdmin, setPartnerAccess, signInPartner, signOutPartner, verifyCommunityRegistrationCode,
+  requireCommunityProfile, requirePartner, sendCommunityRegistrationCode, sendPartnerPasswordResetByAdmin, setPartnerAccess, signInPartner, signOutPartner, verifyCommunityRegistrationCode,
 } from "@/lib/community-auth";
 import {
   addCommunityComment, communityFilename, moderateCommunityComment, moderatePost, partnerDeletePost,
-  partnerPost, publishedComments, savePost, setCommunityLike,
+  partnerPost, publishedCommentReplies, publishedComments, savePost, setCommunityLike, withOwnComments, writeOwnComment,
 } from "@/lib/community-data";
 import {
-  communityTitleLimit, communityVideoFilename, feedCommentPageSize, partnerProfilePath, postPath,
+  commentReplyPageSize, communityTitleLimit, communityVideoFilename, feedCommentPageSize, partnerProfilePath, postPath,
   safePartnerNext, topics, type CommentDecision, type PostDecision, type Topic,
 } from "@/lib/community";
 import { savePartnerProfile } from "@/lib/community-profile";
@@ -70,7 +71,9 @@ export async function partnerLoginAction(_state: CommunityState, form: FormData)
     if (authRateLimited(error)) return { error: "Bạn đã thử đăng nhập nhiều lần. Vui lòng thử lại sau ít phút." };
     return { error: "Chưa kết nối được dịch vụ đăng nhập. Vui lòng thử lại." };
   }
-  redirect(next || (account === "partner" ? "/cong-dong/bai-cua-toi" : "/cong-dong"));
+  const destination = new URL(next || "/cong-dong", "https://organicgreen.invalid");
+  destination.searchParams.set("phien", "dang-nhap");
+  redirect(destination.pathname + destination.search + destination.hash);
 }
 
 export async function registerCommunityAction(_state: CommunityRegistrationState, form: FormData): Promise<CommunityRegistrationState> {
@@ -206,7 +209,7 @@ export async function changePartnerPasswordAction(_state: CommunityState, form: 
 
 export async function partnerLogoutAction() {
   await signOutPartner();
-  redirect("/cong-dong");
+  redirect("/cong-dong?phien=dang-xuat");
 }
 
 export async function submitPartnerApplicationAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
@@ -330,7 +333,7 @@ export async function partnerAccessAction(_state: CommunityState, form: FormData
 export async function saveProfileAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
   const admin = form.get("admin_edit") === "1";
   if (admin) await requireAdmin();
-  const id = admin ? field(form, "id") : (await requirePartner()).user_id;
+  const id = admin ? field(form, "id") : (await requireCommunityProfile()).user_id;
   const display = field(form, "display_name");
   const farm = field(form, "farm_name");
   const bio = field(form, "bio");
@@ -455,16 +458,52 @@ export async function loadFeedComments(id: string, offset: number) {
   }
   try {
     const comments = await publishedComments(id, offset, feedCommentPageSize + 1);
-    return { comments: comments.slice(0, feedCommentPageSize), hasMore: comments.length > feedCommentPageSize };
+    const member = await communityMemberSession().catch(() => null);
+    return { comments: await withOwnComments(id, comments.slice(0, feedCommentPageSize), member?.id), hasMore: comments.length > feedCommentPageSize };
   } catch {
     return { error: "Chưa tải được bình luận. Vui lòng thử lại." };
   }
 }
 
+export async function loadCommentReplies(id: string, parentId: string, offset: number) {
+  if (typeof id !== "string" || !uuid.test(id) || typeof parentId !== "string" || !uuid.test(parentId) ||
+    !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return { error: "Không tải được phản hồi cho bình luận này." };
+  try {
+    const replies = await publishedCommentReplies(id, parentId, offset, commentReplyPageSize + 1);
+    const member = await communityMemberSession().catch(() => null);
+    return { replies: await withOwnComments(id, replies.slice(0, commentReplyPageSize), member?.id), hasMore: replies.length > commentReplyPageSize };
+  } catch {
+    return { error: "Chưa tải được phản hồi. Vui lòng thử lại." };
+  }
+}
+
+export async function ownCommentAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  const id = field(form, "comment_id");
+  const postId = field(form, "post_id");
+  const intent = field(form, "intent");
+  const body = field(form, "body");
+  if (!uuid.test(id) || !uuid.test(postId) || (intent !== "edit" && intent !== "delete")) return { error: "Thao tác không hợp lệ." };
+  const member = await communityMemberSession();
+  if (!member) return { error: "Đăng nhập để quản lý bình luận của bạn." };
+  if (intent === "edit" && (!body || body.length > 800 || blockedCommunityComment(body))) return { error: "Nhập nội dung phù hợp từ 1 đến 800 ký tự." };
+  try {
+    if (!await acceptPublicForm("community-comment")) return { error: "Bạn thao tác quá nhanh. Hãy thử lại sau ít phút." };
+    const revision = await writeOwnComment(postId, id, member.id, intent === "delete" ? null : body);
+    if (revision === null) return { error: "Bình luận không còn khả dụng để chỉnh sửa." };
+    if (intent === "edit") scheduleAIReview({ kind: "comment", id, revision });
+    after(() => {
+      revalidateTag(publicCommunityFeedTag, { expire: 0 });
+      revalidateTag(publicCommunityJournalTag, { expire: 0 });
+    });
+    return { message: intent === "delete" ? "Đã xóa bình luận." : "Đã gửi bình luận đã sửa để duyệt." };
+  } catch { return { error: "Chưa cập nhật được bình luận. Vui lòng thử lại." }; }
+}
+
 export async function commentAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
   const id = field(form, "id");
   const body = field(form, "body");
-  if (!uuid.test(id) || field(form, "company_site")) {
+  const parentId = field(form, "parent_id");
+  if (!uuid.test(id) || (parentId && !uuid.test(parentId)) || field(form, "company_site")) {
     return { error: "Vui lòng tải lại trang và thử lại." };
   }
   try {
@@ -474,12 +513,13 @@ export async function commentAction(_state: CommunityState, form: FormData): Pro
     const name = member.displayName.trim().slice(0, 60) || "Thành viên";
     if (!await acceptPublicForm("community-comment")) return { error: "Bạn đã gửi nhiều bình luận. Vui lòng thử lại sau ít phút." };
     if (blockedCommunityComment(body)) return { error: "Bình luận có từ ngữ không phù hợp. Bạn có thể chỉnh sửa và gửi lại." };
-    const commentId = await addCommunityComment(id, member.id, name, body);
+    const commentId = await (parentId ? addCommunityComment(id, member.id, name, body, parentId) : addCommunityComment(id, member.id, name, body));
     if (commentId) scheduleAIReview({ kind: "comment", id: commentId, revision: 0 });
     revalidatePath("/quan-tri/kiem-duyet");
     revalidatePath("/quan-tri");
-    return { message: "Đã gửi bình luận. Bình luận sẽ xuất hiện sau khi được duyệt." };
-  } catch {
+    return { message: parentId ? "Đã gửi phản hồi. Phản hồi sẽ xuất hiện sau khi được duyệt." : "Đã gửi bình luận. Bình luận sẽ xuất hiện sau khi được duyệt." };
+  } catch (error) {
+    if (reason(error) === "COMMENT_PARENT_UNAVAILABLE") return { error: "Bình luận gốc không còn công khai để trả lời." };
     return { error: "Chưa gửi được bình luận. Kiểm tra bài còn công khai và thử lại." };
   }
 }
@@ -488,9 +528,10 @@ export async function commentDecisionAction(_state: CommunityState, form: FormDa
   await requireAdmin();
   const id = field(form, "id");
   const decision = field(form, "decision");
-  if (!uuid.test(id) || !["approved", "hidden", "deleted"].includes(decision)) return { error: "Thao tác không hợp lệ." };
+  const revision = Number(field(form, "revision"));
+  if (!uuid.test(id) || !Number.isSafeInteger(revision) || revision < 0 || !["approved", "hidden", "deleted"].includes(decision)) return { error: "Thao tác không hợp lệ." };
   try {
-    await moderateCommunityComment(id, decision as CommentDecision);
+    await moderateCommunityComment(id, decision as CommentDecision, revision);
     refreshCommunity();
     return { message: "Đã cập nhật bình luận." };
   } catch {
@@ -506,6 +547,7 @@ export async function likeAction(_state: CommunityState, form: FormData): Promis
     return { error: "Bài viết không hợp lệ." };
   }
   try {
+    if (!await communityMemberSession()) return { error: "Bạn cần đăng nhập để thả tim." };
     if (!await acceptPublicForm("community-like")) return { error: "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút." };
     await setCommunityLike(id, liked === "on");
     updateTag(publicCommunityFeedTag);

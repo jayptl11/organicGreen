@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ExternalLink, EyeOff, Pencil, Send, Trash2 } from "lucide-react";
+import { Ellipsis, ExternalLink, EyeOff, Pencil, Send, Trash2 } from "lucide-react";
 import { useActionState, useRef } from "react";
 import { deleteProductAction, toggleProductStatusAction } from "@/app/actions";
 import type { Product } from "@/lib/catalog";
@@ -26,6 +26,8 @@ export function AdminProductActions({ product, filters }: {
         <Pencil size={15} strokeWidth={1.85} aria-hidden="true" />
         <span>Sửa</span>
       </Link>
+      <details className="admin-product-menu"><summary aria-label={`Thao tác khác cho ${product.code}`}><Ellipsis size={20} aria-hidden="true" /></summary>
+      <div className="admin-product-menu-items">
       {published && product.slug ? (
         <Link className="admin-product-icon admin-article-icon-public" href={`/san-pham/${product.slug}`}
           target="_blank" rel="noopener noreferrer" title={`Xem công khai ${product.code}`} aria-label={`Xem công khai ${product.code}`}>
@@ -65,6 +67,7 @@ export function AdminProductActions({ product, filters }: {
           <span>{deleting ? "Đang…" : "Xóa"}</span>
         </button>
       </form>
+      </div></details>
     </div>
     {(deleteState.error || toggleState.error) && (
       <p className="form-message error-message admin-product-action-error" role="alert">{deleteState.error || toggleState.error}</p>

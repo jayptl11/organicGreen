@@ -24,13 +24,13 @@ export function SiteEditor({ admin, children }: { admin: boolean; children: Reac
 
   return <SiteEditing.Provider value={{ enabled, active, open: (key) => { setNotice(""); setActive(key); },
     close: (message = "") => { setActive(null); setNotice(message); } }}>
-    {children}
-    <aside className="site-edit-toolbar" aria-label="Công cụ quản trị trang">
+    <aside className="site-edit-toolbar" data-editing={enabled} aria-label="Công cụ quản trị trang">
       {enabled && !active && <Link className="button outline site-edit-return" href="/quan-tri/noi-dung">Về quản trị</Link>}
       <span role="status">{notice || (enabled ? "Chọn khối cần sửa" : "")}</span>
       <button type="button" className="button site-edit-toggle" aria-pressed={enabled} disabled={active !== null}
         onClick={() => { setEnabled(!enabled); setNotice(""); }}>{enabled ? "Thoát chỉnh sửa" : "Chỉnh sửa trang"}</button>
     </aside>
+    {children}
   </SiteEditing.Provider>;
 }
 
@@ -70,12 +70,13 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
   const [pending, startTransition] = useTransition();
   const previewUrls = useRef<Record<string, string>>({});
   const uploadedVideo = useRef<{ file: File; filename: string } | null>(null);
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
   const fields = editableSectionFields(section);
   const heading = `site-editor-${section}`;
 
   useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
+    const dialog = panel.current;
+    if (dialog && !dialog.open) dialog.showModal();
     const urls = previewUrls.current;
     return () => { Object.values(urls).forEach((url) => URL.revokeObjectURL(url)); };
   }, []);
@@ -141,6 +142,9 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
 
   const original: Record<string, string> = content.values;
   const isDirty = Object.keys(uploads).length > 0 || fields.some(([name]) => (draft[name] ?? "") !== (original[name] ?? ""));
+  function cancel() {
+    if (!pending && (!isDirty || window.confirm("Hủy các thay đổi chưa lưu trong khối này?"))) close();
+  }
   useEffect(() => {
     if (!isDirty || pending) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
@@ -155,7 +159,8 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
 
   return <>
     {children(preview, true)}
-    <aside className="site-edit-panel" data-preview-only={previewOnly} aria-labelledby={heading} ref={panel} tabIndex={-1}>
+    <dialog className="site-edit-panel" aria-modal="true" data-preview-only={previewOnly} aria-labelledby={heading} ref={panel}
+      onCancel={event => { event.preventDefault(); cancel(); }}>
       <header>
         <p>Chỉnh nội dung</p>
         <h2 id={heading}>{siteSections[section].label}</h2>
@@ -182,9 +187,7 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
         </div>
         {error && <p className="form-message error-message" role="alert">{error}</p>}
         <div className="site-edit-actions">
-          <button type="button" className="button outline" disabled={pending} onClick={() => {
-            if (!isDirty || window.confirm("Hủy các thay đổi chưa lưu trong khối này?")) close();
-          }}>Hủy</button>
+          <button type="button" className="button outline" disabled={pending} onClick={cancel}>Hủy</button>
           <button type="button" className="button outline" disabled={pending} onClick={() => setPreviewOnly(!previewOnly)}>
             {previewOnly ? "Tiếp tục sửa" : "Xem trước"}
           </button>
@@ -193,6 +196,6 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
           </button>
         </div>
       </form>
-    </aside>
+    </dialog>
   </>;
 }

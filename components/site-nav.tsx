@@ -5,6 +5,7 @@ import { ChevronDown, Menu, X } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ConsultationLink } from "./consultation-dialog";
+import { HeaderCommunityAccount } from "./community-account";
 import { articleCategories, articleCategoryUrl } from "@/lib/article-categories";
 import { catalogUrl, categories } from "@/lib/catalog";
 
@@ -25,7 +26,7 @@ const groups = {
     .map(category => ({ label: articleCategories[category], href: articleCategoryUrl(category) })),
 };
 type NavGroup = keyof typeof groups;
-const compactNavigation = "(max-width: 1120px)";
+const compactNavigation = "(max-width: 1000px)";
 
 function NavLabel({ label }: { label: string }) {
   const { pending } = useLinkStatus();
@@ -124,7 +125,7 @@ export function SiteNav() {
         <img src="/assets/organic-green.png" alt="Organic Green" width={161} height={38} />
       </Link>
       <nav ref={menu} id="site-navigation" className={open ? "open" : ""} aria-label="Điều hướng chính">
-        {links.filter(([href]) => publicSite || (href !== "/" && href !== "/tai-ve")).map(([href, label]) => {
+        {links.filter(([href]) => href !== "/tai-ve" && (publicSite || href !== "/")).map(([href, label]) => {
           const current = path === href || (href !== "/" && path.startsWith(href + "/"));
           if (href === "/san-pham" || href === "/kien-thuc") {
             const expanded = activeGroup === href;
@@ -151,6 +152,7 @@ export function SiteNav() {
             onPointerEnter={(event) => { if (event.pointerType === "mouse") setHoveredPath(href); }} onClick={closeNavigation}
             aria-current={current ? "page" : undefined}><NavLabel label={label} /></Link>;
         })}
+        {publicSite && <Suspense fallback={null}><HeaderCommunityAccount /></Suspense>}
       </nav>
       <ConsultationLink className="button header-contact" onOpen={closeNavigation}>
         Nhận tư vấn <span aria-hidden="true">↗</span>

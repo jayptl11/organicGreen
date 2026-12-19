@@ -129,7 +129,7 @@ export async function changeAdminPasswordAction(_state: ActionResult, form: Form
 
 export async function logout() {
   await signOutAdmin();
-  redirect("/quan-tri/dang-nhap");
+  redirect("/quan-tri/dang-nhap?phien=dang-xuat");
 }
 
 export async function saveProductAction(_state: ActionResult, form: FormData): Promise<ActionResult> {

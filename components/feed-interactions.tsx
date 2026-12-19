@@ -3,19 +3,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { MessageCircle } from "lucide-react";
 import { loadFeedComments } from "@/app/community-actions";
-import { dateInVietnam } from "@/lib/catalog";
-import { postPath, type PublicComment } from "@/lib/community";
+import type { PublicCommentThread } from "@/lib/community";
+import { postPath } from "@/lib/community";
 import { CommentForm, LikeArticle } from "./community-forms";
+import { CommunityCommentThreads } from "./community-comment-threads";
 import { ShareButton } from "./share-button";
 
 function clipByWord(body: string, max = 430) {
   const clipped = body.slice(0, max);
   const boundary = clipped.lastIndexOf(" ");
   return (boundary > max / 2 ? clipped.slice(0, boundary) : clipped).trimEnd();
-}
-
-function commentInitials(name: string) {
-  return name.trim().split(/\s+/).slice(-2).map((word) => word[0]?.toUpperCase()).join("") || "TV";
 }
 
 export function FeedText({ body }: { body: string }) {
@@ -36,7 +33,7 @@ export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, li
   const panelId = useId();
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
-  const [comments, setComments] = useState<PublicComment[]>([]);
+  const [comments, setComments] = useState<PublicCommentThread[]>([]);
   const [nextOffset, setNextOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -76,11 +73,11 @@ export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, li
     refreshTimer.current = setTimeout(() => { void load(0); }, 2500);
   }
 
-  const displayedCount = Math.max(commentsCount, comments.length);
+  const displayedCount = Math.max(commentsCount, comments.reduce((total, comment) => total + 1 + comment.reply_count, 0));
 
   return <>
     <div className="feed-actions">
-      <LikeArticle id={id} slug={slug} liked={liked} count={likes} compact />
+      <LikeArticle id={id} slug={slug} liked={liked} count={likes} compact signedIn={Boolean(displayName)} />
       <button className="feed-action" type="button" disabled={!ready}
         aria-label={displayedCount > 0 ? `Bình luận, ${displayedCount} lượt` : "Bình luận"}
         aria-expanded={open} aria-controls={panelId} onClick={() => {
@@ -97,13 +94,7 @@ export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, li
     </div>
     <section className="feed-comments" id={panelId} hidden={!open} aria-label="Bình luận của bài viết">
       <CommentForm id={id} slug={slug} displayName={displayName} compact onSubmitted={scheduleRefresh} />
-      {comments.length > 0 && <ul className="feed-comments-list">
-        {comments.map((comment) => <li key={comment.id}>
-          <span className="comment-initial" aria-hidden="true">{commentInitials(comment.display_name)}</span>
-          <div><div className="comment-bubble"><strong>{comment.display_name}</strong><p>{comment.body}</p></div>
-            <time className="dim" dateTime={comment.created_at}>{dateInVietnam(comment.created_at)}</time></div>
-        </li>)}
-      </ul>}
+      {comments.length > 0 && <CommunityCommentThreads postId={id} slug={slug} comments={comments} displayName={displayName} />}
       {!comments.length && !loading && !error && <p className="dim">Chưa có bình luận công khai.</p>}
       {loading && <p className="dim" role="status">Đang tải bình luận…</p>}
       {error && <p className="form-message error-message" role="alert">{error}</p>}

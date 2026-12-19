@@ -46,7 +46,7 @@ const navGroups: readonly AdminNavGroup[] = [
       { href: "/quan-tri", label: "Tổng quan", icon: LayoutDashboard, exact: true },
       { href: "/quan-tri/yeu-cau", label: "Yêu cầu tư vấn", icon: MessageSquareText, badgeKey: "leads", badgeTone: "alert" },
       { href: "/quan-tri/kiem-duyet", label: "Kiểm duyệt", icon: ShieldCheck, badgeKey: "moderation", badgeTone: "alert" },
-      { href: "/quan-tri/doi-tac", label: "Đối tác", icon: Users, badgeKey: "partners", badgeTone: "alert" },
+      { href: "/quan-tri/doi-tac", label: "Thành viên", icon: Users, badgeKey: "partners", badgeTone: "alert" },
     ],
   },
   {
@@ -275,7 +275,8 @@ export function AdminShell({
             <span className="admin-sidebar-icon" aria-hidden="true"><Globe size={17} strokeWidth={1.9} /></span>
             <span className="admin-sidebar-label">Xem website ↗</span>
           </Link>
-          <form action={logoutAction} className="admin-sidebar-logout-form">
+          <form action={logoutAction} className="admin-sidebar-logout-form"
+            onSubmit={event => { if (!window.confirm("Đăng xuất khỏi trang quản trị?")) event.preventDefault(); }}>
             <button type="submit" className="admin-sidebar-action admin-sidebar-logout" title={collapsed ? "Đăng xuất" : undefined}>
               <span className="admin-sidebar-icon" aria-hidden="true"><LogOut size={17} strokeWidth={1.9} /></span>
               <span className="admin-sidebar-label">Đăng xuất</span>
@@ -307,10 +308,10 @@ export function AdminShell({
         </Link>
       </header>
 
-      <div className="admin-content">
+      <main className="admin-content">
         {demo && <p className="demo-note">Môi trường nghiệm thu cục bộ. Chỉ dùng thông tin giả.</p>}
         {children}
-      </div>
+      </main>
     </div>
   </div>;
 }

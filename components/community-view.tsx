@@ -9,11 +9,11 @@ import {
 import { FeedInteractions, FeedText } from "./feed-interactions";
 import { PhotoGallery } from "./photo-gallery";
 
-export function PostPhotos({ id, content, cover = false }: { id: string; content: PostContent; cover?: boolean }) {
+export function PostPhotos({ id, content, cover = false, eager = false }: { id: string; content: PostContent; cover?: boolean; eager?: boolean }) {
   const images = cover ? content.images.slice(0, 1) : content.images;
   if (!images.length) return null;
   const label = postLabel(content);
-  return <PhotoGallery photos={images.map((file, index) => ({
+  return <PhotoGallery eager={eager} photos={images.map((file, index) => ({
     src: postImagePath(id, file),
     alt: `${label} – ảnh ${index + 1}`,
   }))} />;
@@ -34,7 +34,7 @@ export function PostAuthor({ author, published, profile, avatar, permalink, gene
     <div>
       <strong>{profile ? <Link className="inline-link" href={partnerProfilePath(profile)}>{author}</Link> : author}</strong>
       <span className="dim">
-        {generated ? "Có AI hỗ trợ" : "Đối tác"} · {permalink ? <Link className="post-permalink" href={permalink}><time dateTime={published}>{date}</time></Link> : date}
+        {generated ? "Có AI hỗ trợ" : "Thành viên"} · {permalink ? <Link className="post-permalink" href={permalink}><time dateTime={published}>{date}</time></Link> : date}
       </span>
     </div>
   </div>;

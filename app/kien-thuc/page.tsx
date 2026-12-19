@@ -29,6 +29,10 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
     <PublicMasthead title={category === "kien-thuc" ? <>Kiến thức <em>chăn nuôi</em></> : websiteCategories[category]} crumbs={[[null, "Tin tức"]]}
       description="Kinh nghiệm chăm sóc vật nuôi, tin hoạt động doanh nghiệp và cập nhật thị trường chăn nuôi." />
     <section className="og-public-wrap og-public-section" aria-label="Bài viết website Organic Green">
+      <nav className="filters qa-category-tabs" aria-label="Chuyên mục bài viết">
+        {Object.entries(websiteCategories).map(([key, label]) => <Link key={key} className={`chip${key === category ? " active" : ""}`}
+          href={articleCategoryUrl(key as WebsiteCategory)} aria-current={key === category ? "page" : undefined}>{label}</Link>)}
+      </nav>
       <p className="knowledge-result dim">{result.count} bài viết</p>
       {articles.length ? <div className="knowledge-grid">
         {articles.map(article => <article className="knowledge-card" key={article.slug}>

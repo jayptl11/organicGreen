@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { acceptInviteAction, commentAction, partnerLoginAction, registerCommunityAction, requestPartnerResetAction } from "@/app/community-actions";
+import { acceptInviteAction, commentAction, loadCommentReplies, ownCommentAction, partnerLoginAction, registerCommunityAction, requestPartnerResetAction } from "@/app/community-actions";
 import { acceptPartnerInvite, partnerSession } from "@/lib/community-auth";
 
 const test = vi.hoisted(() => ({
@@ -7,7 +7,7 @@ const test = vi.hoisted(() => ({
   emailStatus: vi.fn(), resetPassword: vi.fn(),
   signInWithPassword: vi.fn(), signOut: vi.fn(), partner: vi.fn(), updateUser: vi.fn(), getUser: vi.fn(),
   cookies: new Map<string, string>(),
-  addComment: vi.fn(), review: vi.fn(), rateLimit: vi.fn(),
+  addComment: vi.fn(), replies: vi.fn(), ownComment: vi.fn(), review: vi.fn(), rateLimit: vi.fn(),
 }));
 
 vi.mock("@/lib/config", () => ({
@@ -33,9 +33,10 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("@/lib/community-data", async (original) => ({
-  ...await original<typeof import("@/lib/community-data")>(), addCommunityComment: test.addComment,
+  ...await original<typeof import("@/lib/community-data")>(), addCommunityComment: test.addComment, publishedCommentReplies: test.replies, writeOwnComment: test.ownComment,
 }));
 vi.mock("@/lib/ai-moderation", () => ({ scheduleAIReview: test.review }));
+vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("@/lib/public-form-limit", () => ({ acceptPublicForm: test.rateLimit }));
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(), updateTag: vi.fn(), unstable_cache: (callback: unknown) => callback,
@@ -204,12 +205,12 @@ it("marks an expired recovery link for replacement", async () => {
   expect(test.updateUser).not.toHaveBeenCalled();
 });
 
-it("delivers approved sign-in to the requested article and keeps members separate from partners", async () => {
+it("delivers approved sign-in to the requested article with a confirmation notice", async () => {
   test.signInWithPassword.mockResolvedValue({ data: { user }, error: null });
   const input = { email, password: "test-password-2026" };
-  await expect(partnerLoginAction({}, form({ ...input, next }))).rejects.toThrow(next);
-  await expect(partnerLoginAction({}, form({ ...input, next: "//example.test" }))).rejects.toThrow(/^\/cong-dong$/);
-  await expect(partnerLoginAction({}, form({ ...input, next: "/cong-dong/quen-mat-khau" }))).rejects.toThrow(/^\/cong-dong$/);
+  await expect(partnerLoginAction({}, form({ ...input, next }))).rejects.toThrow("/cong-dong/bai-viet/bai-mau?phien=dang-nhap#binh-luan");
+  await expect(partnerLoginAction({}, form({ ...input, next: "//example.test" }))).rejects.toThrow("/cong-dong?phien=dang-nhap");
+  await expect(partnerLoginAction({}, form({ ...input, next: "/cong-dong/quen-mat-khau" }))).rejects.toThrow("/cong-dong?phien=dang-nhap");
   test.user.mockResolvedValue(user);
   expect(await partnerSession()).toBeNull();
 });
@@ -220,13 +221,10 @@ it("reports a sign-in cooldown when Auth rate limits a login attempt", async () 
     .toHaveProperty("error", expect.stringContaining("thử lại sau"));
 });
 
-it("blocks guests, unverified accounts and disabled partners from commenting", async () => {
+it("blocks guests and unverified accounts from commenting", async () => {
   const input = form({ id: post, name: "Tên giả", body: "Bình luận thử" });
   expect(await commentAction({}, input)).toHaveProperty("error", "Bạn cần đăng nhập để bình luận.");
   test.user.mockResolvedValue({ ...user, email_confirmed_at: null });
-  expect(await commentAction({}, input)).toHaveProperty("error", "Bạn cần đăng nhập để bình luận.");
-  test.user.mockResolvedValue(user);
-  test.partner.mockResolvedValue({ data: { status: "disabled" }, error: null });
   expect(await commentAction({}, input)).toHaveProperty("error", "Bạn cần đăng nhập để bình luận.");
   expect(test.addComment).not.toHaveBeenCalled();
 });
@@ -253,4 +251,54 @@ it("accepts consecutive comments and queues them separately", async () => {
   await expect(commentAction({}, form({ id: post, body: "Cảm ơn đội tư vấn." }))).resolves.toHaveProperty("message");
   expect(test.review).toHaveBeenNthCalledWith(1, { kind: "comment", id: "first-comment", revision: 0 });
   expect(test.review).toHaveBeenNthCalledWith(2, { kind: "comment", id: "second-comment", revision: 0 });
+});
+
+it("attaches a reply to its parent and schedules the new reply for moderation", async () => {
+  const parent = "00000000-0000-4000-8000-000000000202";
+  test.user.mockResolvedValue(user);
+  test.addComment.mockResolvedValue("pending-reply");
+  await expect(commentAction({}, form({ id: post, parent_id: parent, body: "Cảm ơn bạn." })))
+    .resolves.toHaveProperty("message", expect.stringContaining("Đã gửi phản hồi"));
+  expect(test.addComment).toHaveBeenCalledWith(post, user.id, "Nguyễn A", "Cảm ơn bạn.", parent);
+  expect(test.review).toHaveBeenCalledWith({ kind: "comment", id: "pending-reply", revision: 0 });
+});
+
+it("returns an actionable error while keeping a reply out of AI review if its parent was hidden", async () => {
+  test.user.mockResolvedValue(user);
+  test.addComment.mockRejectedValue({ message: "COMMENT_PARENT_UNAVAILABLE" });
+  await expect(commentAction({}, form({ id: post, parent_id: "00000000-0000-4000-8000-000000000202", body: "Phản hồi thử" })))
+    .resolves.toHaveProperty("error", expect.stringContaining("không còn công khai"));
+  expect(test.review).not.toHaveBeenCalled();
+});
+
+it("paginates replies for one parent and rejects invalid parent IDs", async () => {
+  const parent = "00000000-0000-4000-8000-000000000202";
+  const replies = Array.from({ length: 6 }, (_, index) => ({ id: String(index) }));
+  test.replies.mockResolvedValue(replies);
+  await expect(loadCommentReplies(post, "invalid", 0)).resolves.toHaveProperty("error");
+  expect(test.replies).not.toHaveBeenCalled();
+  await expect(loadCommentReplies(post, parent, 0)).resolves.toEqual({ replies: replies.slice(0, 5), hasMore: true });
+  expect(test.replies).toHaveBeenCalledWith(post, parent, 0, 6);
+});
+
+it("queues the new revision after editing an owned comment and preserves the response notice", async () => {
+  const id = "00000000-0000-4000-8000-000000000202";
+  test.user.mockResolvedValue(user);
+  test.ownComment.mockResolvedValue(2);
+  const input = form({ post_id: post, comment_id: id, intent: "edit", body: "Nội dung đã sửa." });
+  await expect(ownCommentAction({}, input)).resolves.toEqual({ message: "Đã gửi bình luận đã sửa để duyệt." });
+  expect(test.ownComment).toHaveBeenCalledWith(post, id, user.id, "Nội dung đã sửa.");
+  expect(test.review).toHaveBeenCalledWith({ kind: "comment", id, revision: 2 });
+});
+
+it("sends only the signed-in member identity when deleting comments", async () => {
+  const id = "00000000-0000-4000-8000-000000000202";
+  const input = form({ post_id: post, comment_id: id, intent: "delete", user_id: id });
+  await expect(ownCommentAction({}, input)).resolves.toHaveProperty("error");
+  expect(test.ownComment).not.toHaveBeenCalled();
+  test.user.mockResolvedValue(user);
+  test.ownComment.mockResolvedValue(null);
+  await expect(ownCommentAction({}, input)).resolves.toHaveProperty("error");
+  expect(test.ownComment).toHaveBeenCalledWith(post, id, user.id, null);
+  expect(test.review).not.toHaveBeenCalled();
 });

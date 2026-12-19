@@ -62,7 +62,7 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
         <h1>Kiểm duyệt cộng đồng</h1>
         <p className="dim">Duyệt bài viết, bản chỉnh sửa và bình luận trước khi hiển thị công khai trên Cộng đồng.</p>
       </div>
-      <Link className="inline-link" href="/quan-tri/ai">Cấu hình AI</Link>
+      <Link className="button outline" href="/quan-tri/ai">Cấu hình AI</Link>
     </div>
     <nav className="filters" aria-label="Hàng chờ kiểm duyệt">
       {tabs.map(([key, label]) => <Link key={key} href={key ? "/quan-tri/kiem-duyet?muc=" + key : "/quan-tri/kiem-duyet"}
@@ -76,18 +76,21 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
       <div className="partner-posts">{shownComments.length ? shownComments.map((comment) => {
         const parent = commentPosts.get(comment.post_id);
         const parentContent = parent?.approved ?? parent?.pending;
+        const latest = reviews.get(comment.id);
+        const review = latest?.revision === (comment.revision ?? 0) ? latest : undefined;
         return <article key={comment.id} className="detail-panel">
           <div className="comment-moderation-header">
             <div>
               <strong>{comment.display_name}</strong> <span className="dim">{dateInVietnam(comment.created_at)}</span>
+              {comment.parent_id && <span className="tag">Phản hồi bình luận</span>}
             </div>
             <Link className="inline-link" href={"/quan-tri/kiem-duyet/" + comment.post_id}>
               Bài gốc: {parentContent ? postLabel(parentContent) : "Mở bài liên quan"}
             </Link>
           </div>
           <p className="review-text">{comment.body}</p>
-          <AIReviewResult review={reviews.get(comment.id)} detailed />
-          {aiEnabled && comment.status === "pending" && reviews.get(comment.id)?.state !== "running" && <AIReviewForm kind="comment" id={comment.id} revision={0} />}
+          <AIReviewResult review={review} detailed />
+          {aiEnabled && comment.status === "pending" && review?.state !== "running" && <AIReviewForm kind="comment" id={comment.id} revision={comment.revision ?? 0} />}
           {comment.status !== "deleted" && <ModerateCommentForm comment={comment} />}
         </article>;
       }) : <p className="dim">Chưa có bình luận ở trạng thái này.</p>}</div>

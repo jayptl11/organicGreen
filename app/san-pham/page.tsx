@@ -13,12 +13,13 @@ export const metadata: Metadata = {
 
 export default async function Catalog({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
-  const selectedCategory = param(query, "danhmuc");
+  const legacyCategory = param(query, "nhom");
+  const selectedCategory = param(query, "danhmuc") || (Object.hasOwn(categories, legacyCategory) ? legacyCategory : "");
   const category: Category = Object.hasOwn(categories, selectedCategory) ? selectedCategory as Category : "thuc-an";
   const available = await readPublicProductCards(category);
   const animal = param(query, "vatnuoi");
   const stage = param(query, "giaidoan");
-  const group = param(query, "nhom");
+  const group = selectedCategory === legacyCategory ? "" : legacyCategory;
   const search = param(query, "q");
   const searchKey = dupeKey(search);
   const matches = available.filter((item) =>
@@ -36,6 +37,10 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
       description={categories[category].copy}
       photo={{ name: "trang-trai", alt: "Người chăn nuôi tại máng ăn của đàn heo" }} />
     <div className="og-public-wrap og-catalog-body og-public-section">
+      <nav className="filters qa-category-tabs" aria-label="Danh mục sản phẩm">
+        {Object.entries(categories).map(([key, entry]) => <Link key={key} className={`chip${key === category ? " active" : ""}`}
+          href={catalogUrl({ danhmuc: key })} aria-current={key === category ? "page" : undefined}>{entry.name}</Link>)}
+      </nav>
       {available.length > 0 && <CatalogFilters category={category} selected={{ animal, stage, group }} search={search}
         items={available.map((item) => ({ animal: item.animal, stage: item.stage, group: item.group_name }))} />}
       {shown.length > 0 && <div className="result-bar">
@@ -45,7 +50,7 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
       {shown.length ? <div className="product-grid">{shown.map((item, index) => <ProductCard item={item} key={item.id} eager={index === 0} />)}</div>
         : <section className="empty catalog-empty">
           <h2>{available.length ? "Không tìm thấy sản phẩm phù hợp" : "Danh mục này chưa có sản phẩm"}</h2>
-          <p>{available.length ? "Thử từ khóa khác hoặc xem lại các sản phẩm trong danh mục." : "Bạn có thể xem các danh mục khác hoặc liên hệ Organic Green để được hỗ trợ."}</p>
+          <p>{available.length ? "Thử từ khóa khác hoặc xem lại các sản phẩm trong danh mục." : categories[category].copy}</p>
           <div className="product-actions">
             {available.length > 0 && <Link className="button outline" href={categoryLink} scroll={false}>Bỏ bộ lọc</Link>}
             <ConsultationLink className="button">Nhận tư vấn</ConsultationLink>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { animate } from "motion";
+import Image from "next/image";
 
 function openingVideo(url: string) {
   if (url !== "/assets/home/organic-green-30s.mp4") return url;
@@ -120,8 +121,8 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
   }, [running]);
 
   return <div className="og-home-hero-media" ref={background} aria-hidden="true">
-    <img ref={posterImage} src={poster === "/assets/home/organic-green-35s-poster.webp" ? `${poster}?v=1` : poster}
-      alt="" fetchPriority="high" onLoad={() => setPosterReady(true)} onError={() => setPosterReady(true)} />
+    <Image ref={posterImage} src={poster || "/assets/home/toan-canh.webp"} alt="" fill sizes="100vw" preload
+      unoptimized={!poster.startsWith("/assets/")} onLoad={() => setPosterReady(true)} onError={() => setPosterReady(true)} />
     <video ref={video} src={source} autoPlay={running} muted loop playsInline preload={running ? "auto" : "none"}
       data-ready={hasFrame && !unavailable} onPlaying={() => setHasFrame(true)}
       onCanPlay={(event) => {

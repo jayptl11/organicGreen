@@ -45,7 +45,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     </nav>
     <form className="catalog-filter admin-filter" method="get" action="/quan-tri/yeu-cau">
       {status && <input type="hidden" name="trangthai" value={status} />}
-      <label className="field search-field">Tìm khách hàng, SĐT hoặc sản phẩm
+      <label className="field search-field leads-search">Tìm khách hàng, SĐT hoặc sản phẩm
         <input name="q" type="search" defaultValue={q} placeholder="Nhập họ tên, số điện thoại, mã sản phẩm…" maxLength={120} />
       </label>
       <button className="button">Lọc</button>

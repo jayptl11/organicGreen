@@ -17,9 +17,8 @@ export function HomeHeroContent({ content }: { content: SectionContent<"home-her
       <div className="og-home-brand">
         <img className="og-home-company-logo" src="/assets/home/nt-vina-outro.webp" alt="NT Vina" width={280} height={170} fetchPriority="high" />
         <span className="og-home-brand-divider" aria-hidden="true" />
-        <h1 id="home-hero-title" className="og-home-visually-hidden">Organic Green</h1>
-        <p className="og-home-visually-hidden">Chuỗi thực phẩm sạch. Giá trị vàng cho sức khỏe.</p>
         <img className="og-home-wordmark" src="/assets/home/organic-green-outro.webp" alt="" width={1120} height={248} fetchPriority="high" />
+        <h1 id="home-hero-title">Thức ăn chăn nuôi Organic Green</h1>
       </div>
       <div className="og-home-hero-actions">
         <a className="button og-home-glass og-home-glass-gold" href={value.link1 || "#chon-giai-phap"}>{value.button1}</a>

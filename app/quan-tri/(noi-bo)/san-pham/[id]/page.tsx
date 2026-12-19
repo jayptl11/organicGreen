@@ -15,3 +15,5 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
     <section className="detail-panel admin-panel"><ProductForm product={product} /></section>
   </>;
 }
+
+export const metadata = { title: "Sửa sản phẩm" };

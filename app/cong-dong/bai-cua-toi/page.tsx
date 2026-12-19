@@ -3,7 +3,7 @@ import Link from "next/link";
 import { partnerLogoutAction } from "@/app/community-actions";
 import { DeleteOwnPostForm } from "@/components/community-forms";
 import { PublicMasthead } from "@/components/public";
-import { requirePartner } from "@/lib/community-auth";
+import { requireCommunityProfile } from "@/lib/community-auth";
 import { partnerPosts } from "@/lib/community-data";
 import { postLabel, postPath, reviewLabels, topics } from "@/lib/community";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
@@ -19,7 +19,7 @@ const filters = [
 ] as const;
 
 export default async function MyPosts({ searchParams }: { searchParams: Promise<Query> }) {
-  const partner = await requirePartner();
+  const partner = await requireCommunityProfile();
   const [posts, query] = await Promise.all([partnerPosts(partner.user_id), searchParams]);
   const filter = param(query, "trangthai");
   const filtered = posts.filter((post) => {
@@ -39,11 +39,12 @@ export default async function MyPosts({ searchParams }: { searchParams: Promise<
   return <div className="og-public og-partner-posts">
     <PublicMasthead title="Bài viết của tôi" crumbs={[["/cong-dong", "Cộng đồng"], [null, "Bài viết của tôi"]]}
       description={partner.display_name}>
-      <Link className="button" href="/cong-dong/viet-bai">Viết bài</Link>
+      {partner.status === "active" && <Link className="button" href="/cong-dong/viet-bai">Viết bài</Link>}
       <Link className="button outline" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
       <form action={partnerLogoutAction}><button className="button outline">Đăng xuất</button></form>
     </PublicMasthead>
     <div className="og-public-wrap og-public-section">
+      {partner.status === "disabled" && <p className="form-message warning-message">Quyền đăng bài của bạn đang tạm dừng.</p>}
       {param(query, "da-gui") && (
         <p role="status" className="form-message success-message">
           Đã gửi bài thành công. Bạn có thể theo dõi trạng thái duyệt ngay bên dưới.
@@ -73,9 +74,9 @@ export default async function MyPosts({ searchParams }: { searchParams: Promise<
           {post.approved && !post.hidden && post.review_state !== "approved" && <p className="dim">Bản đã duyệt trước đó vẫn đang hiển thị công khai.</p>}
           {post.review_state === "pending" && <p className="dim">Bài đang trong hàng chờ duyệt. Bạn có thể rút bài nếu muốn hủy gửi.</p>}
           <div className="product-actions">
-            {post.review_state !== "pending" && <Link className="inline-link" href={"/cong-dong/viet-bai?bai=" + post.id}>Sửa bài</Link>}
+            {partner.status === "active" && post.review_state !== "pending" && <Link className="inline-link" href={"/cong-dong/viet-bai?bai=" + post.id}>Sửa bài</Link>}
             {post.approved && !post.hidden && <Link className="inline-link" href={postPath(post.slug)}>Xem bài công khai</Link>}
-            <DeleteOwnPostForm id={post.id} revision={post.revision} pendingOnly={post.review_state === "pending" && !post.approved} />
+            {partner.status === "active" && <DeleteOwnPostForm id={post.id} revision={post.revision} pendingOnly={post.review_state === "pending" && !post.approved} />}
           </div>
         </article>;
       }) : <div className="empty">
@@ -83,7 +84,7 @@ export default async function MyPosts({ searchParams }: { searchParams: Promise<
         <p>{filter ? "Chọn mục khác để xem các bài viết của bạn." : "Bài bạn gửi sẽ xuất hiện ở đây cùng trạng thái duyệt."}</p>
         <div className="product-actions">
           {filter ? <Link className="button outline" href="/cong-dong/bai-cua-toi">Xem tất cả bài</Link>
-            : <Link className="button" href="/cong-dong/viet-bai">Viết bài đầu tiên</Link>}
+            : partner.status === "active" && <Link className="button" href="/cong-dong/viet-bai">Viết bài đầu tiên</Link>}
         </div>
       </div>}</div>
     </div>
