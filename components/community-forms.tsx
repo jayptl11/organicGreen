@@ -6,9 +6,9 @@ import Link from "next/link";
 import {
   acceptInviteAction, adminSendPartnerResetAction, changePartnerPasswordAction, commentAction, commentDecisionAction,
   deleteOwnPostAction, invitePartnerAction, likeAction, partnerAccessAction, partnerLoginAction, postDecisionAction,
-  requestPartnerResetAction, reviewPartnerApplicationAction, registerCommunityAction, type CommunityState,
+  readCommentPublications, requestPartnerResetAction, reviewPartnerApplicationAction, registerCommunityAction, type CommunityState,
 } from "@/app/community-actions";
-import { postPath, type CommunityComment, type CommunityPost, type Partner, type PartnerApplication } from "@/lib/community";
+import { postPath, type CommentPublication, type CommunityComment, type CommunityPost, type Partner, type PartnerApplication, type PublicCommentThread } from "@/lib/community";
 import { registrationEmailPattern, registrationPhonePattern } from "@/lib/community-registration";
 
 const inviteStorageKey = "og_partner_invite_token";
@@ -300,19 +300,48 @@ export function CommentLoginPrompt({ slug }: { slug: string }) {
   }}>Đăng nhập</Link> để bình luận.</p>;
 }
 
-export function CommentForm({ id, slug, displayName, parentId, compact = false, onSubmitted }: {
-  id: string; slug: string; displayName?: string; parentId?: string; compact?: boolean; onSubmitted?: () => void;
+export function CommentForm({ id, slug, displayName, parentId, compact = false, onSubmitted, onPublished }: {
+  id: string; slug: string; displayName?: string; parentId?: string; compact?: boolean;
+  onSubmitted?: () => void; onPublished?: (comment: PublicCommentThread) => void;
 }) {
   const [state, action, pending] = useActionState(commentAction, {});
   const [body, setBody] = useState("");
-  const onSubmittedRef = useRef(onSubmitted);
-  onSubmittedRef.current = onSubmitted;
+  const [watching, setWatching] = useState<string[]>([]);
+  const [review, setReview] = useState<CommentPublication | null>(null);
+  const callbacks = useRef({ onSubmitted, onPublished });
+  callbacks.current = { onSubmitted, onPublished };
   useEffect(() => {
     if (state.message) {
       setBody("");
-      onSubmittedRef.current?.();
+      callbacks.current.onSubmitted?.();
+      if (state.commentId) {
+        const commentId = state.commentId;
+        setWatching(current => [...new Set([...current, commentId])]);
+      }
     }
   }, [state]);
+  useEffect(() => {
+    if (!watching.length) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const started = Date.now();
+    async function check() {
+      const outcomes = document.hidden ? [] : await readCommentPublications(id, watching.slice(0, 10)).catch(() => []);
+      if (stopped) return;
+      if (outcomes.length) {
+        const settled = new Set(outcomes.map(outcome => outcome.id));
+        for (const outcome of outcomes) {
+          if (outcome.status === "published") callbacks.current.onPublished?.(outcome.comment);
+          if (outcome.id === state.commentId) setReview(outcome);
+        }
+        setWatching(current => current.filter(commentId => !settled.has(commentId)));
+        return;
+      }
+      timer = setTimeout(check, Date.now() - started < 30000 ? 2000 : 6000);
+    }
+    timer = setTimeout(check, 800);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [id, watching, state.commentId]);
   const reply = Boolean(parentId);
   const sendLabel = reply ? "Gửi phản hồi" : "Gửi bình luận";
   if (!displayName) return <CommentLoginPrompt slug={slug} />;
@@ -321,7 +350,7 @@ export function CommentForm({ id, slug, displayName, parentId, compact = false, 
     {parentId && <input type="hidden" name="parent_id" value={parentId} />}
     <div className="trap" aria-hidden="true"><label>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label></div>
     {!reply && <p className="dim comment-identity">Bình luận với tên: <strong>{displayName}</strong></p>}
-    <div className={compact ? "feed-comment-composer" : undefined}>
+    <div className={compact ? "feed-comment-composer" : "article-comment-composer"}>
       <label className="field"><span className={compact ? "skip-visual" : undefined}>{reply ? "Nội dung phản hồi" : "Nội dung bình luận"}</span>
         <textarea name="body" rows={compact ? 1 : 3} required maxLength={800} value={body}
           onChange={(event) => setBody(event.target.value)} placeholder={reply ? "Viết câu trả lời…" : compact ? "Viết bình luận…" : "Viết câu hỏi hoặc chia sẻ của bạn"} />
@@ -331,7 +360,8 @@ export function CommentForm({ id, slug, displayName, parentId, compact = false, 
       </button>
     </div>
     <div className="comment-form-meta"><small>Bình luận công khai sau khi được duyệt.</small><small>{body.length}/800</small></div>
-    <Feedback state={state} />
+    <Feedback state={review && review.id === state.commentId
+      ? { message: review.status === "published" ? "Đã công khai." : "Bình luận chưa được công khai." } : state} />
   </form>;
 }
 

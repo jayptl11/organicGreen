@@ -88,8 +88,8 @@ function ProductPackFlip({ front, back, code, showBack, reveal }: { front: Produ
   return <div className="og-pack-gallery-view og-pack-perspective" data-home-reveal={reveal ? "pack" : undefined}>
     <motion.div className="og-pack-rotor" initial={false} animate={{ rotateY: showBack ? 180 : 0 }}
       transition={{ duration: reduceMotion ? 0 : 0.48, ease: [0.22, 0.68, 0.25, 1] }}>
-      <div className="og-pack-face" aria-hidden={showBack}><ProductImageDisplay image={front} code={code} lazy /></div>
-      <div className="og-pack-face og-pack-face-back" aria-hidden={!showBack}><ProductImageDisplay image={back} code={code} lazy /></div>
+      <div className="og-pack-face" aria-hidden={showBack}><ProductImageDisplay image={front} code={code} /></div>
+      <div className="og-pack-face og-pack-face-back" aria-hidden={!showBack}><ProductImageDisplay image={back} code={code} /></div>
     </motion.div>
   </div>;
 }

@@ -1,13 +1,11 @@
 import net from "node:net";
 import tls from "node:tls";
 import { dateInVietnam, type LeadInput } from "./catalog";
-import { localDemo, publicSiteOrigin } from "./config";
+import { contactDetails, localDemo, publicSiteOrigin } from "./config";
+import { companyName } from "./contact-defaults";
+import { emailButton, escapeEmailHtml, renderOrganicEmail } from "./email-layout";
 
 type MailPayload = { to: string[]; from: string; subject: string; text: string; html: string };
-
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] ?? ch));
-}
 
 function encodeHeader(value: string) {
   return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
@@ -31,6 +29,7 @@ function buildLeadEmail(lead: LeadInput, createdAt: string): Omit<MailPayload, "
   const product = lead.product_label || "Chưa chọn sản phẩm cụ thể";
   const message = lead.message || "(Không có lời nhắn)";
   const sentAt = dateInVietnam(createdAt);
+  const contacts = contactDetails();
   const subject = `[Organic Green] Yêu cầu tư vấn mới từ ${lead.name} (${lead.phone})`;
   const text = [
     "Website Organic Green vừa nhận được yêu cầu tư vấn mới:",
@@ -42,20 +41,32 @@ function buildLeadEmail(lead: LeadInput, createdAt: string): Omit<MailPayload, "
     `Thời gian gửi: ${sentAt}`,
     "",
     `Xem và cập nhật xử lý tại: ${adminUrl}`,
+    "",
+    companyName,
+    contacts.address,
+    `Hotline ${contacts.phone} · ${contacts.backupPhone}`,
+    contacts.email,
+    `Zalo: ${contacts.zalo}`,
+    `Facebook Messenger: ${contacts.messenger}`,
   ].join("\n");
-  const html = `
-    <div style="font-family:Arial,sans-serif;line-height:1.6;color:#173124;max-width:560px">
-      <h2 style="margin:0 0 12px;color:#1b4d30">Yêu cầu tư vấn mới — Organic Green</h2>
-      <table style="border-collapse:collapse;width:100%;margin-bottom:16px">
-        <tr><td style="padding:6px 8px;border-bottom:1px solid #e2eadb;color:#4d6255"><strong>Họ tên</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e2eadb">${escapeHtml(lead.name)}</td></tr>
-        <tr><td style="padding:6px 8px;border-bottom:1px solid #e2eadb;color:#4d6255"><strong>Số điện thoại</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e2eadb"><a href="tel:${escapeHtml(lead.phone)}">${escapeHtml(lead.phone)}</a></td></tr>
-        <tr><td style="padding:6px 8px;border-bottom:1px solid #e2eadb;color:#4d6255"><strong>Sản phẩm</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e2eadb">${escapeHtml(product)}</td></tr>
-        <tr><td style="padding:6px 8px;border-bottom:1px solid #e2eadb;color:#4d6255"><strong>Lời nhắn</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e2eadb;white-space:pre-line">${escapeHtml(message)}</td></tr>
-        <tr><td style="padding:6px 8px;color:#4d6255"><strong>Thời gian</strong></td><td style="padding:6px 8px">${escapeHtml(sentAt)}</td></tr>
-      </table>
-      ${origin ? `<p><a href="${escapeHtml(adminUrl)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1b4d30;color:#fff;text-decoration:none;font-weight:bold">Mở trang Yêu cầu tư vấn</a></p>` : ""}
-    </div>
-  `.trim();
+  const rows = [
+    ["Họ tên", escapeEmailHtml(lead.name)],
+    ["Số điện thoại", `<a href="tel:${escapeEmailHtml(lead.phone)}" style="color:#28553b;">${escapeEmailHtml(lead.phone)}</a>`],
+    ["Sản phẩm", escapeEmailHtml(product)],
+    ["Lời nhắn", escapeEmailHtml(message).replaceAll("\n", "<br>")],
+    ["Thời gian", escapeEmailHtml(sentAt)],
+  ].map(([label, value]) => `<tr><th scope="row" align="left" valign="top" width="32%" style="padding:8px 6px;border-bottom:1px solid #e2eadb;color:#405448;">${label}</th>
+          <td valign="top" style="padding:8px 6px;border-bottom:1px solid #e2eadb;overflow-wrap:anywhere;">${value}</td></tr>`).join("\n");
+  const html = renderOrganicEmail({
+    title: "Yêu cầu tư vấn mới",
+    preview: "Website Organic Green vừa nhận được một yêu cầu tư vấn.",
+    bodyHtml: `<p style="margin:0 0 12px;">Thông tin khách gửi từ website Organic Green.</p>
+          <table width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;font-size:14px;">
+          ${rows}
+          </table>
+          ${origin ? emailButton("Mở trang Yêu cầu tư vấn", adminUrl) : ""}`,
+    siteUrl: origin, company: companyName, contacts,
+  });
   return { subject, text, html };
 }
 

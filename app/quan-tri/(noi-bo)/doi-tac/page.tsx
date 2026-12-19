@@ -69,7 +69,7 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
               aria-current={appTab === key ? "true" : undefined}>{label}</Link>
           ))}
         </nav>
-        {filteredApps && filteredApps.length ? <div className="table-wrap"><table>
+        {filteredApps && filteredApps.length ? <div className="table-wrap"><table className="admin-applications-table">
           <thead><tr><th scope="col">Người đăng ký</th><th scope="col">Liên hệ</th><th scope="col">Ngày gửi</th>
             <th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
           <tbody>{filteredApps.map((application) => {
@@ -81,7 +81,7 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
               <td><time dateTime={application.created_at}>{receivedDate.format(new Date(application.created_at))}</time></td>
               <td><span className="tag">{applicationLabels[application.status]}</span></td>
               <td>
-                {partner && application.status === "approved" && <Link className="inline-link" href={`/quan-tri/doi-tac/${partner.user_id}`}>Quản lý tài khoản</Link>}
+                {partner && application.status === "approved" && <Link className="inline-link application-account-link" href={`/quan-tri/doi-tac/${partner.user_id}`}>Quản lý tài khoản</Link>}
                 <PartnerApplicationReviewForm id={application.id} status={application.status} hasPartner={Boolean(partner)} displayName={application.display_name} />
               </td>
             </tr>;

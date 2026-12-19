@@ -63,10 +63,8 @@ function CommentThread({ postId, slug, comment, displayName, returnPath }: {
   const [notice, setNotice] = useState("");
   const busy = useRef(false);
   const attemptedOffset = useRef(0);
-  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchor = `binh-luan-${comment.id}`;
   const repliesId = `${anchor}-phan-hoi`;
-  useEffect(() => () => { if (refreshTimer.current) clearTimeout(refreshTimer.current); }, []);
 
   async function load(start: number) {
     if (busy.current) return;
@@ -93,8 +91,6 @@ function CommentThread({ postId, slug, comment, displayName, returnPath }: {
     setOpen(true);
     setSubmitted(true);
     void load(0);
-    if (refreshTimer.current) clearTimeout(refreshTimer.current);
-    refreshTimer.current = setTimeout(() => { void load(0); }, 2500);
   }
 
   const count = Math.max(comment.reply_count, replies.length);
@@ -114,7 +110,10 @@ function CommentThread({ postId, slug, comment, displayName, returnPath }: {
         </button>}
       </div>
       {comment.owned && <OwnCommentControls postId={postId} comment={comment} onChange={setNotice} />}
-      {composing && <CommentForm id={postId} slug={slug} displayName={displayName} parentId={comment.id} compact onSubmitted={afterReply} />}
+      {(composing || submitted) && <div hidden={!composing}>
+        <CommentForm id={postId} slug={slug} displayName={displayName} parentId={comment.id} compact onSubmitted={afterReply}
+          onPublished={reply => setReplies(current => current.some(item => item.id === reply.id) ? current : [reply, ...current])} />
+      </div>}
       <div id={repliesId} hidden={!open}>
         {replies.length > 0 && <ul className="feed-comments-list comment-replies">
           {replies.map(reply => <ReplyItem key={reply.id} postId={postId} reply={reply} />)}
@@ -128,6 +127,20 @@ function CommentThread({ postId, slug, comment, displayName, returnPath }: {
       </div>
     </div>
   </li>;
+}
+
+export function ArticleCommentList({ postId, slug, comments, displayName, returnPath }: {
+  postId: string; slug: string; comments: PublicCommentThread[]; displayName?: string; returnPath: string;
+}) {
+  const [arrived, setArrived] = useState<PublicCommentThread[]>([]);
+  const ids = new Set(comments.map(comment => comment.id));
+  const visible = [...arrived.filter(comment => !ids.has(comment.id)), ...comments];
+  return <>
+    <CommentForm id={postId} slug={slug} displayName={displayName}
+      onPublished={comment => setArrived(current => current.some(item => item.id === comment.id) ? current : [comment, ...current])} />
+    {visible.length ? <CommunityCommentThreads postId={postId} slug={slug} comments={visible}
+      displayName={displayName} returnPath={returnPath} /> : <p className="dim">Chưa có bình luận công khai.</p>}
+  </>;
 }
 
 export function CommunityCommentThreads({ postId, slug, comments, displayName, returnPath }: {

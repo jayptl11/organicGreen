@@ -44,6 +44,8 @@ Chế độ nghiệm thu dùng SQLite và ảnh lưu dưới `.local/`. Chế đ
 3. Giữ **Confirm email** bật trong Supabase Auth. Trong **Sign In / Providers → Email**, đặt **Email OTP length** thành `6` và **Email OTP expiration** thành `300` giây. Thời hạn này áp dụng cho cả mã và liên kết xác thực gửi qua email. Mở **Emails → Confirm sign up**, đặt tiêu đề **Mã xác thực Organic Green** và dán nội dung [mẫu email đăng ký](supabase/templates/community-signup.html).
 4. Trên Vercel, đặt `OG_COMMUNITY_OTP_ENABLED=1` cho môi trường đã cấu hình gửi mail rồi triển khai lại. Thử đăng ký bằng một địa chỉ email bạn kiểm soát, nhập mã nhận được và kiểm tra quyền bình luận. [Biến môi trường Vercel](https://vercel.com/docs/environment-variables)
 
+Sau khi sửa thiết kế chung hoặc thông tin liên hệ mặc định, chạy `node scripts/render-auth-emails.mjs` để cập nhật ba tệp HTML. Lưu các mẫu mới trong **Supabase → Authentication → Emails → Templates** của từng môi trường. Mẫu thư xác thực được lưu ở Supabase, nên triển khai ứng dụng trên Vercel chỉ cập nhật mẫu thông báo tư vấn.
+
 ## Kiểm tra trước khi bàn giao
 
 - Chạy `npm run typecheck` và `npm run build`. Trên Windows có thể dùng `npm run build -- --webpack` nếu sandbox hạn chế junction.

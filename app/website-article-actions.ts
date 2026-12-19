@@ -13,7 +13,7 @@ import { readWebsiteArticleForAdmin, websiteArticlesTag } from "@/lib/website-ar
 import { hasArticleContent, sanitizeArticleHtml, validArticleImage } from "@/lib/website-article-html.cjs";
 import { demoCreateWebsiteArticle, demoDeleteWebsiteArticle, demoSaveWebsiteArticle, demoSetWebsiteArticleStatus } from "@/lib/website-article-local";
 
-export type ArticleFeedback = { error?: string; success?: boolean };
+export type ArticleFeedback = { error?: string; bodyError?: string; success?: boolean };
 const adminRoot = "/quan-tri/bai-viet";
 const staleArticle = { error: "Bài đã thay đổi ở nơi khác. Tải lại trang trước khi lưu." };
 
@@ -67,7 +67,7 @@ export async function saveWebsiteArticle(_previous: ArticleFeedback, form: FormD
   const fields: WebsiteArticleFields = { title, category: category as WebsiteCategory, excerpt, image: image || null, body: sanitizeArticleHtml(rawBody, id) };
   if (fields.body.length > 120000) return { error: "Nội dung vượt quá độ dài cho phép." };
   const publishNow = field(form, "publish_after_save") === "1";
-  if (publishNow && !hasArticleContent(fields.body)) return { error: "Thêm nội dung trước khi xuất bản." };
+  if (publishNow && !hasArticleContent(fields.body)) return { bodyError: "Nhập nội dung bài viết trước khi xuất bản." };
   const now = new Date().toISOString();
   let slug = "";
   try {
@@ -94,7 +94,7 @@ export async function saveWebsiteArticle(_previous: ArticleFeedback, form: FormD
     } else {
       const current = await readWebsiteArticleForAdmin(id);
       if (!current || current.revision !== revision) return staleArticle;
-      if ((current.status === "published" || publishNow) && !hasArticleContent(fields.body)) return { error: "Bài đã xuất bản cần có nội dung." };
+      if (current.status === "published" && !hasArticleContent(fields.body)) return { bodyError: "Bài đã xuất bản cần có nội dung." };
       slug = current.slug;
       const publishPatch = publishNow ? { status: "published" as const, published_at: current.published_at ?? now } : undefined;
       if (admin.demo) {

@@ -49,7 +49,9 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
       </div>}
       {shown.length ? <div className="product-grid">{shown.map((item, index) => <ProductCard item={item} key={item.id} eager={index === 0} />)}</div>
         : <section className="empty catalog-empty">
-          <h2>{available.length ? "Không tìm thấy sản phẩm phù hợp" : "Danh mục này chưa có sản phẩm"}</h2>
+          {!available.length && category !== "thuc-an" && <span className="tag">Đang cập nhật</span>}
+          <h2>{available.length ? "Không tìm thấy sản phẩm phù hợp" : category === "thuc-an"
+            ? "Danh mục này chưa có sản phẩm" : `Tìm hiểu về ${categories[category].name.toLowerCase()}`}</h2>
           <p>{available.length ? "Thử từ khóa khác hoặc xem lại các sản phẩm trong danh mục." : categories[category].copy}</p>
           <div className="product-actions">
             {available.length > 0 && <Link className="button outline" href={categoryLink} scroll={false}>Bỏ bộ lọc</Link>}

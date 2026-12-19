@@ -11,12 +11,12 @@ import {
   requireCommunityProfile, requirePartner, sendCommunityRegistrationCode, sendPartnerPasswordResetByAdmin, setPartnerAccess, signInPartner, signOutPartner, verifyCommunityRegistrationCode,
 } from "@/lib/community-auth";
 import {
-  addCommunityComment, communityFilename, moderateCommunityComment, moderatePost, partnerDeletePost,
+  addCommunityComment, commentPublications, communityFilename, moderateCommunityComment, moderatePost, partnerDeletePost,
   partnerPost, publishedCommentReplies, publishedComments, savePost, setCommunityLike, withOwnComments, writeOwnComment,
 } from "@/lib/community-data";
 import {
   commentReplyPageSize, communityTitleLimit, communityVideoFilename, feedCommentPageSize, partnerProfilePath, postPath,
-  safePartnerNext, topics, type CommentDecision, type PostDecision, type Topic,
+  safePartnerNext, topics, type CommentDecision, type CommentPublication, type PostDecision, type Topic,
 } from "@/lib/community";
 import { savePartnerProfile } from "@/lib/community-profile";
 import { isRegistrationEmail, registrationPhone, type CommunityRegistrationDetails } from "@/lib/community-registration";
@@ -29,6 +29,7 @@ import { publicCommunityFeedTag, publicCommunityJournalTag } from "@/lib/public-
 import { acceptPublicForm } from "@/lib/public-form-limit";
 
 export type CommunityState = { error?: string; message?: string; inviteLink?: string };
+export type CommentSubmission = CommunityState & { commentId?: string };
 export type CommunityRegistrationState = CommunityState & { verificationEmail?: string };
 export type CommunityRecoveryState = CommunityState & { linkInvalid?: boolean };
 const emailAddress = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -499,7 +500,15 @@ export async function ownCommentAction(_state: CommunityState, form: FormData): 
   } catch { return { error: "Chưa cập nhật được bình luận. Vui lòng thử lại." }; }
 }
 
-export async function commentAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+export async function readCommentPublications(postId: string, ids: string[]): Promise<CommentPublication[]> {
+  if (typeof postId !== "string" || !uuid.test(postId) || !Array.isArray(ids) || !ids.length || ids.length > 10 ||
+    !ids.every(id => typeof id === "string" && uuid.test(id))) return [];
+  const member = await communityMemberSession().catch(() => null);
+  if (!member) return [];
+  return commentPublications(postId, [...new Set(ids)], member.id);
+}
+
+export async function commentAction(_state: CommentSubmission, form: FormData): Promise<CommentSubmission> {
   const id = field(form, "id");
   const body = field(form, "body");
   const parentId = field(form, "parent_id");
@@ -515,9 +524,12 @@ export async function commentAction(_state: CommunityState, form: FormData): Pro
     if (blockedCommunityComment(body)) return { error: "Bình luận có từ ngữ không phù hợp. Bạn có thể chỉnh sửa và gửi lại." };
     const commentId = await (parentId ? addCommunityComment(id, member.id, name, body, parentId) : addCommunityComment(id, member.id, name, body));
     if (commentId) scheduleAIReview({ kind: "comment", id: commentId, revision: 0 });
-    revalidatePath("/quan-tri/kiem-duyet");
-    revalidatePath("/quan-tri");
-    return { message: parentId ? "Đã gửi phản hồi. Phản hồi sẽ xuất hiện sau khi được duyệt." : "Đã gửi bình luận. Bình luận sẽ xuất hiện sau khi được duyệt." };
+    after(() => {
+      revalidatePath("/quan-tri/kiem-duyet");
+      revalidatePath("/quan-tri");
+    });
+    return { commentId: commentId ?? undefined,
+      message: parentId ? "Đã gửi phản hồi. Phản hồi sẽ xuất hiện sau khi được duyệt." : "Đã gửi bình luận. Bình luận sẽ xuất hiện sau khi được duyệt." };
   } catch (error) {
     if (reason(error) === "COMMENT_PARENT_UNAVAILABLE") return { error: "Bình luận gốc không còn công khai để trả lời." };
     return { error: "Chưa gửi được bình luận. Kiểm tra bài còn công khai và thử lại." };

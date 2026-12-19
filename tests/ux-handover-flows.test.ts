@@ -207,4 +207,15 @@ describe("Pre-handover Community & Admin UX flows", () => {
     expect(savedLead?.status).toBe("contacted");
     expect(savedLead?.notes).toBe("Đã gọi tư vấn cám 1101S");
   });
+
+  it("reports an inline body error for an empty article and still allows saving it as a draft", async () => {
+    await signInAdmin("quantri@example.test", password);
+    const id = randomUUID();
+    const input = { id, revision: "0", title: "Bài chưa có nội dung", category: "kien-thuc", excerpt: "", body: "<p></p>" };
+    await expect(saveWebsiteArticle({}, form({ ...input, publish_after_save: "1" })))
+      .resolves.toEqual({ bodyError: "Nhập nội dung bài viết trước khi xuất bản." });
+    expect(await readWebsiteArticleForAdmin(id)).toBeNull();
+    await expect(saveWebsiteArticle({}, form(input))).rejects.toThrow(`REDIRECT:/quan-tri/bai-viet/${id}?da-luu=1`);
+    expect((await readWebsiteArticleForAdmin(id))?.status).toBe("draft");
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { MessageCircle } from "lucide-react";
 import { loadFeedComments } from "@/app/community-actions";
 import type { PublicCommentThread } from "@/lib/community";
@@ -38,11 +38,9 @@ export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, li
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setReady(true);
-    return () => { if (refreshTimer.current) clearTimeout(refreshTimer.current); };
   }, []);
 
   async function load(offset: number) {
@@ -68,11 +66,6 @@ export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, li
     } finally { setLoading(false); }
   }
 
-  function scheduleRefresh() {
-    if (refreshTimer.current) clearTimeout(refreshTimer.current);
-    refreshTimer.current = setTimeout(() => { void load(0); }, 2500);
-  }
-
   const displayedCount = Math.max(commentsCount, comments.reduce((total, comment) => total + 1 + comment.reply_count, 0));
 
   return <>
@@ -93,7 +86,9 @@ export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, li
       <ShareButton title={title} publicUrl={postPath(slug)} compact />
     </div>
     <section className="feed-comments" id={panelId} hidden={!open} aria-label="Bình luận của bài viết">
-      <CommentForm id={id} slug={slug} displayName={displayName} compact onSubmitted={scheduleRefresh} />
+      <CommentForm id={id} slug={slug} displayName={displayName} compact onPublished={comment => {
+        setComments(current => current.some(item => item.id === comment.id) ? current : [comment, ...current]);
+      }} />
       {comments.length > 0 && <CommunityCommentThreads postId={id} slug={slug} comments={comments} displayName={displayName} />}
       {!comments.length && !loading && !error && <p className="dim">Chưa có bình luận công khai.</p>}
       {loading && <p className="dim" role="status">Đang tải bình luận…</p>}

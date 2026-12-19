@@ -1,4 +1,4 @@
-import { legacyContacts } from "./site-content";
+import { legacyContacts } from "./contact-defaults";
 
 export function localDemo() {
   return process.env.NODE_ENV === "development" && !process.env.VERCEL &&

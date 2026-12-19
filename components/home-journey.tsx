@@ -62,35 +62,37 @@ export function HomeJourney({ title, chapters, editing, products }: {
     return () => window.clearTimeout(timer);
   }, [active, canAdvance, chapters.length]);
 
-  return <section ref={section} id="hanh-trinh" className="og-home-journey" aria-labelledby="home-journey-title"
+  return <section ref={section} id="hanh-trinh" className="og-home-journey og-home-section" aria-labelledby="home-journey-title"
     data-chapter={active} data-animate={!reduced}
     onFocusCapture={(event) => setKeyboardFocus(event.target.matches(":focus-visible"))}
     onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}>
-    <figure className="og-home-story-photo" data-home-reveal="photo">
-      {chapters.map((item, index) => <img key={index} src={item.photo} alt={item.alt} width={1536} height={1024}
-        loading="lazy" data-current={active === index} aria-hidden={active !== index} />)}
-    </figure>
-    {product && image && <Link key={product.slug} className="og-home-story-pack" href={`/san-pham/${product.slug}`} {...productHover}>
-      <ProductImageDisplay image={image} code={product.code} lazy />
-    </Link>}
-    <div className="og-home-wrap og-home-story-content">
-      <h2 id="home-journey-title" className="og-home-story-heading" data-home-reveal="heading">{title}</h2>
-      <div className="og-home-story-steps" role="group" aria-label="Các chặng trong hành trình">
-        {chapters.map((item, index) => <button type="button" key={index} aria-pressed={index === active}
-          onClick={() => setActive(index)}>{item.title}</button>)}
-      </div>
-      <div className="og-home-story-progress" aria-hidden="true">
-        {canAdvance && !reduced && <span key={active} style={{ animationDuration: chapterDuration + "ms" }} />}
-      </div>
-      <div className="og-home-story-detail" aria-live={autoplay ? "off" : "polite"}>
-        <p key={active} className="og-home-story-copy">{chapter.copy}</p>
-        {product && <Link key={product.slug} className="og-home-story-product-link" href={`/san-pham/${product.slug}`} {...productHover}>
-          <strong>{product.code}</strong> · {product.name}
-        </Link>}
-        {active === 2 && <ul className="og-home-category-links">
-          {feedLinks.map(([animal, label]) =>
-            <li key={animal}><Link href={catalogUrl({ danhmuc: "thuc-an", vatnuoi: animal })}>{label}</Link></li>)}
-        </ul>}
+    <div className="og-home-wrap og-home-journey-layout">
+      <figure className="og-home-story-photo" data-home-reveal="photo">
+        {chapters.map((item, index) => item.photo && <img key={index} src={item.photo} alt={item.alt}
+          loading="lazy" decoding="async" data-current={active === index} aria-hidden={active !== index} />)}
+      </figure>
+      <div className="og-home-story-content">
+        <h2 id="home-journey-title" className="og-home-story-heading" data-home-reveal="heading">{title}</h2>
+        <div className="og-home-story-steps" role="group" aria-label="Các chặng trong hành trình">
+          {chapters.map((item, index) => <button type="button" key={index} aria-pressed={index === active}
+            onClick={() => setActive(index)}>{item.title}</button>)}
+        </div>
+        <div className="og-home-story-progress" aria-hidden="true">
+          {canAdvance && !reduced && <span key={active} style={{ animationDuration: chapterDuration + "ms" }} />}
+        </div>
+        <div className="og-home-story-detail" aria-live={autoplay ? "off" : "polite"}>
+          <p key={active} className="og-home-story-copy">{chapter.copy}</p>
+          {product && <Link key={product.slug} className="og-home-story-product-link" href={`/san-pham/${product.slug}`} {...productHover}>
+            {image && <span className="og-home-story-pack" aria-hidden="true">
+              <ProductImageDisplay image={image} code={product.code} lazy />
+            </span>}
+            <span><strong>{product.code}</strong> · {product.name}</span>
+          </Link>}
+          {active === 2 && <ul className="og-home-category-links">
+            {feedLinks.map(([animal, label]) =>
+              <li key={animal}><Link href={catalogUrl({ danhmuc: "thuc-an", vatnuoi: animal })}>{label}</Link></li>)}
+          </ul>}
+        </div>
       </div>
     </div>
   </section>;

@@ -18,7 +18,7 @@ import {
   Unlink,
   X,
 } from "lucide-react";
-import { useActionState, useCallback, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useId, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
@@ -42,6 +42,8 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
   const [category, setCategory] = useState(article?.category ?? "kien-thuc");
   const [cover, setCover] = useState(article?.image ?? "");
   const [body, setBody] = useState(article?.body ?? "");
+  const [bodyError, setBodyError] = useState("");
+  const bodyErrorId = useId();
   const [uploading, setUploading] = useState(false);
   const [mediaError, setMediaError] = useState("");
   const [link, setLink] = useState<string | null>(null);
@@ -66,8 +68,26 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
     content: article?.body || "",
     immediatelyRender: false,
     editorProps: { attributes: { role: "textbox", "aria-label": "Nội dung bài viết", "aria-multiline": "true" } },
-    onUpdate: ({ editor }) => setBody(editor.getHTML()),
+    onUpdate: ({ editor }) => { setBody(editor.getHTML()); setBodyError(""); },
   });
+
+  useEffect(() => {
+    if (!state.bodyError) return;
+    setBodyError(state.bodyError);
+    editor?.commands.focus();
+  }, [state, editor]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const field = editor.view.dom;
+    if (bodyError) {
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-describedby", bodyErrorId);
+    } else {
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+    }
+  }, [editor, bodyError, bodyErrorId]);
 
   const marks = useEditorState({
     editor,
@@ -185,7 +205,8 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
       }} /><small>JPG, PNG hoặc WebP, tối đa 2 MB.</small></label>
     </fieldset>
     <fieldset className="website-article-editor" disabled={pending}>
-      <legend>Nội dung</legend>
+      <legend>Nội dung <span className="required-mark" aria-hidden="true">*</span></legend>
+      <small className="dim">Bắt buộc khi xuất bản. Có thể lưu nháp trước.</small>
       <div ref={editorBoxRef} className="website-article-editor-box" onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           setBubble(null);
@@ -428,6 +449,7 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
 
         <EditorContent editor={editor} className="legacy-body website-article-content" />
       </div>
+      {bodyError && <p id={bodyErrorId} className="inline-field-error" role="alert">{bodyError}</p>}
     </fieldset>
     {uploading && <p className="dim" role="status">Đang tải ảnh…</p>}
     {mediaError && <p className="form-message error-message" role="alert">{mediaError}</p>}

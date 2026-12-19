@@ -105,6 +105,7 @@ export default async function Home() {
   return <div className="og-home">
     <SiteEditor admin={Boolean(admin)}>
       <HomeHeroContent content={hero} />
+      <div className="og-home-backdrop" aria-hidden="true" />
       <HomeIntroContent content={intro} milestones={milestones} />
       <Suspense fallback={<div className="og-home-wrap og-home-section dim" role="status">Đang tải sản phẩm…</div>}>
         <HomeProductSections journey={journey} />

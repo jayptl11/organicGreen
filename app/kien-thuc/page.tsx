@@ -3,6 +3,7 @@ import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { PublicMasthead } from "@/components/public";
+import { ShareButton } from "@/components/share-button";
 import { param, type Query } from "@/lib/catalog";
 import { articleCategoryUrl } from "@/lib/article-categories";
 import { archiveDate, formatArticleTitle } from "@/lib/legacy-articles";
@@ -48,6 +49,8 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
                 <span className="knowledge-card-more">Đọc bài viết <ArrowRight size={15} aria-hidden="true" /></span>
               </div>
             </Link>
+            <div className="knowledge-card-share"><ShareButton title={article.legacy ? formatArticleTitle(article.title) : article.title}
+              publicUrl={websiteArticlePath(article.slug)} compact /></div>
           </article>)}
       </div> : <div className="empty"><p>Chưa có bài viết trong chuyên mục này.</p></div>}
       {pages > 1 && <nav className="filters pager knowledge-pager" aria-label="Trang bài viết">

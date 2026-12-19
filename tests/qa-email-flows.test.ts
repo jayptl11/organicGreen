@@ -3,6 +3,7 @@ import { completeAdminResetAction, requestAdminResetAction, requestConsultation 
 import { addLead } from "@/lib/data";
 import { notifyLeadByEmail } from "@/lib/lead-notify";
 import { after } from "next/server";
+import { readFileSync } from "node:fs";
 
 const auth = vi.hoisted(() => ({
   resetPasswordForEmail: vi.fn(), verifyOtp: vi.fn(), signOut: vi.fn(), updateUser: vi.fn(), rpc: vi.fn(),
@@ -38,6 +39,8 @@ describe("QA consultation email", () => {
     vi.stubEnv("RESEND_API_KEY", "qa-resend-fixture");
     vi.stubEnv("OG_LEAD_NOTIFY_EMAIL", "qa@example.test");
     vi.stubEnv("OG_LEAD_NOTIFY_FROM", "Organic Green QA <sender@example.test>");
+    vi.stubEnv("OG_SITE_URL", "https://mail-qa.example.test");
+    vi.stubEnv("VERCEL_ENV", "production");
     const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     const notifications: (() => Promise<void>)[] = [];
@@ -51,10 +54,14 @@ describe("QA consultation email", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     const [url, options] = fetch.mock.calls[0];
     expect(url).toBe("https://api.resend.com/emails");
-    expect(JSON.parse(options.body)).toMatchObject({
+    const payload = JSON.parse(options.body);
+    expect(payload).toMatchObject({
       from: "Organic Green QA <sender@example.test>", to: ["qa@example.test"],
       text: expect.stringContaining("1101S"), html: expect.stringContaining("&lt;QA&gt;"),
     });
+    expect(payload.html).toContain('https://mail-qa.example.test/assets/organic-green.png');
+    expect(payload.html).toContain('https://mail-qa.example.test/quan-tri/yeu-cau');
+    expect(payload.html).toContain("Facebook Messenger");
   });
 
   it("skips a real provider call when Resend has no configured sender", async () => {
@@ -69,6 +76,23 @@ describe("QA consultation email", () => {
       expect(fetch).not.toHaveBeenCalled();
       expect(warning).toHaveBeenCalledWith("organic_green_lead_email_missing_sender");
     } finally { warning.mockRestore(); }
+  });
+});
+
+describe("Supabase email templates", () => {
+  it("explains the OTP expiry and keeps the invite and recovery token URLs", () => {
+    const read = (name: string) => readFileSync(`supabase/templates/community-${name}.html`, "utf8");
+    const signup = read("signup");
+    const invite = read("invite");
+    const recovery = read("recovery");
+    expect(signup).toContain("Mã hết hạn sau 5 phút kể từ lúc gửi");
+    expect(signup).toContain("{{ .Token }}");
+    expect(invite).toContain('{{ .RedirectTo }}#token_hash={{ .TokenHash }}&amp;type=invite');
+    expect(recovery).toContain('{{ .RedirectTo }}#token_hash={{ .TokenHash }}&amp;type=recovery');
+    for (const html of [signup, invite, recovery]) {
+      expect(html).toContain('{{ .SiteURL }}/assets/organic-green.png');
+      expect(html).toContain("Facebook Messenger");
+    }
   });
 });
 

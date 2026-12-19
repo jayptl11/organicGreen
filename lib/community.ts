@@ -31,6 +31,9 @@ export type CommunityComment = {
 };
 export type PublicComment = Pick<CommunityComment, "id" | "display_name" | "body" | "created_at"> & { owned?: boolean };
 export type PublicCommentThread = PublicComment & { reply_count: number };
+export type CommentPublication =
+  | { id: string; status: "published"; comment: PublicCommentThread }
+  | { id: string; status: "unavailable" };
 export type PostDecision = "approve" | "return" | "pin" | "unpin" | "hide" | "restore" | "delete";
 export type CommentDecision = "approved" | "hidden" | "deleted";
 

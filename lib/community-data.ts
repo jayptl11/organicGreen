@@ -8,10 +8,10 @@ import { localDemo } from "./config";
 import { authenticatedDatabase, publicDatabase, serviceDatabase } from "./supabase";
 import {
   demoIllustration, localAddComment, localComments, localCommunityImage, localFeed, localLiked, localLike,
-  localModerate, localModerateComment, localOwnCommentIds, localPartnerDeletePost, localPost, localPosts, localPublicComments, localPublicCommentReplies, localSubmit, localWriteOwnComment,
+  localCommentPublications, localModerate, localModerateComment, localOwnCommentIds, localPartnerDeletePost, localPost, localPosts, localPublicComments, localPublicCommentReplies, localSubmit, localWriteOwnComment,
 } from "./community-local";
 import {
-  communityPageSize, type CommentDecision, type CommentStatus, type CommunityComment, type CommunityPost,
+  communityPageSize, type CommentDecision, type CommentPublication, type CommentStatus, type CommunityComment, type CommunityPost,
   type Partner, type PostContent, type PostDecision, type PublicComment, type PublicCommentThread, type PublicPost, type Topic,
 } from "./community";
 import { imageFile } from "./validation";
@@ -360,6 +360,46 @@ export async function publishedCommentReplies(id: string, parentId: string, offs
   const { data, error } = await db.rpc("og_community_comment_replies", { p_post_id: id, p_parent_id: parentId, p_offset: offset, p_limit: limit });
   if (error) throw error;
   return data as PublicComment[];
+}
+
+export async function commentPublications(postId: string, ids: string[], memberId: string): Promise<CommentPublication[]> {
+  const db = localDemo() ? null : serviceDatabase();
+  if (db) {
+    const { data, error } = await db.from("community_posts").select("id").eq("id", postId)
+      .not("approved", "is", null).eq("hidden", false).neq("review_state", "deleted").maybeSingle();
+    if (error) throw error;
+    if (!data) return ids.map(id => ({ id, status: "unavailable" }));
+  } else {
+    const post = localPost(postId);
+    if (!post?.approved || post.hidden || post.review_state === "deleted") return ids.map(id => ({ id, status: "unavailable" }));
+  }
+  const key = "member:" + memberId;
+  let rows: { id: string; display_name: string; body: string; created_at: string; status: string; parentVisible: boolean }[];
+  if (!db) {
+    rows = localCommentPublications(postId, ids, key).map(item => ({ id: String(item.id), display_name: String(item.display_name),
+      body: String(item.body), created_at: String(item.created_at), status: String(item.status),
+      parentVisible: !item.parent_id || Boolean(item.parent_public) }));
+  } else {
+    const { data, error } = await db.from("community_comments").select("id,display_name,body,created_at,status,parent_id")
+      .eq("post_id", postId).eq("guest_key", key).in("id", ids);
+    if (error) throw error;
+    const parents = [...new Set(data.filter(row => row.status === "approved" && row.parent_id).map(row => String(row.parent_id)))];
+    const visible = new Set<string>();
+    if (parents.length) {
+      const result = await db.from("community_comments").select("id").eq("post_id", postId)
+        .eq("status", "approved").is("parent_id", null).in("id", parents);
+      if (result.error) throw result.error;
+      for (const row of result.data) visible.add(row.id);
+    }
+    rows = data.map(row => ({ ...row, parentVisible: !row.parent_id || visible.has(row.parent_id) }));
+  }
+  const owned = new Map(rows.map(row => [row.id, row]));
+  return ids.flatMap<CommentPublication>(id => {
+    const row = owned.get(id);
+    if (!row || row.status === "hidden" || row.status === "deleted") return [{ id, status: "unavailable" }];
+    if (row.status !== "approved" || !row.parentVisible) return [];
+    return [{ id, status: "published", comment: { id, display_name: row.display_name, body: row.body, created_at: row.created_at, reply_count: 0, owned: true } }];
+  });
 }
 
 export async function withOwnComments<T extends PublicComment>(id: string, rows: T[], memberId?: string): Promise<T[]> {

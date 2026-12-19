@@ -1,4 +1,39 @@
-<h2>Xác thực email Organic Green</h2>
-<p>Nhập mã sau trên trang đăng ký Cộng đồng để xác thực email.</p>
-<p style="font-size: 28px; font-weight: bold; letter-spacing: 6px;">{{ .Token }}</p>
-<p>Nếu bạn không đăng ký tài khoản, hãy bỏ qua email này.</p>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xác thực email đăng ký | Organic Green</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f0f4eb;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">Mã xác thực để hoàn tất đăng ký Cộng đồng Organic Green.</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f0f4eb;">
+    <tr><td align="center" style="padding:20px 12px;">
+      <!--[if mso]><table role="presentation" width="560" align="center"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;border:1px solid #d6e3d2;border-radius:16px;background-color:#ffffff;color:#193729;font:16px/1.55 Arial,sans-serif;">
+        <tr><td style="padding:22px 22px 18px;border-bottom:1px solid #e1eadc;"><img src="{{ .SiteURL }}/assets/organic-green.png" alt="Organic Green" width="188" height="44" style="display:block;width:188px;max-width:100%;height:auto;color:#214332;font-size:22px;font-weight:bold;"></td></tr>
+        <tr><td style="padding:24px 22px;">
+          <h1 style="margin:0 0 14px;color:#193729;font-size:26px;line-height:1.2;">Xác thực email đăng ký</h1>
+          <p style="margin:0;">Nhập mã 6 chữ số dưới đây vào trang đăng ký để xác thực email và tạo tài khoản Cộng đồng Organic Green.</p>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:20px 0;">
+            <tr><td align="center" bgcolor="#ecf4e7" style="padding:16px 12px;border:1px solid #d6e5cd;border-radius:10px;">
+              <div style="color:#45634c;font-size:13px;font-weight:bold;">Mã xác thực</div>
+              <div style="color:#193729;font:bold 32px/1.4 Consolas,'Courier New',monospace;letter-spacing:.14em;">{{ .Token }}</div>
+            </td></tr>
+          </table>
+          <p style="margin:0 0 12px;"><strong>Mã hết hạn sau 5 phút kể từ lúc gửi.</strong> Nếu mã hết hạn, chọn <strong>Gửi lại mã</strong> trên màn nhập mã.</p>
+          <p style="margin:0;color:#536258;font-size:14px;">Giữ mã này cho riêng bạn. Nếu bạn không đăng ký, hãy bỏ qua email này.</p>
+        </td></tr>
+        <tr><td style="padding:18px 22px;border-top:1px solid #d6e3d2;border-radius:0 0 16px 16px;background-color:#f5f8f1;color:#405448;font-size:13px;line-height:1.65;">
+          <strong style="display:block;color:#193729;font-size:14px;">Công ty TNHH Thực phẩm sạch Organic Green</strong>
+          <div>Cụm công nghiệp Quất Động, Thường Tín, Hà Nội</div>
+          <div>Hotline <a href="tel:0913194666" style="color:#28553b;font-weight:bold;text-decoration:underline;overflow-wrap:anywhere;">0913 194 666</a> &middot; <a href="tel:0983106345" style="color:#28553b;font-weight:bold;text-decoration:underline;overflow-wrap:anywhere;">0983 106 345</a></div>
+          <div><a href="mailto:organicgreenvn@gmail.com" style="color:#28553b;font-weight:bold;text-decoration:underline;overflow-wrap:anywhere;">organicgreenvn@gmail.com</a></div>
+          <div style="margin-top:7px;"><a href="https://zalo.me/1424710300967924670" style="color:#28553b;font-weight:bold;text-decoration:underline;overflow-wrap:anywhere;">Zalo</a> &middot; <a href="https://m.me/organicgreenHN" style="color:#28553b;font-weight:bold;text-decoration:underline;overflow-wrap:anywhere;">Facebook Messenger</a> &middot; <a href="{{ .SiteURL }}" style="color:#28553b;font-weight:bold;text-decoration:underline;overflow-wrap:anywhere;">Website</a></div>
+        </td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr>
+  </table>
+</body>
+</html>

@@ -43,10 +43,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       {Object.entries(leadStatuses).map(([key, label]) => <Link className={"chip" + (key === status ? " active" : "")}
         key={key} href={leadsHref({ status: key as LeadStatus, q })}>{label}</Link>)}
     </nav>
-    <form className="catalog-filter admin-filter" method="get" action="/quan-tri/yeu-cau">
+    <form className="catalog-filter admin-filter leads-filter" method="get" action="/quan-tri/yeu-cau">
       {status && <input type="hidden" name="trangthai" value={status} />}
-      <label className="field search-field leads-search">Tìm khách hàng, SĐT hoặc sản phẩm
-        <input name="q" type="search" defaultValue={q} placeholder="Nhập họ tên, số điện thoại, mã sản phẩm…" maxLength={120} />
+      <label className="field search-field">Tìm khách hàng, SĐT hoặc sản phẩm
+        <input name="q" type="search" defaultValue={q} placeholder="Họ tên, SĐT hoặc mã sản phẩm" maxLength={120} />
       </label>
       <button className="button">Lọc</button>
     </form>

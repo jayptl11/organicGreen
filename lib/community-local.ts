@@ -380,6 +380,13 @@ export function localPublicCommentReplies(id: string, parentId: string, offset: 
     order by r.created_at desc, r.id limit ? offset ?`).all(parentId, id, limit, offset).map(readPublicComment);
 }
 
+export function localCommentPublications(postId: string, ids: string[], memberKey: string) {
+  return db().prepare(`select r.id, r.display_name, r.body, r.created_at, r.status, r.parent_id,
+      coalesce(parent.status = 'approved', 0) as parent_public
+    from comments r left join comments parent on parent.id=r.parent_id and parent.post_id=r.post_id
+    where r.post_id=? and r.guest_key=? and r.id in (${ids.map(() => "?").join(",")})`).all(postId, memberKey, ...ids);
+}
+
 export function localComments(status: string, offset: number, limit: number) {
   return db().prepare(`select id, post_id, parent_id, revision, display_name, body, status, created_at, reviewed_at, reviewed_by
     from comments where status = ? order by created_at desc, id limit ? offset ?`).all(status, limit, offset)

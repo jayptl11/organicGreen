@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { acceptInviteAction, commentAction, loadCommentReplies, ownCommentAction, partnerLoginAction, registerCommunityAction, requestPartnerResetAction } from "@/app/community-actions";
+import { acceptInviteAction, commentAction, loadCommentReplies, ownCommentAction, partnerLoginAction, readCommentPublications, registerCommunityAction, requestPartnerResetAction } from "@/app/community-actions";
 import { acceptPartnerInvite, partnerSession } from "@/lib/community-auth";
 
 const test = vi.hoisted(() => ({
@@ -7,7 +7,7 @@ const test = vi.hoisted(() => ({
   emailStatus: vi.fn(), resetPassword: vi.fn(),
   signInWithPassword: vi.fn(), signOut: vi.fn(), partner: vi.fn(), updateUser: vi.fn(), getUser: vi.fn(),
   cookies: new Map<string, string>(),
-  addComment: vi.fn(), replies: vi.fn(), ownComment: vi.fn(), review: vi.fn(), rateLimit: vi.fn(),
+  addComment: vi.fn(), publications: vi.fn(), replies: vi.fn(), ownComment: vi.fn(), review: vi.fn(), rateLimit: vi.fn(),
 }));
 
 vi.mock("@/lib/config", () => ({
@@ -33,7 +33,8 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("@/lib/community-data", async (original) => ({
-  ...await original<typeof import("@/lib/community-data")>(), addCommunityComment: test.addComment, publishedCommentReplies: test.replies, writeOwnComment: test.ownComment,
+  ...await original<typeof import("@/lib/community-data")>(), addCommunityComment: test.addComment,
+  commentPublications: test.publications, publishedCommentReplies: test.replies, writeOwnComment: test.ownComment,
 }));
 vi.mock("@/lib/ai-moderation", () => ({ scheduleAIReview: test.review }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
@@ -261,6 +262,20 @@ it("attaches a reply to its parent and schedules the new reply for moderation", 
     .resolves.toHaveProperty("message", expect.stringContaining("Đã gửi phản hồi"));
   expect(test.addComment).toHaveBeenCalledWith(post, user.id, "Nguyễn A", "Cảm ơn bạn.", parent);
   expect(test.review).toHaveBeenCalledWith({ kind: "comment", id: "pending-reply", revision: 0 });
+});
+
+it("tracks a submitted comment using only the verified member and validated IDs", async () => {
+  const id = "00000000-0000-4000-8000-000000000202";
+  await expect(readCommentPublications(post, [id])).resolves.toEqual([]);
+  expect(test.publications).not.toHaveBeenCalled();
+  test.user.mockResolvedValue(user);
+  test.addComment.mockResolvedValue(id);
+  await expect(commentAction({}, form({ id: post, body: "Bình luận thử" }))).resolves.toHaveProperty("commentId", id);
+  await expect(readCommentPublications(post, ["not-an-id"])).resolves.toEqual([]);
+  expect(test.publications).not.toHaveBeenCalled();
+  test.publications.mockResolvedValue([]);
+  await expect(readCommentPublications(post, [id, id])).resolves.toEqual([]);
+  expect(test.publications).toHaveBeenCalledWith(post, [id], user.id);
 });
 
 it("returns an actionable error while keeping a reply out of AI review if its parent was hidden", async () => {

@@ -24,5 +24,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function KnowledgeArticle({ params }: Props) {
   const article = await articleAt((await params).slug);
   if (!article) notFound();
-  return <WebsiteArticleView article={article} />;
+  return <WebsiteArticleView article={article} shareable />;
 }

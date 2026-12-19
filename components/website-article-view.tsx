@@ -2,14 +2,16 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { articleCategoryUrl } from "@/lib/article-categories";
 import { archiveDate, formatArticleTitle } from "@/lib/legacy-articles";
-import { websiteCategories, type WebsiteArticle } from "@/lib/website-article";
+import { websiteArticlePath, websiteCategories, type WebsiteArticle } from "@/lib/website-article";
 import { sanitizeArticleHtml } from "@/lib/website-article-html.cjs";
 import { Breadcrumb } from "./public-layout";
 import { ConsultationLink } from "./consultation-dialog";
+import { ShareButton } from "./share-button";
 
-export function WebsiteArticleView({ article }: { article: WebsiteArticle }) {
+export function WebsiteArticleView({ article, shareable = false }: { article: WebsiteArticle; shareable?: boolean }) {
   const categoryUrl = articleCategoryUrl(article.category);
   const categoryName = websiteCategories[article.category];
+  const title = article.legacy ? formatArticleTitle(article.title) : article.title;
   const body = sanitizeArticleHtml(article.body, article.id);
   const imageCount = article.legacy ? body.match(/<img\b/gi)?.length ?? 0 : 0;
   const duplicateArchiveBanner = article.legacy && imageCount === 1 && body.length < 1800;
@@ -24,7 +26,8 @@ export function WebsiteArticleView({ article }: { article: WebsiteArticle }) {
             <Link className="chip" href={categoryUrl}>{categoryName}</Link>
             {article.published_at && <time className="dim" dateTime={article.published_at}>{archiveDate(article.published_at.slice(0, 10))}</time>}
           </div>
-          <h1>{article.legacy ? formatArticleTitle(article.title) : article.title}</h1>
+          <h1>{title}</h1>
+          {shareable && <div className="legacy-share"><ShareButton title={title} publicUrl={websiteArticlePath(article.slug)} /></div>}
           {article.legacy && article.category === "thong-tin-thi-truong" && <p className="legacy-note">Bản tin thị trường lưu theo ngày đăng.</p>}
           {article.legacy && article.category === "tuyen-dung" && <p className="legacy-note">Tin tuyển dụng lưu trữ. Liên hệ Organic Green để xác nhận tình trạng tuyển dụng hiện tại.</p>}
         </header>

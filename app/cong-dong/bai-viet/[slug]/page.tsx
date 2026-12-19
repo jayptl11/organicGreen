@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { MessageCircle } from "lucide-react";
 import { Breadcrumb } from "@/components/public";
-import { CommentForm, LikeArticle } from "@/components/community-forms";
-import { CommunityCommentThreads } from "@/components/community-comment-threads";
+import { LikeArticle } from "@/components/community-forms";
+import { ArticleCommentList } from "@/components/community-comment-threads";
 import { PostAuthor, PostPhotos, PostVideo } from "@/components/community-view";
 import { ShareButton } from "@/components/share-button";
 import { communityPost, likedByVisitor, publishedComments, withOwnComments } from "@/lib/community-data";
@@ -69,10 +69,8 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
       </div>
       <section className="detail-panel comments-panel" id="binh-luan">
         <h2>Bình luận{totalComments > 0 ? ` (${totalComments})` : ""}</h2>
-        <CommentForm id={post.id} slug={post.slug} displayName={member?.displayName} />
-        {comments.length ? <CommunityCommentThreads postId={post.id} slug={post.slug} comments={visibleComments}
-          displayName={member?.displayName} returnPath={postPath(post.slug) + (page > 1 ? `?binh-luan=${page}` : "")} /> :
-          <p className="dim">Chưa có bình luận công khai.</p>}
+        <ArticleCommentList key={post.id} postId={post.id} slug={post.slug} comments={visibleComments}
+          displayName={member?.displayName} returnPath={postPath(post.slug) + (page > 1 ? `?binh-luan=${page}` : "")} />
         {(page > 1 || comments.length > 20) && <nav className="filters pager" aria-label="Trang bình luận">
           {page > 1 && <Link className="chip" href={postPath(post.slug) + "?binh-luan=" + (page - 1) + "#binh-luan"}>← Trang trước</Link>}
           <span className="og-page-count">Trang {page}</span>
