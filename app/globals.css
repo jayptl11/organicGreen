@@ -313,6 +313,9 @@ select option { background: var(--paper); color: var(--forest); }
   gap: 10px;
 }
 .floating-contact[data-chat-open="true"] { z-index: 11; }
+.floating-contact-options { display: none; }
+.floating-contact[data-expanded="true"]:not([data-chat-open="true"]) .floating-contact-options { display: grid; gap: 10px; }
+.floating-contact[data-chat-open="true"] .floating-contact-options { display: none; }
 .floating-contact-button {
   position: relative;
   display: grid;
@@ -468,6 +471,10 @@ select option { background: var(--paper); color: var(--forest); }
     --floating-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     gap: 6px;
   }
+  .floating-contact-launcher { display: none; }
+  .floating-contact-options,
+  .floating-contact[data-expanded="true"]:not([data-chat-open="true"]) .floating-contact-options,
+  .floating-contact[data-chat-open="true"] .floating-contact-options { display: flex; flex-direction: row-reverse; align-items: center; gap: 6px; }
   .floating-contact[data-chat-open="true"] .floating-contact-button { display: none; }
   .floating-chat-panel {
     left: max(10px, env(safe-area-inset-left, 0px));

@@ -45,7 +45,7 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
     <ConsultationLink className="button">Gửi yêu cầu tư vấn</ConsultationLink>
   </div>;
 
-  return <aside className="floating-contact" data-chat-open={chatEnabled && open} aria-label="Liên hệ nhanh" onKeyDown={event => {
+  return <aside className="floating-contact" data-chat-open={chatEnabled && open} data-expanded={expanded || open} aria-label="Liên hệ nhanh" onKeyDown={event => {
     if (event.key === "Escape" && !event.defaultPrevented) {
       event.preventDefault();
       if (open) closeChat();
@@ -57,7 +57,7 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
       onClick={() => { if (open) closeChat(false); setExpanded(!(expanded || open)); }}>
       {expanded || open ? <X size={22} aria-hidden="true" /> : <MessageCircle size={22} aria-hidden="true" />}
     </button>
-    <div id="floating-contact-options" className="floating-contact-options" hidden={!expanded || open}>
+    <div id="floating-contact-options" className="floating-contact-options">
     {chatEnabled && <button ref={launcher} className="floating-contact-button floating-chat" type="button"
       aria-label={open ? "Đóng chat hỗ trợ" : "Mở chat hỗ trợ"}
       title={open ? "Đóng chat hỗ trợ" : "Chat hỗ trợ"} aria-expanded={open} aria-controls="floating-support-chat"

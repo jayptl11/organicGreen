@@ -905,9 +905,9 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .review-copy .post-photos img { height: auto; aspect-ratio: auto; max-height: 480px; object-fit: contain; }
 .floating-contact { --floating-size: 48px; }
 .floating-contact-launcher { background: #275b42; order: 1; }
-.floating-contact-options:not([hidden]) { display: grid; gap: 8px; }
 .footer-bottom { padding-inline-end: calc(68px + env(safe-area-inset-right, 0px)); }
 @media (max-width: 700px) {
+  .floating-contact { --floating-size: 42px; }
   .footer-bottom { padding-inline-end: 0; }
 }
 body:has(.site-edit-toolbar[data-editing="true"]) .floating-contact { display: none; }
