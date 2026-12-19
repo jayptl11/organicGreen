@@ -44,7 +44,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <RouteMain>{children}</RouteMain>
         <FormValidation />
         <Suspense fallback={null}><SessionNotice /></Suspense>
-        <Suspense fallback={null}><SiteFooter /></Suspense>
+        {/* Keep footer links in the initial page HTML. */}
+        <SiteFooter />
         <Suspense fallback={null}><SiteContactWidget /></Suspense>
       </ConsultationProvider>
     </body>
