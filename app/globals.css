@@ -271,6 +271,9 @@ select option { background: var(--paper); color: var(--forest); }
 .contact-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .contact-inner h2 { font-size: clamp(26px, 3.3vw, 45px); }
 .footer {
+  position: relative;
+  z-index: 2;
+  isolation: isolate;
   padding-block: clamp(32px, 5vw, 62px) 22px;
   color: var(--forest);
   background: radial-gradient(ellipse at 12% 0%, rgba(250, 236, 200, .42), transparent 52%),

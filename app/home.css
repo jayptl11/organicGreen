@@ -1,4 +1,5 @@
 .og-home {
+  position: relative;
   --home-forest: #192d23;
   --home-mid: #233d2e;
   --home-ink: #172b22;
