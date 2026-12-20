@@ -3,8 +3,11 @@ import Link from "next/link";
 import { partnerLogoutAction } from "@/app/community-actions";
 import { DeleteOwnPostForm } from "@/components/community-forms";
 import { PublicMasthead } from "@/components/public";
+import { AIReviewRefresh } from "@/components/ai-review-refresh";
+import { AIReviewResult } from "@/components/ai-review-result";
 import { requireCommunityProfile } from "@/lib/community-auth";
 import { partnerPosts } from "@/lib/community-data";
+import { aiReviews } from "@/lib/ai-moderation";
 import { postLabel, postPath, reviewLabels, topics } from "@/lib/community";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
 
@@ -28,6 +31,11 @@ export default async function MyPosts({ searchParams }: { searchParams: Promise<
     if (filter === "approved") return post.review_state === "approved" && !post.hidden;
     return post.review_state === filter;
   });
+  const reviews = await aiReviews("post", filtered.map(post => post.id)).catch(() => new Map());
+  const reviewing = filtered.some(post => {
+    const review = reviews.get(post.id);
+    return post.review_state === "pending" && review?.revision === post.revision && review.state === "running";
+  });
   const counts: Record<string, number> = {
     "": posts.length,
     pending: posts.filter((p) => p.review_state === "pending").length,
@@ -37,6 +45,7 @@ export default async function MyPosts({ searchParams }: { searchParams: Promise<
   };
 
   return <div className="og-public og-partner-posts">
+    <AIReviewRefresh active={reviewing} />
     <PublicMasthead title="Bài viết của tôi" crumbs={[["/cong-dong", "Cộng đồng"], [null, "Bài viết của tôi"]]}
       description={partner.display_name}>
       {partner.status === "active" && <Link className="button" href="/cong-dong/viet-bai">Viết bài</Link>}
@@ -62,6 +71,9 @@ export default async function MyPosts({ searchParams }: { searchParams: Promise<
       <div className="partner-posts">{filtered.length ? filtered.map((post) => {
         const content = post.pending ?? post.approved;
         if (!content) return null;
+        const latest = reviews.get(post.id);
+        const review = post.review_state === "pending" && latest?.revision === post.revision ? latest :
+          post.review_state === "approved" && latest?.revision === post.revision - 1 && latest.auto_applied ? latest : undefined;
         return <article className="detail-panel" key={post.id}>
           <div className="filters">
             <span className="tag">{topics[content.topic]}</span>
@@ -70,6 +82,7 @@ export default async function MyPosts({ searchParams }: { searchParams: Promise<
             <time className="dim" dateTime={post.updated_at}>Cập nhật {dateInVietnam(post.updated_at)}</time>
           </div>
           <h2>{postLabel(content)}</h2>
+          <AIReviewResult review={review} author />
           {post.review_reason && <p className="form-message warning-message review-reason"><strong>Lý do cần sửa:</strong> {post.review_reason}</p>}
           {post.approved && !post.hidden && post.review_state !== "approved" && <p className="dim">Bản đã duyệt trước đó vẫn đang hiển thị công khai.</p>}
           {post.review_state === "pending" && <p className="dim">Bài đang trong hàng chờ duyệt. Bạn có thể rút bài nếu muốn hủy gửi.</p>}

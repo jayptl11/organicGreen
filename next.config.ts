@@ -42,6 +42,7 @@ const config: NextConfig = {
   serverExternalPackages: ["exceljs", "unpdf", "mammoth", "yauzl"],
   outputFileTracingIncludes: {
     "/quan-tri/ai": ["./public/assets/organic-green.png", "./public/assets/home/organic-green-30s.mp4",
+      "./public/assets/home/organic-green-30s-480p.mp4",
       "./scripts/ai-document-worker.cjs", "./scripts/validate-zip.cjs",
       ...documentWorkerPackages.map((name) => `./node_modules/${name}/**/*`)],
   },

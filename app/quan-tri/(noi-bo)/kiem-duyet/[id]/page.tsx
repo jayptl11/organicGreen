@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ModerationDecisionPanels } from "@/components/ai-moderation-review-panel";
 import { AIReviewForm } from "@/components/ai-review-form";
+import { AIReviewRefresh } from "@/components/ai-review-refresh";
 import { AIReviewResult } from "@/components/ai-review-result";
 import { PostPhotos, PostVideo } from "@/components/community-view";
 import { partnersForAdmin } from "@/lib/community-auth";
@@ -55,9 +56,11 @@ export default async function ReviewPost({ params }: { params: Promise<{ id: str
     {post.review_reason && <p className="form-message warning-message review-reason"><strong>Lý do cần sửa:</strong> {post.review_reason}</p>}
     {(review || (post.review_state === "pending" && moderationModeFor(ai, "post") !== "off")) && <section className="detail-panel admin-panel">
       <h2>Kiểm tra bằng AI</h2>
+      <AIReviewRefresh active={review?.state === "running" && post.review_state === "pending"} />
       <AIReviewResult review={review} detailed />
+      {!review && <p className="dim">Chưa có lượt kiểm tra AI cho bản này.</p>}
       {post.review_state === "pending" && moderationModeFor(ai, "post") !== "off" && review?.state !== "running" &&
-        <AIReviewForm id={id} kind="post" revision={post.revision} />}
+        <AIReviewForm id={id} kind="post" revision={post.revision} retry={Boolean(review)} />}
     </section>}
     <ModerationDecisionPanels post={post} />
   </>;

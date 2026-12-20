@@ -177,12 +177,26 @@ async function classifyPost(config: StoredAISettings, content: PostContent, medi
   return postReviewVerdict(answer, media.length);
 }
 
-export async function runAIReview(target: Target, retry = false) {
+export async function scheduleAIReview(target: Target, retry = false) {
+  if (target.kind === "comment" && !retry) {
+    after(async () => {
+      const prepared = await prepareAIReview(target, false);
+      if (typeof prepared === "function") await prepared();
+    });
+    return "queued";
+  }
+  const prepared = await prepareAIReview(target, retry);
+  if (typeof prepared !== "function") return prepared;
+  after(prepared);
+  return "started";
+}
+
+async function prepareAIReview(target: Target, retry: boolean) {
   const settings = await readAISettings();
-  if (!settings || moderationModeFor(settings, target.kind) === "off") return;
+  if (!settings || moderationModeFor(settings, target.kind) === "off") return "off";
   const post = target.kind === "post" ? await getPost(target.id) : null;
   const comment = target.kind === "comment" ? await getComment(target.id, target.revision) : null;
-  if (target.kind === "post" ? !post?.pending || post.review_state !== "pending" || post.revision !== target.revision : !comment) return;
+  if (target.kind === "post" ? !post?.pending || post.review_state !== "pending" || post.revision !== target.revision : !comment) return "stale";
   const attempt = randomUUID();
   const assignment = settings[`${target.kind}_review`];
   const id = settings[`${target.kind}_review_connection_id`];
@@ -190,21 +204,32 @@ export async function runAIReview(target: Target, retry = false) {
   const config = assignment && connection && connection.provider !== "cloudflare" ? { ...settings,
     provider: connection.provider, base_url: connection.base_url, model: assignment.model, encrypted_key: connection.encrypted_key,
     capabilities: { ...settings.capabilities, images: assignment.images, video: Boolean(assignment.video) } } : settings;
-  if (!await claim(target, config, attempt, retry)) return;
+  if (!await claim(target, config, attempt, retry)) {
+    const review = (await aiReviews(target.kind, [target.id])).get(target.id);
+    return review?.revision === target.revision && review.state === "running" ? "running" : "unavailable";
+  }
+  return () => completeAIReview(target, config, attempt, Boolean(assignment), Boolean(connection && connection.provider !== "cloudflare"),
+    post, comment).catch(() => {
+    console.error("organic_green_review_completion_failed", { kind: target.kind, revision: target.revision });
+  });
+}
+
+async function completeAIReview(target: Target, config: StoredAISettings, attempt: string, assigned: boolean, validConnection: boolean,
+  post: CommunityPost | null, comment: Awaited<ReturnType<typeof getComment>>) {
   let result: Verdict;
   let failed = false;
   try {
     const content = post?.pending;
-    if (assignment && (!connection || connection.provider === "cloudflare")) {
+    if (assigned && !validConnection) {
       result = { verdict: "review", reason: "Kết nối kiểm duyệt không còn khả dụng." };
       failed = true;
     } else if (content?.video || (content?.video_file && (!supportsVideoInput(config) || !config.capabilities.video)) ||
       (content?.images.length && !config.capabilities.images)) {
       result = { verdict: "review", reason: "Model hiện tại chưa kiểm tra được toàn bộ tệp đính kèm." };
-    } else if (post && content && assignment) {
+    } else if (post && content && assigned) {
       result = await classifyPost(config, content, await mediaFor(post));
     } else {
-      const parentContext = comment && usesCommentReviewPolicy(settings)
+      const parentContext = comment && usesCommentReviewPolicy(config)
         ? [comment.parent?.title, comment.parent?.body].filter(Boolean).join("\n").slice(0, 800) : undefined;
       result = await classify(config, content ? [content.title, content.body].filter(Boolean).join("\n") : comment?.body ?? "",
         post ? await mediaFor(post) : [], parentContext);
@@ -226,19 +251,20 @@ export async function runAIReview(target: Target, retry = false) {
   }
 }
 
-export function scheduleAIReview(target: Target, retry = false) {
-  after(() => runAIReview(target, retry).catch(() => {}));
-}
-
 export async function aiReviews(kind: ReviewKind, ids: string[]) {
   if (!ids.length) return new Map<string, AIReview>();
   const rows = localDemo() ? localAIStore().prepare(`select * from reviews where subject_kind=? and subject_id in (${ids.map(() => "?").join(",")}) order by revision desc`)
-    .all(kind, ...ids) : (await serviceDatabase().from("og_ai_reviews").select("*").eq("subject_kind", kind).in("subject_id", ids)
-    .order("revision", { ascending: false })).data ?? [];
+    .all(kind, ...ids) : await serviceDatabase().from("og_ai_reviews").select("*").eq("subject_kind", kind).in("subject_id", ids)
+      .order("revision", { ascending: false }).then(({ data, error }) => {
+        if (error) throw error;
+        return data ?? [];
+      });
   const latest = new Map<string, AIReview>();
   for (const value of rows as unknown as AIReview[]) {
-    if (!latest.has(value.subject_id)) latest.set(value.subject_id, { ...value, auto_applied: Boolean(value.auto_applied),
-      state: value.state === "running" && Date.now() - Date.parse(value.started_at) > 180000 ? "error" : value.state });
+    if (latest.has(value.subject_id)) continue;
+    const expired = value.state === "running" && Date.now() - Date.parse(value.started_at) >= 180000;
+    latest.set(value.subject_id, { ...value, auto_applied: Boolean(value.auto_applied),
+      state: expired ? "error" : value.state, reason: expired ? "Lượt kiểm tra đã quá thời gian. Có thể thử lại hoặc duyệt thủ công." : value.reason });
   }
   return latest;
 }

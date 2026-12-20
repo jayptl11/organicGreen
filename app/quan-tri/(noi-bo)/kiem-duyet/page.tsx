@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { moderationModeFor } from "@/lib/ai-config";
 import Link from "next/link";
 import { AIReviewForm } from "@/components/ai-review-form";
+import { AIReviewRefresh } from "@/components/ai-review-refresh";
 import { AIReviewResult } from "@/components/ai-review-result";
 import { ModerateCommentForm } from "@/components/community-forms";
 import { readAdminCounts } from "@/lib/admin-dashboard";
@@ -41,6 +42,14 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
   const authors = new Map(partners.map((partner) => [partner.user_id, partner.display_name]));
   const aiEnabled = moderationModeFor(ai, tab === "binh-luan" ? "comment" : "post") !== "off";
   const hasNext = posts.length > pageSize || comments.length > pageSize;
+  const reviewing = tab === "binh-luan" ?
+    shownComments.some(comment => {
+      const review = reviews.get(comment.id);
+      return comment.status === "pending" && review?.revision === (comment.revision ?? 0) && review.state === "running";
+    }) : shownPosts.some(post => {
+      const review = reviews.get(post.id);
+      return post.review_state === "pending" && review?.revision === post.revision && review.state === "running";
+    });
 
   const tabs = [
     ["", `Bài chờ duyệt${counts ? ` (${counts.pendingPosts})` : ""}`],
@@ -57,6 +66,7 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
   }
 
   return <>
+    <AIReviewRefresh active={reviewing} />
     <div className="section-heading">
       <div className="admin-page-heading-copy">
         <h1>Kiểm duyệt cộng đồng</h1>
@@ -90,7 +100,8 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
           </div>
           <p className="review-text">{comment.body}</p>
           <AIReviewResult review={review} detailed />
-          {aiEnabled && comment.status === "pending" && review?.state !== "running" && <AIReviewForm kind="comment" id={comment.id} revision={comment.revision ?? 0} />}
+          {aiEnabled && comment.status === "pending" && review?.state !== "running" &&
+            <AIReviewForm kind="comment" id={comment.id} revision={comment.revision ?? 0} retry={Boolean(review)} />}
           {comment.status !== "deleted" && <ModerateCommentForm comment={comment} />}
         </article>;
       }) : <p className="dim">Chưa có bình luận ở trạng thái này.</p>}</div>

@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { revalidatePath, updateTag } from "next/cache";
 import { chatAvailabilityTag } from "@/lib/ai-chat-availability";
 import { requireAdmin } from "@/lib/auth";
-import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, deepSeekModels, moderationModeFor, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
+import { aiDocumentMaxBytes, aiDocumentSizeError, aiProviders, deepSeekModels, moderationModes, type AIConfiguration, type AIProvider, type ModerationMode } from "@/lib/ai-config";
 import { AIProviderError, askAI, compatibleBaseURL } from "@/lib/ai-provider";
 import { decryptAIKey, encryptAIKey, readAISettings, writeAIReviewAssignment, writeAISettings } from "@/lib/ai-store";
 import { addAIDocument, changeAIDocument, setAIDocumentPublishing } from "@/lib/ai-documents";
@@ -139,6 +139,16 @@ async function checkReviewModel(connection: { provider: AIProvider; base_url: st
   return names?.length === 2 && names[0] === colors[first] && names[1] === colors[second];
 }
 
+async function checkReviewVideo(connection: { provider: AIProvider; base_url: string; model: string }, key: string) {
+  const data = await readFile(join(process.cwd(), "public", "assets", "home", "organic-green-30s-480p.mp4"));
+  const answer = await askAI(connection, key, {
+    system: "Read the attached video and answer using only what is visible. If no brand is visible, reply UNKNOWN.",
+    messages: [{ role: "user", content: "What English brand name is shown in the video? Reply with the name only." }],
+    media: [{ mime: "video/mp4", data }], maxTokens: 320, timeout: 70_000,
+  });
+  return /\borganic\s+green\b/i.test(answer);
+}
+
 export async function saveAIReviewAction(_state: AIConfigFeedback, form: FormData): Promise<AIConfigFeedback> {
   const admin = await requireAdmin();
   const kind = field(form, "kind");
@@ -163,6 +173,10 @@ export async function saveAIReviewAction(_state: AIConfigFeedback, form: FormDat
     const previous = current?.[`${kind}_review`];
     const unchanged = current?.[`${kind}_review_connection_id`] === id && previous?.model === model;
     const checkImages = kind === "post";
+    const video = checkImages && field(form, "review_video") === "1";
+    if (video && (!connection || !supportsVideoInput(connection))) {
+      return { error: "Chọn kết nối Gemini hoặc OpenRouter có model đọc video." };
+    }
     let images = Boolean(unchanged && previous?.images);
     if (connection && (intent === "test" || (mode !== "off" && (!unchanged || previous?.mode === "off" || (checkImages && !images))))) {
       if (!await checkReviewModel({ ...connection, provider: connection.provider as AIProvider, model }, decryptAIKey(connection.encrypted_key), checkImages)) {
@@ -170,10 +184,18 @@ export async function saveAIReviewAction(_state: AIConfigFeedback, form: FormDat
       }
       images = checkImages;
     }
-    if (intent === "test") return { message: checkImages ? "Model đã đọc đúng ảnh thử." : "Model đã nhận và trả lời câu thử." };
+    if (connection && connection.provider !== "cloudflare" && video &&
+      (intent === "test" || (mode !== "off" && (!unchanged || !previous?.video || previous.mode === "off")))) {
+      if (!await checkReviewVideo({ provider: connection.provider, base_url: connection.base_url, model }, decryptAIKey(connection.encrypted_key))) {
+        return { error: "Model chưa đọc đúng video thử. Kiểm tra quyền đọc video hoặc chọn model khác." };
+      }
+    }
+    if (intent === "test") return { message: video ? "Model đã đọc đúng ảnh và video thử." :
+      checkImages ? "Model đã đọc đúng ảnh thử." : "Model đã nhận và trả lời câu thử." };
     if (!current) await writeAISettings({ provider: "deepseek", model: "", base_url: "", capabilities: { images: false, video: false },
       chat_enabled: false, moderation_mode: "off", chat_daily_limit: 200, moderation_daily_limit: 200 }, "", 0, admin.userId);
-    await writeAIReviewAssignment(kind, { mode, model: id ? model : "", images, video: Boolean(unchanged && previous?.video) }, id || null,
+    const savedVideo = video && (mode !== "off" || (unchanged && previous?.video === true));
+    await writeAIReviewAssignment(kind, { mode, model: id ? model : "", images, video: savedVideo }, id || null,
       current ? revision : 1, admin.userId, limit);
     revalidatePath("/quan-tri/ai");
     revalidatePath("/quan-tri/kiem-duyet", "layout");
@@ -191,10 +213,17 @@ export async function retryAIReviewAction(_state: AIConfigFeedback, form: FormDa
   const revision = Number(field(form, "revision"));
   if (!uuid.test(id) || !Number.isSafeInteger(revision) ||
     !((kind === "post" && revision > 0) || (kind === "comment" && revision >= 0))) return { error: "Nội dung yêu cầu kiểm tra chưa hợp lệ." };
-  const config = await readAISettings().catch(() => null);
-  if (moderationModeFor(config, kind) === "off") return { error: "Bật kiểm duyệt AI trong phần Cấu hình AI trước." };
-  scheduleAIReview({ id, kind, revision }, true);
-  return { message: "Đã yêu cầu AI kiểm tra. Cập nhật lại trang để xem kết quả." };
+  try {
+    const status = await scheduleAIReview({ id, kind, revision }, true);
+    revalidatePath("/quan-tri/kiem-duyet");
+    if (kind === "post") revalidatePath(`/quan-tri/kiem-duyet/${id}`);
+    if (status === "off") return { error: "Bật kiểm duyệt AI trong phần Cấu hình AI trước." };
+    if (status === "stale") return { error: "Nội dung này đã thay đổi hoặc đã được xử lý." };
+    if (status === "unavailable") return { error: "Chưa thể bắt đầu kiểm tra. Xem trạng thái hoặc duyệt thủ công." };
+    return { message: "AI đang kiểm tra." };
+  } catch {
+    return { error: "Chưa thể bắt đầu kiểm tra. Vui lòng thử lại." };
+  }
 }
 
 export async function prepareAIDocumentUpload(fileName: string, size: number) {

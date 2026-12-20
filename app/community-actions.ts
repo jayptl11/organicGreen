@@ -410,7 +410,7 @@ export async function submitPostAction(_state: CommunityState, form: FormData): 
   revalidatePath("/cong-dong/bai-cua-toi");
   revalidatePath("/quan-tri/kiem-duyet");
   revalidatePath("/quan-tri");
-  scheduleAIReview({ kind: "post", id, revision: revision + 1 });
+  await scheduleAIReview({ kind: "post", id, revision: revision + 1 }).catch(() => undefined);
   redirect("/cong-dong/bai-cua-toi?da-gui=1");
 }
 
@@ -491,7 +491,7 @@ export async function ownCommentAction(_state: CommunityState, form: FormData): 
     if (!await acceptPublicForm("community-comment")) return { error: "Bạn thao tác quá nhanh. Hãy thử lại sau ít phút." };
     const revision = await writeOwnComment(postId, id, member.id, intent === "delete" ? null : body);
     if (revision === null) return { error: "Bình luận không còn khả dụng để chỉnh sửa." };
-    if (intent === "edit") scheduleAIReview({ kind: "comment", id, revision });
+    if (intent === "edit") await scheduleAIReview({ kind: "comment", id, revision }).catch(() => undefined);
     after(() => {
       revalidateTag(publicCommunityFeedTag, { expire: 0 });
       revalidateTag(publicCommunityJournalTag, { expire: 0 });
@@ -523,7 +523,7 @@ export async function commentAction(_state: CommentSubmission, form: FormData): 
     if (!await acceptPublicForm("community-comment")) return { error: "Bạn đã gửi nhiều bình luận. Vui lòng thử lại sau ít phút." };
     if (blockedCommunityComment(body)) return { error: "Bình luận có từ ngữ không phù hợp. Bạn có thể chỉnh sửa và gửi lại." };
     const commentId = await (parentId ? addCommunityComment(id, member.id, name, body, parentId) : addCommunityComment(id, member.id, name, body));
-    if (commentId) scheduleAIReview({ kind: "comment", id: commentId, revision: 0 });
+    if (commentId) await scheduleAIReview({ kind: "comment", id: commentId, revision: 0 }).catch(() => undefined);
     after(() => {
       revalidatePath("/quan-tri/kiem-duyet");
       revalidatePath("/quan-tri");

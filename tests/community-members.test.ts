@@ -58,6 +58,7 @@ function form(fields: Record<string, string>) {
 }
 
 beforeEach(() => {
+  test.review.mockResolvedValue("started");
   vi.stubEnv("OG_COMMUNITY_OTP_ENABLED", "1");
   vi.stubEnv("SUPABASE_SECRET_KEY", "test-private-key");
   vi.stubEnv("OG_SITE_URL", "https://organic.example.test");
