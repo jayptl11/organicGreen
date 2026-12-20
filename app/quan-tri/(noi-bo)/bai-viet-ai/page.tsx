@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AIPostPreview, AIPostRetry, AIPostSettingsForm } from "@/components/ai-post-settings";
+import { AIPostPreview, AIPostRetry, AIPostSchedulesPanel } from "@/components/ai-post-settings";
 import { requireAdmin } from "@/lib/auth";
 import { listAIConnectionViews } from "@/lib/ai-connection-store";
 import { listAIPostRuns, readAIPostSettings } from "@/lib/ai-post-store";
@@ -53,12 +53,7 @@ export default async function AIPostAdminPage({ searchParams }: { searchParams: 
       {tabs.map(([value, label]) => <Link key={value} href={value ? `${pagePath}?muc=${value}` : pagePath}
         className={"chip" + (tab === value ? " active" : "")} aria-current={tab === value ? "page" : undefined}>{label}</Link>)}
     </nav>
-    {settings && tab === "" && connections && (
-      <section className="detail-panel admin-panel">
-        <h2>Lịch và chủ đề</h2>
-        <AIPostSettingsForm key={settings.revision} settings={settings} connections={connections} />
-      </section>
-    )}
+    {settings && tab === "" && connections && <AIPostSchedulesPanel settings={settings} connections={connections} />}
     {settings && tab === "tao-thu" && <AIPostPreview schedules={schedules} />}
     {settings && tab === "nhat-ky" && runs && (
       <section className="detail-panel admin-panel">

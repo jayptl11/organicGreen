@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { fluxModel } from "./ai-connections";
-import { aiPostSchedules, mainAIPostSlot, vietnamDate, type AIPostRun, type AIPostSchedule, type AIPostSettings } from "./ai-post-config";
+import { aiPostSchedules, mainAIPostSlot, scheduleMatchesDate, vietnamDate, type AIPostRun, type AIPostSchedule, type AIPostSettings } from "./ai-post-config";
 import { localAIStore, localAITransaction } from "./ai-store";
 import { localSaveGeneratedPost } from "./community-local";
 import type { PostContent } from "./community";
@@ -63,7 +63,8 @@ export async function claimAIPostRun(date: string, retry: boolean, schedule: AIP
   const attempt = randomUUID();
   if (localDemo()) {
     const current = await readAIPostSettings();
-    if (date > vietnamDate() || current.revision !== revision || schedule.mode === "off") return null;
+    if (date > vietnamDate() || current.revision !== revision || schedule.mode === "off" ||
+      (!retry && !scheduleMatchesDate(schedule.recurrence, date))) return null;
     const now = new Date().toISOString();
     return localPostsAI().prepare(`insert into ${runsTable}(run_date,post_id,state,attempt,lease_until,updated_at,slot_id,scheduled_time)
       select ?,?,'running',?,?,?,?,? where ?=0 or exists (select 1 from ${runsTable} where run_date=? and slot_id=?)

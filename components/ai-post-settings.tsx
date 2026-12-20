@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { testAIModelAction } from "@/app/ai-connection-actions";
 import { editAIPendingPostAction, previewAIPostAction, retryAIPostAction, saveAIPostSettingsAction } from "@/app/ai-post-actions";
 import { fluxModel, supportsImageGeneration, type AIConnectionView } from "@/lib/ai-connections";
-import { aiPostModes, aiPostScheduleLimit, aiPostSchedules, mainAIPostSlot, type AIPostSchedule, type AIPostSettings } from "@/lib/ai-post-config";
+import { aiPostModes, aiPostScheduleLimit, aiPostSchedules, aiPostWeekdays, mainAIPostSlot, vietnamDate,
+  type AIPostRecurrence, type AIPostSchedule, type AIPostSettings } from "@/lib/ai-post-config";
 import { communityTitleLimit, topics, type PostContent } from "@/lib/community";
 import { AIModelPicker } from "./ai-model-picker";
 import { AIKeyStatus, connectionOptionLabel } from "./ai-connection-panel";
@@ -37,29 +39,19 @@ function TestPostModel({ id, model, kind }: { id: string; model: string; kind: "
   </>;
 }
 
-export function AIPostSettingsForm({ settings, connections, assignmentsOnly = false }: {
-  settings: AIPostSettings; connections: AIConnectionView[]; assignmentsOnly?: boolean;
+export function AIPostSettingsForm({ settings, connections }: {
+  settings: AIPostSettings; connections: AIConnectionView[];
 }) {
   const [state, save, pending] = useActionState(saveAIPostSettingsAction, {});
-  const [schedules, setSchedules] = useState(() => aiPostSchedules(settings).map(schedule => ({
-    ...schedule, subjects: schedule.subjects.join("\n"),
-  })));
   const [writer, setWriter] = useState(settings.writer_id ?? "");
   const [writerModel, setWriterModel] = useState(settings.writer_model);
   const [image, setImage] = useState(settings.image_id ?? "");
   const [imageModel, setImageModel] = useState(settings.image_model);
   const writerConnection = connections.find(item => item.id === writer);
   const imageConnection = connections.find(item => item.id === image);
-  function updateSchedule(id: string, patch: Partial<(typeof schedules)[number]>) {
-    setSchedules(current => current.map(schedule => schedule.id === id ? { ...schedule, ...patch } : schedule));
-  }
-  function addSchedule() {
-    const used = new Set(schedules.map(schedule => schedule.run_time));
-    const hour = Array.from({ length: 24 }, (_, index) => `${String((index + 8) % 24).padStart(2, "0")}:00`)
-      .find(time => !used.has(time)) ?? "08:00";
-    setSchedules([...schedules, { id: crypto.randomUUID(), mode: "off", run_time: hour, topic: "kinh-nghiem", subjects: "" }]);
-  }
-  const modelFields = <div className="fields-grid">
+  return <form action={save} className="form ai-task-form">
+    <input type="hidden" name="revision" value={settings.revision} />
+    <div className="fields-grid">
       <fieldset className="ai-settings-group form">
         <legend>Viết bài</legend>
         <label className="field">Kết nối viết bài<select name="writer_id" value={writer} onChange={event => {
@@ -88,44 +80,134 @@ export function AIPostSettingsForm({ settings, connections, assignmentsOnly = fa
           value={imageModel} onChange={setImageModel} manualAllowed={false} />}
         {image && <TestPostModel key={`${image}-${imageModel}`} id={image} model={imageModel} kind="image" />}
       </fieldset>
-    </div>;
-
-  return <form action={save} className="form ai-task-form">
-    <input type="hidden" name="revision" value={settings.revision} />
-    {assignmentsOnly ? modelFields : <>
-      <input type="hidden" name="schedules" value={JSON.stringify(schedules)} />
-      <p className="dim">Mỗi khung giờ đang bật tạo tối đa một bài mỗi ngày theo giờ Việt Nam. Nhập một đề tài cố định hoặc nhiều đề tài, mỗi dòng một đề tài.</p>
-      {schedules.map((schedule, index) => <fieldset key={schedule.id} className="ai-settings-group form">
-        <legend>{index === 0 ? "Lịch chính" : `Lịch ${index + 1}`}</legend>
-        <div className="fields-grid">
-          <label className="field">Giờ chạy<input type="time" value={schedule.run_time}
-            onChange={event => updateSchedule(schedule.id, { run_time: event.target.value })} required /></label>
-          <label className="field">Chế độ<select value={schedule.mode}
-            onChange={event => updateSchedule(schedule.id, { mode: event.target.value as AIPostSchedule["mode"] })}>
-            {Object.entries(aiPostModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
-          <label className="field">Chuyên mục Cộng đồng<select value={schedule.topic}
-            onChange={event => updateSchedule(schedule.id, { topic: event.target.value as AIPostSchedule["topic"] })}>
-            {Object.entries(topics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
-        </div>
-        <label className="field">Đề tài
-          <textarea rows={3} required maxLength={3400} value={schedule.subjects}
-            onChange={event => updateSchedule(schedule.id, { subjects: event.target.value })} />
-        </label>
-        {schedule.id !== mainAIPostSlot && <div className="product-actions"><button type="button" className="button outline"
-          onClick={() => setSchedules(current => current.filter(entry => entry.id !== schedule.id))}>Gỡ lịch {index + 1}</button></div>}
-      </fieldset>)}
-      <div className="product-actions"><button type="button" className="button outline" onClick={addSchedule}
-        disabled={schedules.length >= aiPostScheduleLimit}>Thêm khung giờ</button></div>
-      <details className="ai-assignment ai-post-configuration">
-        <summary><strong>Cấu hình AI</strong><span className="dim">Model viết bài và tạo ảnh</span></summary>
-        <div className="ai-assignment-body">{modelFields}</div>
-      </details>
-    </>}
+    </div>
     <Feedback state={state} />
-    <div className="product-actions"><button className="button" disabled={pending}>{pending ? "Đang lưu…" : "Lưu cấu hình bài viết AI"}</button></div>
+    <div className="product-actions"><button className="button" disabled={pending}>{pending ? "Đang lưu…" : "Lưu cấu hình AI"}</button></div>
   </form>;
+}
+
+function recurrenceLabel(recurrence?: AIPostRecurrence) {
+  if (!recurrence || recurrence.kind === "daily") return "Mỗi ngày";
+  if (recurrence.kind === "once") return recurrence.date.split("-").reverse().join("/");
+  return aiPostWeekdays.filter(([day]) => recurrence.weekdays.includes(day)).map(([, label]) => label).join(", ") || "Chưa chọn thứ";
+}
+
+type ScheduleFields = Omit<AIPostSchedule, "subjects"> & { subjects: string };
+
+function AIPostScheduleCard({ schedule, number, revision, isNew = false, onCancel }: {
+  schedule: AIPostSchedule; number: number; revision: number; isNew?: boolean; onCancel: () => void;
+}) {
+  const [expanded, setExpanded] = useState(isNew);
+  const [edited, setEdited] = useState<ScheduleFields>();
+  const values = edited ?? { ...schedule, subjects: schedule.subjects.join("\n") };
+  const recurrence = values.recurrence ?? { kind: "daily" };
+  const timeField = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (isNew) timeField.current?.focus(); }, [isNew]);
+  const [state, save, pending] = useActionState(async (previous: Awaited<ReturnType<typeof saveAIPostSettingsAction>>, form: FormData) => {
+    const result = await saveAIPostSettingsAction(previous, form);
+    if (result.message) setEdited(undefined);
+    return result;
+  }, {});
+  function change(fields: Partial<ScheduleFields>) {
+    setEdited(previous => ({ ...(previous ?? values), ...fields }));
+  }
+  function changeRepeat(kind: string) {
+    const next: AIPostRecurrence = kind === "weekly" ? { kind, weekdays: [] } :
+      kind === "once" ? { kind, date: vietnamDate() } : { kind: "daily" };
+    change({ recurrence: next });
+  }
+  return <details className="ai-assignment ai-post-schedule" open={expanded}
+    onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>
+      <strong>Lịch {number}<span className="ai-post-schedule-time">
+        {" · "}{recurrence.kind === "once" ? "Ngày " : ""}{recurrenceLabel(recurrence)}{" · "}{values.run_time || "Chọn giờ"}
+      </span></strong>
+      <span className="tag ai-post-schedule-state">{aiPostModes[values.mode]}</span>
+    </summary>
+    <form action={save} className="ai-assignment-body form ai-task-form">
+      <input type="hidden" name="revision" value={revision} />
+      <input type="hidden" name="schedule" value={JSON.stringify(values)} />
+      <div className="fields-grid">
+        <label className="field">Giờ chạy<input ref={timeField} type="time" value={values.run_time}
+          onChange={event => change({ run_time: event.target.value })} required /></label>
+        <label className="field">Ngày chạy<select value={recurrence.kind} onChange={event => changeRepeat(event.target.value)}>
+          <option value="daily">Mỗi ngày</option>
+          <option value="weekly">Theo thứ trong tuần</option>
+          <option value="once">Một ngày cụ thể</option>
+        </select></label>
+        <label className="field">Chuyên mục Cộng đồng<select value={values.topic}
+          onChange={event => change({ topic: event.target.value as AIPostSchedule["topic"] })}>
+          {Object.entries(topics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <label className="field">Chế độ<select value={values.mode}
+          onChange={event => change({ mode: event.target.value as AIPostSchedule["mode"] })}>
+          {Object.entries(aiPostModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+      </div>
+      {recurrence.kind === "weekly" && <fieldset className="ai-settings-group">
+        <legend>Chọn các thứ chạy bài</legend>
+        <div className="ai-schedule-weekdays">
+          {aiPostWeekdays.map(([day, label]) => <label key={day}>
+            <input type="checkbox" checked={recurrence.weekdays.includes(day)} onChange={event => {
+              const weekdays = event.target.checked ? [...recurrence.weekdays, day] : recurrence.weekdays.filter(value => value !== day);
+              change({ recurrence: { kind: "weekly", weekdays } });
+            }} />{label}
+          </label>)}
+        </div>
+      </fieldset>}
+      {recurrence.kind === "once" && <label className="field">Ngày cụ thể<input type="date" value={recurrence.date} required
+        onChange={event => change({ recurrence: { kind: "once", date: event.target.value } })} /></label>}
+      <label className="field">Đề tài
+        <textarea rows={3} required maxLength={3400} value={values.subjects}
+          onChange={event => change({ subjects: event.target.value })} />
+        <small>Mỗi dòng một đề tài.</small>
+      </label>
+      <Feedback state={state} />
+      <div className="product-actions">
+        <button className="button" disabled={pending}>{pending ? "Đang lưu…" : "Lưu khung giờ"}</button>
+        {isNew ? <button type="button" className="button outline" disabled={pending} onClick={onCancel}>Hủy</button> :
+          schedule.id !== mainAIPostSlot && <button type="submit" className="button outline" name="remove_slot" value={schedule.id} formNoValidate
+            disabled={pending}>Gỡ khung giờ</button>}
+      </div>
+    </form>
+  </details>;
+}
+
+export function AIPostSchedulesPanel({ settings, connections }: { settings: AIPostSettings; connections: AIConnectionView[] }) {
+  const [draft, setDraft] = useState<AIPostSchedule>();
+  const schedules = aiPostSchedules(settings);
+  const savedDraft = Boolean(draft && schedules.some(schedule => schedule.id === draft.id));
+  useEffect(() => { if (savedDraft) setDraft(undefined); }, [savedDraft]);
+  const newCard = draft && !savedDraft ? draft : undefined;
+  const cards = newCard ? [...schedules, newCard] : schedules;
+  return <>
+    <section className="admin-panel ai-schedules-panel" aria-labelledby="ai-schedule-heading">
+      <div className="ai-schedule-toolbar">
+        <div>
+          <h2 id="ai-schedule-heading">Lịch và chủ đề</h2>
+          <p className="dim">Giờ Việt Nam</p>
+        </div>
+        <button type="button" className="button" disabled={Boolean(newCard) || schedules.length >= aiPostScheduleLimit}
+          onClick={() => {
+            const hour = Array.from({ length: 24 }, (_, index) => `${String((index + 8) % 24).padStart(2, "0")}:00`)
+              .find(time => !schedules.some(schedule => schedule.run_time === time)) ?? "08:00";
+            setDraft({ id: crypto.randomUUID(), run_time: hour, topic: "kinh-nghiem", mode: "off", subjects: [] });
+          }}><Plus size={17} aria-hidden="true" />Thêm khung giờ</button>
+      </div>
+      <div className="detail-panel ai-assignment-list ai-schedule-list">
+        {cards.map((schedule, index) => <AIPostScheduleCard key={schedule.id} schedule={schedule} number={index + 1}
+          revision={settings.revision} isNew={schedule.id === newCard?.id} onCancel={() => setDraft(undefined)} />)}
+      </div>
+    </section>
+    <div className="admin-panel ai-assignment-list">
+      <details key={settings.revision} className="ai-assignment ai-post-configuration">
+        <summary><strong>Cấu hình AI</strong><span className="dim">Model viết bài và tạo ảnh</span></summary>
+        <div className="ai-assignment-body">
+          <AIPostSettingsForm key={settings.revision} settings={settings} connections={connections} />
+        </div>
+      </details>
+    </div>
+  </>;
 }
 
 export function AIPostPreview({ schedules }: { schedules: AIPostSchedule[] }) {
@@ -135,7 +217,7 @@ export function AIPostPreview({ schedules }: { schedules: AIPostSchedule[] }) {
     <p className="dim">Tạo một bài mẫu bằng cấu hình đã lưu. Lượt thử dùng hạn mức của nhà cung cấp.</p>
     <form action={generate} className="product-actions">
       <label className="field">Lịch dùng để tạo thử<select name="slot" disabled={pending}>
-        {schedules.map(schedule => <option key={schedule.id} value={schedule.id}>{schedule.run_time} · {schedule.subjects[0]}</option>)}
+        {schedules.map(schedule => <option key={schedule.id} value={schedule.id}>{schedule.run_time} · {recurrenceLabel(schedule.recurrence)} · {schedule.subjects[0]}</option>)}
       </select></label>
       <button className="button outline" disabled={pending}>{pending ? "Đang viết và tạo ảnh…" : "Tạo thử"}</button>
     </form>

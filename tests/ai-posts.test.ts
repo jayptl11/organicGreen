@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { generateCommunityImage, loadProviderModels, connectionError } from "@/lib/ai-connection-provider";
 import { fluxModel, openRouterBaseURL } from "@/lib/ai-connections";
-import { isDailyPostDue, vietnamDate, type AIPostRun, type AIPostSettings } from "@/lib/ai-post-config";
+import { isDailyPostDue, overlappingAIPostSchedules, parseAIPostRecurrence, scheduleMatchesDate, vietnamDate,
+  type AIPostRun, type AIPostSchedule, type AIPostSettings } from "@/lib/ai-post-config";
 import { parseWritingDraft, nextPostSubject } from "@/lib/ai-post-generation";
 import { readAIConnection } from "@/lib/ai-connection-store";
 import { claimAIPostRun, finishAIPostRun, listAIPostRuns, readAIPostSettings, updateAIPostRun } from "@/lib/ai-post-store";
@@ -187,9 +188,9 @@ describe("daily Community publication", () => {
   it("runs each schedule only in its own window and sends its own subject and category", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     fixture();
-    const slot = { id: "8ea37a83-c410-4bd8-94ed-838ddbbe298a", mode: "review", run_time: "17:13",
-      topic: "hoi-dap", subjects: ["Bảo quản thức ăn"] } as const;
-    vi.mocked(readAIPostSettings).mockResolvedValue({ ...config, extra_schedules: [{ ...slot, subjects: [...slot.subjects] }] });
+    const slot: AIPostSchedule = { id: "8ea37a83-c410-4bd8-94ed-838ddbbe298a", mode: "review", run_time: "17:13",
+      topic: "hoi-dap", subjects: ["Bảo quản thức ăn"], recurrence: { kind: "weekly", weekdays: [1] } };
+    vi.mocked(readAIPostSettings).mockResolvedValue({ ...config, extra_schedules: [slot] });
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => photo().then(image =>
       Response.json({ result: { image: image.toString("base64") } }))));
 
@@ -207,7 +208,22 @@ describe("daily Community publication", () => {
       messages: [expect.objectContaining({ content: expect.stringContaining("Bảo quản thức ăn") })],
     }));
     expect(finishAIPostRun).toHaveBeenLastCalledWith(evening, 1, expect.objectContaining({ topic: "hoi-dap" }));
+    vi.setSystemTime(new Date("2026-12-15T10:13:00Z"));
+    await expect(runAIPost(undefined, false, slot.id)).resolves.toBe("skipped");
+    expect(claimAIPostRun).toHaveBeenCalledTimes(2);
   });
+});
+
+it("allows a shared clock time on different days and validates exact dates", () => {
+  const monday: AIPostSchedule = { id: "main", ...config, recurrence: { kind: "weekly", weekdays: [1] } };
+  expect(parseAIPostRecurrence({ kind: "weekly", weekdays: [] })).toBeNull();
+  expect(parseAIPostRecurrence({ kind: "weekly", weekdays: [2, 1, 2] })).toEqual({ kind: "weekly", weekdays: [1, 2] });
+  expect(parseAIPostRecurrence({ kind: "once", date: "2026-02-30" })).toBeNull();
+  expect(scheduleMatchesDate(monday.recurrence, vietnamDate(new Date("2026-12-13T17:03:00Z")))).toBe(true);
+  expect(overlappingAIPostSchedules(monday, { ...monday, recurrence: { kind: "once", date: "2026-12-14" } })).toBe(true);
+  expect(overlappingAIPostSchedules(monday, { ...monday, recurrence: { kind: "once", date: "2026-12-15" } })).toBe(false);
+  expect(overlappingAIPostSchedules(monday, { ...monday, recurrence: { kind: "weekly", weekdays: [2] } })).toBe(false);
+  expect(overlappingAIPostSchedules(monday, { ...monday, recurrence: { kind: "daily" } })).toBe(true);
 });
 
 it("rotates subjects and rejects unattributed claims and quotes that are not in the source", () => {

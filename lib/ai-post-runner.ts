@@ -3,7 +3,7 @@ import { readAIConnection } from "./ai-connection-store";
 import { connectionError, generateCommunityImage } from "./ai-connection-provider";
 import { canGenerateImage, isOpenRouter } from "./ai-connections";
 import { publicWritingExcerpts } from "./ai-documents";
-import { aiPostSchedules, isDailyPostDue, mainAIPostSlot, vietnamDate, type AIPostSchedule, type AIPostSettings } from "./ai-post-config";
+import { aiPostSchedules, isDailyPostDue, mainAIPostSlot, scheduleMatchesDate, vietnamDate, type AIPostSchedule, type AIPostSettings } from "./ai-post-config";
 import { claimAIPostRun, finishAIPostRun, listAIPostRuns, readAIPostSettings, updateAIPostRun } from "./ai-post-store";
 import { nextPostSubject, parseWritingDraft, writingDraftSchema, type WritingSource } from "./ai-post-generation";
 import { askAI } from "./ai-provider";
@@ -79,10 +79,13 @@ export async function previewAIPost(slot = mainAIPostSlot) {
   return { draft, image: `data:image/jpeg;base64,${Buffer.from(await photo.arrayBuffer()).toString("base64")}` };
 }
 
-export async function runAIPost(date = vietnamDate(), retry = false, slot = mainAIPostSlot) {
+export async function runAIPost(requestedDate?: string, retry = false, slot = mainAIPostSlot) {
   const settings = await readAIPostSettings();
   const schedule = aiPostSchedules(settings).find(entry => entry.id === slot);
-  if (!schedule || schedule.mode === "off" || (!retry && !isDailyPostDue(schedule.run_time))) return "skipped";
+  const now = new Date();
+  const date = requestedDate ?? vietnamDate(now);
+  if (!schedule || schedule.mode === "off" || (!retry &&
+    (!scheduleMatchesDate(schedule.recurrence, date) || !isDailyPostDue(schedule.run_time, now)))) return "skipped";
   const job = await claimAIPostRun(date, retry, schedule, settings.revision);
   if (!job) return "skipped";
   try {

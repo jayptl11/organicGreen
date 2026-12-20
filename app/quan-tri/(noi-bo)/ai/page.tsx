@@ -71,7 +71,7 @@ export default async function AISettingsPage({ searchParams }: { searchParams: P
           <summary><strong>Viết bài và tạo ảnh</strong><span>{posting.writer_id ? (saved.get(posting.writer_id)?.label ?? "Viết bài") + " · " + posting.writer_model : "Viết bài dùng Chatbox"}{posting.image_id && <><br />{saved.get(posting.image_id)?.label ?? "Tạo ảnh"} · {posting.image_model}</>}</span>
             <span className="tag">{aiPostModes[posting.mode]}</span></summary>
           <div className="ai-assignment-body">
-            <AIPostSettingsForm key={posting.revision} settings={posting} connections={connections ?? []} assignmentsOnly />
+            <AIPostSettingsForm key={posting.revision} settings={posting} connections={connections ?? []} />
             <Link className="inline-link" href="/quan-tri/bai-viet-ai">Lịch và chủ đề bài AI →</Link>
           </div>
         </details>}

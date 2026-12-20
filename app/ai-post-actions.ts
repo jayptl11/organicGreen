@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { readAIConnection } from "@/lib/ai-connection-store";
 import { canGenerateImage, fluxModel, modelIdPattern } from "@/lib/ai-connections";
-import { aiPostModes, aiPostScheduleLimit, aiPostSchedules, mainAIPostSlot, type AIPostDraft, type AIPostSchedule } from "@/lib/ai-post-config";
+import { aiPostModes, aiPostScheduleLimit, aiPostSchedules, mainAIPostSlot, overlappingAIPostSchedules, parseAIPostRecurrence,
+  type AIPostDraft, type AIPostSchedule } from "@/lib/ai-post-config";
 import { postingError, previewAIPost, runAIPost } from "@/lib/ai-post-runner";
 import { readAIPostSettings, saveAIPostSettings } from "@/lib/ai-post-store";
 import { readAISettings } from "@/lib/ai-store";
@@ -20,50 +21,51 @@ function validSlot(id: unknown): id is string {
   return typeof id === "string" && (id === mainAIPostSlot || uuid.test(id));
 }
 
-function parseSchedules(value: unknown): AIPostSchedule[] | null {
-  if (!Array.isArray(value) || value.length < 1 || value.length > aiPostScheduleLimit) return null;
-  const ids = new Set<string>();
-  const times = new Set<string>();
-  const schedules = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") return null;
-    const { id, mode, run_time, topic, subjects } = entry;
-    if (!validSlot(id) || ids.has(id) || typeof mode !== "string" || !Object.hasOwn(aiPostModes, mode) ||
-      typeof topic !== "string" || !Object.hasOwn(topics, topic) || typeof run_time !== "string" ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(run_time) || (mode !== "off" && times.has(run_time)) ||
-      typeof subjects !== "string" || subjects.length > 3400) return null;
-    const lines = [...new Set(subjects.split(/\r?\n/).map(subject => subject.replace(/\s+/g, " ").trim()).filter(Boolean))];
-    if (!lines.length || lines.length > 24 || lines.some(subject => subject.length > 140)) return null;
-    ids.add(id);
-    if (mode !== "off") times.add(run_time);
-    schedules.push({ id, mode, run_time, topic, subjects: lines } as AIPostSchedule);
-  }
-  return ids.has(mainAIPostSlot) ? schedules : null;
+function parseSchedule(value: unknown): AIPostSchedule | null {
+  if (!value || typeof value !== "object") return null;
+  const { id, mode, run_time, topic, subjects, recurrence: input } = value as Record<string, unknown>;
+  const recurrence = parseAIPostRecurrence(input);
+  if (!validSlot(id) || typeof mode !== "string" || !Object.hasOwn(aiPostModes, mode) ||
+    typeof topic !== "string" || !Object.hasOwn(topics, topic) || typeof run_time !== "string" ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(run_time) || !recurrence ||
+    typeof subjects !== "string" || subjects.length > 3400) return null;
+  const lines = [...new Set(subjects.split(/\r?\n/).map(subject => subject.replace(/\s+/g, " ").trim()).filter(Boolean))];
+  if (!lines.length || lines.length > 24 || lines.some(subject => subject.length > 140)) return null;
+  return { id, mode: mode as AIPostSchedule["mode"], run_time, topic: topic as AIPostSchedule["topic"], subjects: lines, recurrence };
 }
 
 export async function saveAIPostSettingsAction(_state: Feedback, form: FormData): Promise<Feedback> {
   await requireAdmin();
-  const writer_id = field(form, "writer_id") || null;
-  const writer_model = writer_id ? field(form, "writer_model") : "";
-  const image_id = field(form, "image_id") || null;
-  const image_model = field(form, "image_model") || fluxModel;
   const revision = Number(field(form, "revision"));
-  if ((writer_id && (!uuid.test(writer_id) || !modelIdPattern.test(writer_model))) || (image_id && !uuid.test(image_id)) ||
-    !modelIdPattern.test(image_model) || !Number.isInteger(revision) || revision < 1) {
-    return { error: "Kiểm tra giờ chạy, model và danh sách chủ đề. Nhập 1–24 chủ đề, mỗi dòng tối đa 140 ký tự." };
-  }
+  if (!Number.isSafeInteger(revision) || revision < 1) return { error: "Tải lại trang trước khi lưu cấu hình." };
   try {
     const current = await readAIPostSettings();
-    const serialized = field(form, "schedules");
-    let schedules: AIPostSchedule[] | null = aiPostSchedules(current);
-    if (serialized) {
-      try { schedules = parseSchedules(JSON.parse(serialized)); }
-      catch { schedules = null; }
+    if (revision !== current.revision) return { error: "Cấu hình vừa thay đổi. Tải lại trang trước khi lưu." };
+    const remove = field(form, "remove_slot");
+    const scheduleOnly = Boolean(remove) || form.has("schedule");
+    const writer_id = scheduleOnly ? current.writer_id : field(form, "writer_id") || null;
+    const writer_model = writer_id ? (scheduleOnly ? current.writer_model : field(form, "writer_model")) : "";
+    const image_id = scheduleOnly ? current.image_id : field(form, "image_id") || null;
+    const image_model = (scheduleOnly ? current.image_model : field(form, "image_model")) || fluxModel;
+    if ((writer_id && (!uuid.test(writer_id) || !modelIdPattern.test(writer_model))) ||
+      (image_id && !uuid.test(image_id)) || !modelIdPattern.test(image_model)) {
+      return { error: "Kiểm tra kết nối và mã model trước khi lưu." };
     }
-    const primary = schedules?.find(entry => entry.id === mainAIPostSlot);
-    if (!schedules || !primary) {
-      return { error: "Kiểm tra giờ và đề tài từng lịch. Các lịch đang bật cần khác giờ. Mỗi lịch có 1–24 đề tài, mỗi dòng tối đa 140 ký tự." };
+    let schedules = aiPostSchedules(current);
+    if (remove) {
+      if (!uuid.test(remove) || !schedules.some(entry => entry.id === remove)) return { error: "Không tìm thấy khung giờ cần gỡ." };
+      schedules = schedules.filter(entry => entry.id !== remove);
+    } else if (scheduleOnly) {
+      let schedule: AIPostSchedule | null;
+      try { schedule = parseSchedule(JSON.parse(field(form, "schedule"))); }
+      catch { schedule = null; }
+      if (!schedule) return { error: "Chọn giờ, ngày chạy và nhập từ 1 đến 24 đề tài, mỗi dòng tối đa 140 ký tự." };
+      schedules = [...schedules.filter(entry => entry.id !== schedule.id), schedule];
     }
+    if (schedules.length > aiPostScheduleLimit) return { error: "Chỉ lưu được tối đa 8 khung giờ." };
+    const overlap = schedules.find((entry, index) => schedules.slice(0, index).some(previous => overlappingAIPostSchedules(entry, previous)));
+    if (overlap) return { error: `Có hai lịch cùng chạy lúc ${overlap.run_time} vào cùng một ngày. Chọn giờ hoặc ngày khác.` };
+    const primary = schedules.find(entry => entry.id === mainAIPostSlot)!;
     const active = schedules.some(entry => entry.mode !== "off");
     const [writer, image] = await Promise.all([
       writer_id ? readAIConnection(writer_id) : readAISettings(),
@@ -75,14 +77,14 @@ export async function saveAIPostSettingsAction(_state: Feedback, form: FormData)
     if ((image_id || active) && (!image || !canGenerateImage(image, image_model))) {
       return { error: "Chọn kết nối và model tạo ảnh được hỗ trợ." };
     }
-    const { mode, run_time, topic, subjects } = primary;
-    if (!await saveAIPostSettings({ mode, run_time, topic, subjects, writer_id, writer_model, image_id, image_model, revision,
+    const { mode, run_time, topic, subjects, recurrence } = primary;
+    if (!await saveAIPostSettings({ mode, run_time, topic, subjects, recurrence, writer_id, writer_model, image_id, image_model, revision,
       extra_schedules: schedules.filter(entry => entry.id !== mainAIPostSlot) })) {
       return { error: "Cấu hình vừa thay đổi. Tải lại trang trước khi lưu." };
     }
     revalidatePath("/quan-tri/bai-viet-ai");
     revalidatePath("/quan-tri/ai");
-    return { message: "Đã lưu cấu hình bài viết AI." };
+    return { message: remove ? "Đã gỡ khung giờ." : scheduleOnly ? "Đã lưu khung giờ." : "Đã lưu cấu hình AI." };
   } catch (error) { return { error: postingError(error) }; }
 }
 
