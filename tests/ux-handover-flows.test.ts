@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { publishAllDraftProductsAction, updateLeadAction } from "@/app/actions";
+import { GET as getAdminCounts } from "@/app/api/admin/counts/route";
 import {
   acceptInviteAction, adminSendPartnerResetAction, changePartnerPasswordAction, deleteOwnPostAction,
   postDecisionAction, requestPartnerResetAction, reviewPartnerApplicationAction, submitPartnerApplicationAction,
@@ -62,6 +63,19 @@ afterEach(() => {
 });
 
 describe("Pre-handover Community & Admin UX flows", () => {
+  it("keeps sidebar badge data private and available to an authenticated admin", async () => {
+    const guest = await getAdminCounts();
+    expect(guest.status).toBe(401);
+    expect(guest.headers.get("cache-control")).toBe("private, no-store");
+    await signInPartner(demoPartnerEmail, password);
+    expect((await getAdminCounts()).status).toBe(401);
+    await signInAdmin("quantri@example.test", password);
+    const admin = await getAdminCounts();
+    expect(admin.status).toBe(200);
+    expect(admin.headers.get("cache-control")).toBe("private, no-store");
+    expect(await admin.json()).toMatchObject({ newLeads: expect.any(Number), pendingPosts: expect.any(Number) });
+  });
+
   it("validates safe partner redirect paths", () => {
     expect(safePartnerNext("/cong-dong")).toBe("/cong-dong");
     expect(safePartnerNext("/cong-dong/ho-so")).toBe("/cong-dong/ho-so");

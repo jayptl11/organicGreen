@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { acceptInviteAction, commentAction, loadCommentReplies, ownCommentAction, partnerLoginAction, readCommentPublications, registerCommunityAction, requestPartnerResetAction } from "@/app/community-actions";
+import { acceptInviteAction, commentAction, loadCommentReplies, ownCommentAction, partnerLoginAction, readCommentPublications, readOwnPendingComments, registerCommunityAction, requestPartnerResetAction } from "@/app/community-actions";
 import { acceptPartnerInvite, partnerSession } from "@/lib/community-auth";
 
 const test = vi.hoisted(() => ({
@@ -7,7 +7,7 @@ const test = vi.hoisted(() => ({
   emailStatus: vi.fn(), resetPassword: vi.fn(),
   signInWithPassword: vi.fn(), signOut: vi.fn(), partner: vi.fn(), updateUser: vi.fn(), getUser: vi.fn(),
   cookies: new Map<string, string>(),
-  addComment: vi.fn(), publications: vi.fn(), replies: vi.fn(), ownComment: vi.fn(), review: vi.fn(), rateLimit: vi.fn(),
+  addComment: vi.fn(), publications: vi.fn(), pendingComments: vi.fn(), replies: vi.fn(), ownComment: vi.fn(), review: vi.fn(), rateLimit: vi.fn(),
 }));
 
 vi.mock("@/lib/config", () => ({
@@ -34,7 +34,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/lib/community-data", async (original) => ({
   ...await original<typeof import("@/lib/community-data")>(), addCommunityComment: test.addComment,
-  commentPublications: test.publications, publishedCommentReplies: test.replies, writeOwnComment: test.ownComment,
+  commentPublications: test.publications, ownPendingComments: test.pendingComments, publishedCommentReplies: test.replies, writeOwnComment: test.ownComment,
 }));
 vi.mock("@/lib/ai-moderation", () => ({ scheduleAIReview: test.review }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
@@ -277,6 +277,21 @@ it("tracks a submitted comment using only the verified member and validated IDs"
   test.publications.mockResolvedValue([]);
   await expect(readCommentPublications(post, [id, id])).resolves.toEqual([]);
   expect(test.publications).toHaveBeenCalledWith(post, [id], user.id);
+});
+
+it("restores pending comments for the signed-in author and correct thread only", async () => {
+  const parent = "00000000-0000-4000-8000-000000000202";
+  await expect(readOwnPendingComments(post, parent)).resolves.toEqual([]);
+  expect(test.pendingComments).not.toHaveBeenCalled();
+  test.user.mockResolvedValue(user);
+  await expect(readOwnPendingComments(post, "invalid")).resolves.toEqual([]);
+  expect(test.pendingComments).not.toHaveBeenCalled();
+  const pending = [{ id: "pending-reply", body: "Phản hồi chờ duyệt" }];
+  test.pendingComments.mockResolvedValue(pending);
+  await expect(readOwnPendingComments(post, parent)).resolves.toEqual(pending);
+  expect(test.pendingComments).toHaveBeenLastCalledWith(post, user.id, parent);
+  await readOwnPendingComments(post, null);
+  expect(test.pendingComments).toHaveBeenLastCalledWith(post, user.id, null);
 });
 
 it("returns an actionable error while keeping a reply out of AI review if its parent was hidden", async () => {

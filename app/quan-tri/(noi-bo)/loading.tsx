@@ -1,6 +1,7 @@
 export default function AdminLoading() {
-  return <div className="route-skeleton admin-skeleton" role="status" aria-label="Đang tải dữ liệu quản trị">
-    <div className="route-skeleton-heading" aria-hidden="true" />
-    <div className="route-skeleton-rows" aria-hidden="true"><span /><span /><span /><span /></div>
+  return <div className="admin-page-loading" role="status">
+    <p className="admin-page-loading-label"><span className="admin-nav-spinner" aria-hidden="true" />Đang tải dữ liệu…</p>
+    <div className="admin-page-loading-cards" aria-hidden="true"><span /><span /><span /></div>
+    <div className="admin-page-loading-rows" aria-hidden="true"><span /><span /><span /><span /></div>
   </div>;
 }

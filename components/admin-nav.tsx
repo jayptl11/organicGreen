@@ -69,6 +69,50 @@ const navGroups: readonly AdminNavGroup[] = [
 
 const allNavItems = navGroups.flatMap((group) => group.items);
 const collapseStorageKey = "og_admin_sidebar_collapsed";
+const badgeRefreshMs = 60_000;
+
+function useAdminCounts() {
+  const [counts, setCounts] = useState<AdminDashboardCounts>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let lastRequest = -Infinity;
+    let requesting = false;
+    let signedOut = false;
+    async function refresh() {
+      const now = Date.now();
+      if (document.hidden || requesting || signedOut || now - lastRequest < badgeRefreshMs) return;
+      lastRequest = now;
+      requesting = true;
+      try {
+        const response = await fetch("/api/admin/counts", { signal: controller.signal, cache: "no-store" });
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
+          signedOut = true;
+          setCounts(undefined);
+        } else if (response.ok) {
+          const nextCounts = await response.json() as AdminDashboardCounts;
+          if (!controller.signal.aborted) setCounts(nextCounts);
+        }
+      } catch {
+        // Keep the previous counts if a background refresh fails.
+      } finally {
+        requesting = false;
+      }
+    }
+    const firstRefresh = window.setTimeout(refresh, 0);
+    const timer = window.setInterval(refresh, badgeRefreshMs);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      window.clearTimeout(firstRefresh);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
+  return counts;
+}
 
 function badgeValue(counts: AdminDashboardCounts | undefined, key?: AdminNavItem["badgeKey"]) {
   if (!counts || !key) return 0;
@@ -94,12 +138,11 @@ function AdminNavItemContent({
     <span className="admin-sidebar-label" data-pending={pending}>
       {label}
     </span>
-    {badge > 0 && !pending && (
+    {badge > 0 && (
       <span className={"admin-sidebar-count" + (tone === "muted" ? " is-muted" : "")} aria-label={`${badge} mục cần chú ý`}>
         {badge > 99 ? "99+" : badge}
       </span>
     )}
-    {pending && <span className="admin-nav-spinner admin-sidebar-spinner" aria-hidden="true" />}
   </>;
 }
 
@@ -116,17 +159,16 @@ function isRouteActive(path: string, item: AdminNavItem) {
 export function AdminShell({
   email,
   demo,
-  counts,
   logoutAction,
   children,
 }: {
   email: string;
   demo?: boolean;
-  counts?: AdminDashboardCounts;
   logoutAction: () => void | Promise<void>;
   children: ReactNode;
 }) {
   const path = usePathname();
+  const counts = useAdminCounts();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -268,8 +310,7 @@ export function AdminShell({
         <div className="admin-sidebar-actions">
           <Link href="/quan-tri/tai-khoan" className="admin-sidebar-action" aria-current={path === "/quan-tri/tai-khoan" ? "page" : undefined}
             title={collapsed ? "Đổi mật khẩu" : undefined} onClick={() => setMobileOpen(false)}>
-            <span className="admin-sidebar-icon" aria-hidden="true"><KeyRound size={17} strokeWidth={1.9} /></span>
-            <span className="admin-sidebar-label">Đổi mật khẩu</span>
+            <AdminNavItemContent icon={KeyRound} label="Đổi mật khẩu" />
           </Link>
           <Link href="/" target="_blank" rel="noopener noreferrer" className="admin-sidebar-action" title={collapsed ? "Xem website (mở tab mới)" : undefined}>
             <span className="admin-sidebar-icon" aria-hidden="true"><Globe size={17} strokeWidth={1.9} /></span>
@@ -308,6 +349,7 @@ export function AdminShell({
         </Link>
       </header>
 
+      <div className="admin-route-progress" aria-hidden="true" />
       <main className="admin-content">
         {demo && <p className="demo-note">Môi trường nghiệm thu cục bộ. Chỉ dùng thông tin giả.</p>}
         {children}

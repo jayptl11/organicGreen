@@ -17,14 +17,15 @@ export type AdminDashboardCounts = {
   failedAIRuns: number;
 };
 
-export const readAdminCounts = cache(async function readAdminCounts(): Promise<AdminDashboardCounts> {
-  const session = await requireAdmin();
-  const [unanswered, runs] = await Promise.all([
+export const readAdminCounts = cache(async function readAdminCounts(admin?: Awaited<ReturnType<typeof requireAdmin>>): Promise<AdminDashboardCounts> {
+  const session = admin ?? await requireAdmin();
+  const aiCounts = Promise.all([
     listUnanswered().then((rows) => rows.length).catch(() => 0),
     listAIPostRuns().then((rows) => rows.filter((run) => run.state === "error").length).catch(() => 0),
   ]);
 
   if (session.demo) {
+    const [unanswered, runs] = await aiCounts;
     const community = localCommunityCounts();
     const newLeads = demoLeads("new").length;
     const draftProducts = demoListProducts(false).filter((item) => !item.deleted_at && item.status === "draft").length;
@@ -51,7 +52,8 @@ export const readAdminCounts = cache(async function readAdminCounts(): Promise<A
     }
   };
 
-  const [newLeads, pendingPosts, pendingComments, pendingApplications, draftProducts, draftArticles] = await Promise.all([
+  const [[unanswered, runs], newLeads, pendingPosts, pendingComments, pendingApplications, draftProducts, draftArticles] = await Promise.all([
+    aiCounts,
     countOf(db.from("leads").select("id", { count: "exact", head: true }).eq("status", "new")),
     countOf(db.from("community_posts").select("id", { count: "exact", head: true }).eq("review_state", "pending")),
     countOf(db.from("community_comments").select("id", { count: "exact", head: true }).eq("status", "pending")),

@@ -4,7 +4,7 @@ import { AIPostPreview, AIPostRetry, AIPostSettingsForm } from "@/components/ai-
 import { requireAdmin } from "@/lib/auth";
 import { listAIConnectionViews } from "@/lib/ai-connection-store";
 import { listAIPostRuns, readAIPostSettings } from "@/lib/ai-post-store";
-import { dateInVietnam } from "@/lib/catalog";
+import { dateInVietnam, param, type Query } from "@/lib/catalog";
 import { aiPostSchedules, mainAIPostSlot, type AIPostRun } from "@/lib/ai-post-config";
 import { communityPostForAdmin } from "@/lib/community-data";
 import "@/app/ai-admin.css";
@@ -13,6 +13,8 @@ export const metadata: Metadata = { title: "Bài AI Cộng đồng" };
 export const maxDuration = 150;
 
 const labels = { running: "Đang chạy", review: "Đã đưa vào hàng duyệt", published: "Đã đăng", error: "Gặp lỗi" };
+const tabs = [["", "Lịch và chủ đề"], ["tao-thu", "Tạo thử"], ["nhat-ky", "Nhật ký chạy"]] as const;
+const pagePath = "/quan-tri/bai-viet-ai";
 
 async function RunRow({ run, activeSlots }: { run: AIPostRun; activeSlots: string[] }) {
   const post = ["review", "published"].includes(run.state) ? await communityPostForAdmin(run.post_id).catch(() => null) : null;
@@ -28,10 +30,16 @@ async function RunRow({ run, activeSlots }: { run: AIPostRun; activeSlots: strin
   </tr>;
 }
 
-export default async function AIPostAdminPage() {
+export default async function AIPostAdminPage({ searchParams }: { searchParams: Promise<Query> }) {
   await requireAdmin();
-  const data = await Promise.all([readAIPostSettings(), listAIConnectionViews(), listAIPostRuns()]).catch(() => null);
-  const schedules = data ? aiPostSchedules(data[0]) : [];
+  const requested = param(await searchParams, "muc");
+  const tab = tabs.find(([value]) => value === requested)?.[0] ?? "";
+  const [settings, connections, runs] = await Promise.all([
+    readAIPostSettings().catch(() => null),
+    tab === "" ? listAIConnectionViews().catch(() => null) : null,
+    tab === "nhat-ky" ? listAIPostRuns().catch(() => null) : null,
+  ]);
+  const schedules = settings ? aiPostSchedules(settings) : [];
   const activeSlots = schedules.filter(schedule => schedule.mode !== "off").map(schedule => schedule.id);
   return <>
     <div className="section-heading">
@@ -41,19 +49,27 @@ export default async function AIPostAdminPage() {
       </div>
       <Link className="button outline" href="/quan-tri/ai">Quản lý kết nối & tài liệu</Link>
     </div>
-    {data ? <>
+    <nav className="filters ai-console-nav" aria-label="Bài AI Cộng đồng">
+      {tabs.map(([value, label]) => <Link key={value} href={value ? `${pagePath}?muc=${value}` : pagePath}
+        className={"chip" + (tab === value ? " active" : "")} aria-current={tab === value ? "page" : undefined}>{label}</Link>)}
+    </nav>
+    {settings && tab === "" && connections && (
       <section className="detail-panel admin-panel">
         <h2>Lịch và chủ đề</h2>
-        <AIPostSettingsForm key={data[0].revision} settings={data[0]} connections={data[1]} />
+        <AIPostSettingsForm key={settings.revision} settings={settings} connections={connections} />
       </section>
-      <AIPostPreview schedules={schedules} />
+    )}
+    {settings && tab === "tao-thu" && <AIPostPreview schedules={schedules} />}
+    {settings && tab === "nhat-ky" && runs && (
       <section className="detail-panel admin-panel">
         <h2>Nhật ký chạy</h2>
-        {data[2].length ? <div className="table-wrap"><table>
+        {runs.length ? <div className="table-wrap"><table>
           <thead><tr><th>Thời điểm</th><th>Chủ đề</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-          <tbody>{data[2].map(run => <RunRow key={run.post_id} run={run} activeSlots={activeSlots} />)}</tbody>
+          <tbody>{runs.map(run => <RunRow key={run.post_id} run={run} activeSlots={activeSlots} />)}</tbody>
         </table></div> : <p>Chưa có lượt chạy nào.</p>}
       </section>
-    </> : <p className="empty">Kho bài viết AI chưa sẵn sàng.</p>}
+    )}
+    {(!settings || (tab === "" && !connections) || (tab === "nhat-ky" && !runs)) &&
+      <p className="empty">Chưa tải được dữ liệu bài viết AI. Vui lòng thử lại.</p>}
   </>;
 }

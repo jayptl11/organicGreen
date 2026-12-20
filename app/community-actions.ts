@@ -11,7 +11,7 @@ import {
   requireCommunityProfile, requirePartner, sendCommunityRegistrationCode, sendPartnerPasswordResetByAdmin, setPartnerAccess, signInPartner, signOutPartner, verifyCommunityRegistrationCode,
 } from "@/lib/community-auth";
 import {
-  addCommunityComment, commentPublications, communityFilename, moderateCommunityComment, moderatePost, partnerDeletePost,
+  addCommunityComment, commentPublications, communityFilename, moderateCommunityComment, moderatePost, ownPendingComments, partnerDeletePost,
   partnerPost, publishedCommentReplies, publishedComments, savePost, setCommunityLike, withOwnComments, writeOwnComment,
 } from "@/lib/community-data";
 import {
@@ -498,6 +498,13 @@ export async function ownCommentAction(_state: CommunityState, form: FormData): 
     });
     return { message: intent === "delete" ? "Đã xóa bình luận." : "Đã gửi bình luận đã sửa để duyệt." };
   } catch { return { error: "Chưa cập nhật được bình luận. Vui lòng thử lại." }; }
+}
+
+export async function readOwnPendingComments(postId: string, parentId: string | null) {
+  if (typeof postId !== "string" || !uuid.test(postId) ||
+    (parentId !== null && (typeof parentId !== "string" || !uuid.test(parentId)))) return [];
+  const member = await communityMemberSession().catch(() => null);
+  return member ? ownPendingComments(postId, member.id, parentId) : [];
 }
 
 export async function readCommentPublications(postId: string, ids: string[]): Promise<CommentPublication[]> {

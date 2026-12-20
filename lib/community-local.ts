@@ -387,6 +387,13 @@ export function localCommentPublications(postId: string, ids: string[], memberKe
     where r.post_id=? and r.guest_key=? and r.id in (${ids.map(() => "?").join(",")})`).all(postId, memberKey, ...ids);
 }
 
+export function localOwnPendingComments(postId: string, memberKey: string, parentId: string | null) {
+  return db().prepare(`select c.id,c.display_name,c.body,c.created_at from comments c
+    where c.post_id=? and c.guest_key=? and c.status='pending' and c.parent_id is ?
+      and exists (select 1 from posts where id=c.post_id and ${visible})
+    order by c.created_at desc,c.id limit 20`).all(postId, memberKey, parentId).map(readPublicComment);
+}
+
 export function localComments(status: string, offset: number, limit: number) {
   return db().prepare(`select id, post_id, parent_id, revision, display_name, body, status, created_at, reviewed_at, reviewed_by
     from comments where status = ? order by created_at desc, id limit ? offset ?`).all(status, limit, offset)

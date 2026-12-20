@@ -86,7 +86,7 @@ export function FeedInteractions({ id, slug, title, likes, commentsCount = 0, li
       <ShareButton title={title} publicUrl={postPath(slug)} compact />
     </div>
     <section className="feed-comments" id={panelId} hidden={!open} aria-label="Bình luận của bài viết">
-      <CommentForm id={id} slug={slug} displayName={displayName} compact onPublished={comment => {
+      <CommentForm id={id} slug={slug} displayName={displayName} compact active={open} onPublished={comment => {
         setComments(current => current.some(item => item.id === comment.id) ? current : [comment, ...current]);
       }} />
       {comments.length > 0 && <CommunityCommentThreads postId={id} slug={slug} comments={comments} displayName={displayName} />}

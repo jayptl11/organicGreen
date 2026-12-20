@@ -8,7 +8,7 @@ import { localDemo } from "./config";
 import { authenticatedDatabase, publicDatabase, serviceDatabase } from "./supabase";
 import {
   demoIllustration, localAddComment, localComments, localCommunityImage, localFeed, localLiked, localLike,
-  localCommentPublications, localModerate, localModerateComment, localOwnCommentIds, localPartnerDeletePost, localPost, localPosts, localPublicComments, localPublicCommentReplies, localSubmit, localWriteOwnComment,
+  localCommentPublications, localModerate, localModerateComment, localOwnCommentIds, localOwnPendingComments, localPartnerDeletePost, localPost, localPosts, localPublicComments, localPublicCommentReplies, localSubmit, localWriteOwnComment,
 } from "./community-local";
 import {
   communityPageSize, type CommentDecision, type CommentPublication, type CommentStatus, type CommunityComment, type CommunityPost,
@@ -400,6 +400,18 @@ export async function commentPublications(postId: string, ids: string[], memberI
     if (row.status !== "approved" || !row.parentVisible) return [];
     return [{ id, status: "published", comment: { id, display_name: row.display_name, body: row.body, created_at: row.created_at, reply_count: 0, owned: true } }];
   });
+}
+
+export async function ownPendingComments(postId: string, memberId: string, parentId: string | null): Promise<PublicComment[]> {
+  const key = "member:" + memberId;
+  if (localDemo()) return localOwnPendingComments(postId, key, parentId);
+  const query = serviceDatabase().from("community_comments").select("id,display_name,body,created_at,community_posts!inner(id)")
+    .eq("post_id", postId).eq("guest_key", key).eq("status", "pending")
+    .not("community_posts.approved", "is", null).eq("community_posts.hidden", false).neq("community_posts.review_state", "deleted");
+  const { data, error } = await (parentId ? query.eq("parent_id", parentId) : query.is("parent_id", null))
+    .order("created_at", { ascending: false }).limit(20);
+  if (error) throw error;
+  return data.map(({ id, display_name, body, created_at }) => ({ id, display_name, body, created_at }));
 }
 
 export async function withOwnComments<T extends PublicComment>(id: string, rows: T[], memberId?: string): Promise<T[]> {

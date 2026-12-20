@@ -880,6 +880,13 @@ body:has(.masthead-public) .header-contact span { display: none; }
 .comment-initial { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; color: #325844; background: #e5eee8; font-weight: 700; }
 .comment-bubble { display: table; max-width: 100%; padding: 7px 12px; border-radius: 5px 15px 15px; background: #f0f2f1; overflow-wrap: anywhere; }
 .comment-bubble p { white-space: pre-wrap; }
+.private-comments-list { display: grid; gap: 8px; list-style: none; margin: 8px 0 12px; padding: 0; }
+.private-comments-list > .private-comment { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.private-comment .comment-bubble { background: #eef4ed; }
+.private-comment-status { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: .78rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .private-comment-spinner { animation: admin-nav-spin .9s linear infinite; }
+}
 .feed-comments-list time { display: block; padding: 1px 8px 0; font-size: .73rem; }
 .comment-thread { scroll-margin-top: 90px; }
 .comment-thread-main { min-width: 0; }

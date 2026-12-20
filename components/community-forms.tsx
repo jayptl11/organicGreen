@@ -1,14 +1,15 @@
 "use client";
 
 import { useActionState, useEffect, useOptimistic, useRef, useState } from "react";
-import { Eye, EyeOff, Heart, Send } from "lucide-react";
+import { Eye, EyeOff, Heart, LoaderCircle, Send } from "lucide-react";
 import Link from "next/link";
 import {
   acceptInviteAction, adminSendPartnerResetAction, changePartnerPasswordAction, commentAction, commentDecisionAction,
   deleteOwnPostAction, invitePartnerAction, likeAction, partnerAccessAction, partnerLoginAction, postDecisionAction,
-  readCommentPublications, requestPartnerResetAction, reviewPartnerApplicationAction, registerCommunityAction, type CommunityState,
+  readCommentPublications, readOwnPendingComments, requestPartnerResetAction, reviewPartnerApplicationAction, registerCommunityAction,
+  type CommentSubmission, type CommunityState,
 } from "@/app/community-actions";
-import { postPath, type CommentPublication, type CommunityComment, type CommunityPost, type Partner, type PartnerApplication, type PublicCommentThread } from "@/lib/community";
+import { postPath, type CommunityComment, type CommunityPost, type Partner, type PartnerApplication, type PublicComment, type PublicCommentThread } from "@/lib/community";
 import { registrationEmailPattern, registrationPhonePattern } from "@/lib/community-registration";
 
 const inviteStorageKey = "og_partner_invite_token";
@@ -300,52 +301,102 @@ export function CommentLoginPrompt({ slug }: { slug: string }) {
   }}>Đăng nhập</Link> để bình luận.</p>;
 }
 
-export function CommentForm({ id, slug, displayName, parentId, compact = false, onSubmitted, onPublished }: {
+function PrivateComment({ name, body, status }: { name: string; body: string; status: string }) {
+  return <li className="private-comment">
+    <div className="comment-bubble"><strong>{name}</strong><p>{body}</p></div>
+    <small className="private-comment-status" role="status">
+      {status !== "unavailable" && <LoaderCircle className="private-comment-spinner" size={15} aria-hidden="true" />}
+      {status === "sending" ? "Đang gửi" : status === "unavailable" ? "Không được công khai" : "Chờ duyệt · Chỉ bạn thấy"}
+    </small>
+  </li>;
+}
+
+type PrivateCommentEntry = PublicComment & { status: "pending" | "unavailable" };
+
+export function CommentForm({ id, slug, displayName, parentId, compact = false, active = true, composerVisible = true, onSubmitted, onPublished }: {
   id: string; slug: string; displayName?: string; parentId?: string; compact?: boolean;
+  active?: boolean; composerVisible?: boolean;
   onSubmitted?: () => void; onPublished?: (comment: PublicCommentThread) => void;
 }) {
-  const [state, action, pending] = useActionState(commentAction, {});
   const [body, setBody] = useState("");
-  const [watching, setWatching] = useState<string[]>([]);
-  const [review, setReview] = useState<CommentPublication | null>(null);
+  const [sending, setSending] = useState("");
+  const [drafts, setDrafts] = useState<PrivateCommentEntry[]>([]);
+  const submitLock = useRef(false);
   const callbacks = useRef({ onSubmitted, onPublished });
   callbacks.current = { onSubmitted, onPublished };
-  useEffect(() => {
-    if (state.message) {
-      setBody("");
-      callbacks.current.onSubmitted?.();
-      if (state.commentId) {
-        const commentId = state.commentId;
-        setWatching(current => [...new Set([...current, commentId])]);
+  const [state, action, pending] = useActionState(async (previous: CommentSubmission, form: FormData) => {
+    const submitted = String(form.get("body") ?? "").trim();
+    try {
+      const result = await commentAction(previous, form);
+      if (result.commentId && displayName) {
+        const item: PrivateCommentEntry = { id: result.commentId, display_name: displayName, body: submitted,
+          created_at: new Date().toISOString(), status: "pending" };
+        setDrafts(current => current.some(comment => comment.id === item.id) ? current : [item, ...current]);
       }
+      if (result.message) {
+        setBody(current => current.trim() === submitted ? "" : current);
+        callbacks.current.onSubmitted?.();
+      }
+      return result;
+    } catch {
+      return { error: "Chưa gửi được bình luận. Nội dung vẫn ở ô nhập để bạn thử lại." };
+    } finally {
+      submitLock.current = false;
+      setSending("");
     }
-  }, [state]);
+  }, {});
+
   useEffect(() => {
-    if (!watching.length) return;
+    if (!displayName || !active) return;
+    let stopped = false;
+    void readOwnPendingComments(id, parentId ?? null).then(rows => {
+      if (!stopped && rows.length) setDrafts(current => {
+        const ids = new Set(current.map(comment => comment.id));
+        return [...current, ...rows.filter(comment => !ids.has(comment.id)).map(comment => ({ ...comment, status: "pending" as const }))];
+      });
+    }).catch(() => {});
+    return () => { stopped = true; };
+  }, [active, displayName, id, parentId]);
+
+  const watchKey = drafts.filter(comment => comment.status === "pending").map(comment => comment.id).join(",");
+  useEffect(() => {
+    if (!active || !watchKey) return;
+    const ids = watchKey.split(",");
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const started = Date.now();
+    let offset = 0;
     async function check() {
-      const outcomes = document.hidden ? [] : await readCommentPublications(id, watching.slice(0, 10)).catch(() => []);
+      const outcomes = document.hidden ? [] : await readCommentPublications(id, ids.slice(offset, offset + 10)).catch(() => []);
       if (stopped) return;
+      offset = offset + 10 < ids.length ? offset + 10 : 0;
       if (outcomes.length) {
-        const settled = new Set(outcomes.map(outcome => outcome.id));
+        const settled = new Map(outcomes.map(outcome => [outcome.id, outcome.status]));
         for (const outcome of outcomes) {
           if (outcome.status === "published") callbacks.current.onPublished?.(outcome.comment);
-          if (outcome.id === state.commentId) setReview(outcome);
         }
-        setWatching(current => current.filter(commentId => !settled.has(commentId)));
+        setDrafts(current => current.flatMap<PrivateCommentEntry>(comment => settled.get(comment.id) === "published" ? [] :
+          [{ ...comment, status: settled.get(comment.id) === "unavailable" ? "unavailable" : comment.status }]));
         return;
       }
-      timer = setTimeout(check, Date.now() - started < 30000 ? 2000 : 6000);
+      timer = setTimeout(check, document.hidden || Date.now() - started >= 30000 ? 6000 : 2000);
     }
     timer = setTimeout(check, 800);
     return () => { stopped = true; clearTimeout(timer); };
-  }, [id, watching, state.commentId]);
+  }, [active, id, watchKey]);
   const reply = Boolean(parentId);
   const sendLabel = reply ? "Gửi phản hồi" : "Gửi bình luận";
   if (!displayName) return <CommentLoginPrompt slug={slug} />;
-  return <form action={action} className={compact ? "form feed-comment-form" : "form"}>
+  return <>
+    {(sending || drafts.length > 0) && <ul className="private-comments-list" aria-label="Bình luận đang gửi và chờ duyệt của bạn">
+      {sending && <PrivateComment name={displayName} body={sending} status="sending" />}
+      {drafts.map(comment => <PrivateComment key={comment.id} name={comment.display_name} body={comment.body} status={comment.status} />)}
+    </ul>}
+    {composerVisible && <form action={action} className={compact ? "form feed-comment-form" : "form"} onSubmit={event => {
+      if (submitLock.current || !body.trim()) { event.preventDefault(); return; }
+      submitLock.current = true;
+      setSending(body.trim());
+    }}>
     <input type="hidden" name="id" value={id} />
     {parentId && <input type="hidden" name="parent_id" value={parentId} />}
     <div className="trap" aria-hidden="true"><label>Website<input name="company_site" tabIndex={-1} autoComplete="off" /></label></div>
@@ -360,9 +411,9 @@ export function CommentForm({ id, slug, displayName, parentId, compact = false, 
       </button>
     </div>
     <div className="comment-form-meta"><small>Bình luận công khai sau khi được duyệt.</small><small>{body.length}/800</small></div>
-    <Feedback state={review && review.id === state.commentId
-      ? { message: review.status === "published" ? "Đã công khai." : "Bình luận chưa được công khai." } : state} />
-  </form>;
+    {!pending && <Feedback state={state.commentId ? {} : state} />}
+    </form>}
+  </>;
 }
 
 export function DeleteOwnPostForm({ id, revision, pendingOnly }: { id: string; revision: number; pendingOnly: boolean }) {

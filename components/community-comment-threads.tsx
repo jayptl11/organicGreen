@@ -53,6 +53,7 @@ function CommentThread({ postId, slug, comment, displayName, returnPath }: {
   postId: string; slug: string; comment: PublicCommentThread; displayName?: string; returnPath?: string;
 }) {
   const [composing, setComposing] = useState(false);
+  const [composerOpened, setComposerOpened] = useState(false);
   const [open, setOpen] = useState(false);
   const [replies, setReplies] = useState<PublicComment[]>([]);
   const [offset, setOffset] = useState(0);
@@ -101,7 +102,7 @@ function CommentThread({ postId, slug, comment, displayName, returnPath }: {
       <CommentBody comment={comment} />
       <div className="comment-thread-actions">
         {displayName ? <button type="button" className="link-button" aria-expanded={composing}
-          onClick={() => setComposing(current => !current)}>{composing ? "Đóng ô trả lời" : "Trả lời"}</button> :
+          onClick={() => { setComposerOpened(true); setComposing(current => !current); }}>{composing ? "Đóng ô trả lời" : "Trả lời"}</button> :
           <Link className="inline-link" href={{ pathname: "/cong-dong/dang-nhap",
             query: { next: (returnPath ?? postPath(slug)) + `#${anchor}` } }}>Trả lời</Link>}
         {(count > 0 || submitted || open) && <button type="button" className="link-button" aria-expanded={open}
@@ -110,8 +111,9 @@ function CommentThread({ postId, slug, comment, displayName, returnPath }: {
         </button>}
       </div>
       {comment.owned && <OwnCommentControls postId={postId} comment={comment} onChange={setNotice} />}
-      {(composing || submitted) && <div hidden={!composing}>
-        <CommentForm id={postId} slug={slug} displayName={displayName} parentId={comment.id} compact onSubmitted={afterReply}
+      {displayName && (composerOpened || open) && <div hidden={!composing && !open}>
+        <CommentForm id={postId} slug={slug} displayName={displayName} parentId={comment.id} compact
+          active={composing || open} composerVisible={composing} onSubmitted={afterReply}
           onPublished={reply => setReplies(current => current.some(item => item.id === reply.id) ? current : [reply, ...current])} />
       </div>}
       <div id={repliesId} hidden={!open}>

@@ -17,6 +17,8 @@
 .ai-assignment summary .tag { justify-self: start; white-space: normal; }
 .ai-assignment-body { border-top: 1px solid var(--line); padding: 18px 20px; }
 .ai-assignment-body > a { display: inline-block; margin-top: 12px; }
+.ai-post-configuration { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.ai-post-configuration > summary { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }
 .ai-task-form .fields-grid, .ai-console .fields-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .ai-task-form :is(input, textarea, select), .ai-console :is(input, textarea, select) { min-width: 0; max-width: 100%; }
 .ai-task-form .field, .ai-console .field { min-width: 0; overflow-wrap: anywhere; }

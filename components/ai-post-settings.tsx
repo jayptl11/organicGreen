@@ -59,36 +59,7 @@ export function AIPostSettingsForm({ settings, connections, assignmentsOnly = fa
       .find(time => !used.has(time)) ?? "08:00";
     setSchedules([...schedules, { id: crypto.randomUUID(), mode: "off", run_time: hour, topic: "kinh-nghiem", subjects: "" }]);
   }
-  return <form action={save} className="form ai-task-form">
-    <input type="hidden" name="revision" value={settings.revision} />
-    {!assignmentsOnly && <>
-      <input type="hidden" name="schedules" value={JSON.stringify(schedules)} />
-      <p className="dim">Mỗi khung giờ đang bật tạo tối đa một bài mỗi ngày theo giờ Việt Nam. Nhập một đề tài cố định hoặc nhiều đề tài, mỗi dòng một đề tài.</p>
-      {schedules.map((schedule, index) => <fieldset key={schedule.id} className="ai-settings-group form">
-        <legend>{index === 0 ? "Lịch chính" : `Lịch ${index + 1}`}</legend>
-        <div className="fields-grid">
-          <label className="field">Giờ chạy<input type="time" value={schedule.run_time}
-            onChange={event => updateSchedule(schedule.id, { run_time: event.target.value })} required /></label>
-          <label className="field">Chế độ<select value={schedule.mode}
-            onChange={event => updateSchedule(schedule.id, { mode: event.target.value as AIPostSchedule["mode"] })}>
-            {Object.entries(aiPostModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
-          <label className="field">Chuyên mục Cộng đồng<select value={schedule.topic}
-            onChange={event => updateSchedule(schedule.id, { topic: event.target.value as AIPostSchedule["topic"] })}>
-            {Object.entries(topics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
-        </div>
-        <label className="field">Đề tài
-          <textarea rows={3} required maxLength={3400} value={schedule.subjects}
-            onChange={event => updateSchedule(schedule.id, { subjects: event.target.value })} />
-        </label>
-        {schedule.id !== mainAIPostSlot && <div className="product-actions"><button type="button" className="button outline"
-          onClick={() => setSchedules(current => current.filter(entry => entry.id !== schedule.id))}>Gỡ lịch {index + 1}</button></div>}
-      </fieldset>)}
-      <div className="product-actions"><button type="button" className="button outline" onClick={addSchedule}
-        disabled={schedules.length >= aiPostScheduleLimit}>Thêm khung giờ</button></div>
-    </>}
-    <div className="fields-grid">
+  const modelFields = <div className="fields-grid">
       <fieldset className="ai-settings-group form">
         <legend>Viết bài</legend>
         <label className="field">Kết nối viết bài<select name="writer_id" value={writer} onChange={event => {
@@ -117,7 +88,41 @@ export function AIPostSettingsForm({ settings, connections, assignmentsOnly = fa
           value={imageModel} onChange={setImageModel} manualAllowed={false} />}
         {image && <TestPostModel key={`${image}-${imageModel}`} id={image} model={imageModel} kind="image" />}
       </fieldset>
-    </div>
+    </div>;
+
+  return <form action={save} className="form ai-task-form">
+    <input type="hidden" name="revision" value={settings.revision} />
+    {assignmentsOnly ? modelFields : <>
+      <input type="hidden" name="schedules" value={JSON.stringify(schedules)} />
+      <p className="dim">Mỗi khung giờ đang bật tạo tối đa một bài mỗi ngày theo giờ Việt Nam. Nhập một đề tài cố định hoặc nhiều đề tài, mỗi dòng một đề tài.</p>
+      {schedules.map((schedule, index) => <fieldset key={schedule.id} className="ai-settings-group form">
+        <legend>{index === 0 ? "Lịch chính" : `Lịch ${index + 1}`}</legend>
+        <div className="fields-grid">
+          <label className="field">Giờ chạy<input type="time" value={schedule.run_time}
+            onChange={event => updateSchedule(schedule.id, { run_time: event.target.value })} required /></label>
+          <label className="field">Chế độ<select value={schedule.mode}
+            onChange={event => updateSchedule(schedule.id, { mode: event.target.value as AIPostSchedule["mode"] })}>
+            {Object.entries(aiPostModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          <label className="field">Chuyên mục Cộng đồng<select value={schedule.topic}
+            onChange={event => updateSchedule(schedule.id, { topic: event.target.value as AIPostSchedule["topic"] })}>
+            {Object.entries(topics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+        </div>
+        <label className="field">Đề tài
+          <textarea rows={3} required maxLength={3400} value={schedule.subjects}
+            onChange={event => updateSchedule(schedule.id, { subjects: event.target.value })} />
+        </label>
+        {schedule.id !== mainAIPostSlot && <div className="product-actions"><button type="button" className="button outline"
+          onClick={() => setSchedules(current => current.filter(entry => entry.id !== schedule.id))}>Gỡ lịch {index + 1}</button></div>}
+      </fieldset>)}
+      <div className="product-actions"><button type="button" className="button outline" onClick={addSchedule}
+        disabled={schedules.length >= aiPostScheduleLimit}>Thêm khung giờ</button></div>
+      <details className="ai-assignment ai-post-configuration">
+        <summary><strong>Cấu hình AI</strong><span className="dim">Model viết bài và tạo ảnh</span></summary>
+        <div className="ai-assignment-body">{modelFields}</div>
+      </details>
+    </>}
     <Feedback state={state} />
     <div className="product-actions"><button className="button" disabled={pending}>{pending ? "Đang lưu…" : "Lưu cấu hình bài viết AI"}</button></div>
   </form>;
