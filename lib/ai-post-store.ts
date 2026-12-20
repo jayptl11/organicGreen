@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { fluxModel } from "./ai-connections";
-import type { AIPostRun, AIPostSettings } from "./ai-post-config";
-import { vietnamDate } from "./ai-post-config";
+import { aiPostSchedules, mainAIPostSlot, vietnamDate, type AIPostRun, type AIPostSchedule, type AIPostSettings } from "./ai-post-config";
 import { localAIStore, localAITransaction } from "./ai-store";
 import { localSaveGeneratedPost } from "./community-local";
 import type { PostContent } from "./community";
@@ -10,6 +9,9 @@ import { serviceDatabase } from "./supabase";
 
 const configTable = "og_ai_post_settings";
 const runsTable = "og_ai_post_runs";
+const localRunsSchema = `create table if not exists ${runsTable}(run_date text not null,post_id text not null,state text not null,
+  attempt text not null,lease_until text not null,subject text,draft text,image_file text,image_size integer,error text,updated_at text not null,
+  slot_id text not null default 'main',scheduled_time text,primary key(run_date,slot_id));`;
 const defaults: AIPostSettings = { mode: "off", run_time: "08:00", topic: "kinh-nghiem",
   subjects: ["Bảo quản thức ăn chăn nuôi", "Đọc nhãn bao bì", "Chọn thức ăn theo giai đoạn"],
   writer_id: null, writer_model: "", image_id: null, image_model: fluxModel, revision: 1 };
@@ -18,9 +20,17 @@ function localPostsAI() {
   const db = localAIStore();
   db.exec(`
     create table if not exists og_ai_post_settings(singleton integer primary key,content text not null);
-    create table if not exists og_ai_post_runs(run_date text primary key,post_id text not null,state text not null,
-      attempt text not null,lease_until text not null,subject text,draft text,image_file text,image_size integer,error text,updated_at text not null);
+    ${localRunsSchema}
   `);
+  if (!db.prepare(`pragma table_info(${runsTable})`).all().some(column => column.name === "slot_id")) {
+    localAITransaction(store => store.exec(`
+      alter table ${runsTable} rename to og_ai_post_runs_legacy;
+      ${localRunsSchema}
+      insert into ${runsTable}(run_date,post_id,state,attempt,lease_until,subject,draft,image_file,image_size,error,updated_at)
+        select run_date,post_id,state,attempt,lease_until,subject,draft,image_file,image_size,error,updated_at from og_ai_post_runs_legacy;
+      drop table og_ai_post_runs_legacy;
+    `));
+  }
   db.prepare(`insert or ignore into ${configTable} values(1,?)`).run(JSON.stringify(defaults));
   return db;
 }
@@ -42,24 +52,29 @@ export async function saveAIPostSettings(values: AIPostSettings) {
 }
 
 export async function listAIPostRuns(): Promise<AIPostRun[]> {
-  if (localDemo()) return localPostsAI().prepare(`select * from ${runsTable} order by run_date desc limit 30`).all() as unknown as AIPostRun[];
-  const { data, error } = await serviceDatabase().from(runsTable).select("*").order("run_date", { ascending: false }).limit(30);
+  if (localDemo()) return localPostsAI().prepare(`select * from ${runsTable} order by run_date desc,updated_at desc limit 30`).all() as unknown as AIPostRun[];
+  const { data, error } = await serviceDatabase().from(runsTable).select("*")
+    .order("run_date", { ascending: false }).order("updated_at", { ascending: false }).limit(30);
   if (error) throw error;
   return data as AIPostRun[];
 }
 
-export async function claimAIPostRun(date: string, retry: boolean) {
+export async function claimAIPostRun(date: string, retry: boolean, schedule: AIPostSchedule, revision: number) {
   const attempt = randomUUID();
   if (localDemo()) {
-    if (date > vietnamDate() || (await readAIPostSettings()).mode === "off") return null;
+    const current = await readAIPostSettings();
+    if (date > vietnamDate() || current.revision !== revision || schedule.mode === "off") return null;
     const now = new Date().toISOString();
-    return localPostsAI().prepare(`insert into ${runsTable}(run_date,post_id,state,attempt,lease_until,updated_at)
-      select ?,?,'running',?,?,? where ?=0 or exists (select 1 from ${runsTable} where run_date=?)
-      on conflict(run_date) do update set state='running',attempt=excluded.attempt,lease_until=excluded.lease_until,error=null,updated_at=excluded.updated_at
+    return localPostsAI().prepare(`insert into ${runsTable}(run_date,post_id,state,attempt,lease_until,updated_at,slot_id,scheduled_time)
+      select ?,?,'running',?,?,?,?,? where ?=0 or exists (select 1 from ${runsTable} where run_date=? and slot_id=?)
+      on conflict(run_date,slot_id) do update set state='running',attempt=excluded.attempt,lease_until=excluded.lease_until,error=null,updated_at=excluded.updated_at
       where (state='error' and ?=1) or (state='running' and lease_until<=excluded.updated_at) returning *`)
-      .get(date, randomUUID(), attempt, new Date(Date.now() + 240_000).toISOString(), now, Number(retry), date, Number(retry)) as AIPostRun | undefined ?? null;
+      .get(date, randomUUID(), attempt, new Date(Date.now() + 240_000).toISOString(), now, schedule.id, schedule.run_time,
+        Number(retry), date, schedule.id, Number(retry)) as AIPostRun | undefined ?? null;
   }
-  const { data, error } = await serviceDatabase().rpc("og_ai_claim_post_run", { p_date: date, p_attempt: attempt, p_retry: retry });
+  const { data, error } = await serviceDatabase().rpc("og_ai_claim_post_run", {
+    p_date: date, p_attempt: attempt, p_retry: retry, p_slot: schedule.id, p_revision: revision,
+  });
   if (error) throw error;
   return (data?.[0] ?? null) as AIPostRun | null;
 }
@@ -82,18 +97,20 @@ export async function finishAIPostRun(job: AIPostRun, revision: number, content:
   if (localDemo()) {
     localPostsAI();
     return localAITransaction(db => {
-      const current = db.prepare(`select state,attempt,image_file from ${runsTable} where run_date=?`).get(job.run_date);
+      const slot = job.slot_id ?? mainAIPostSlot;
+      const current = db.prepare(`select state,attempt,image_file from ${runsTable} where run_date=? and slot_id=?`).get(job.run_date, slot);
       if (current?.state !== "running" || current.attempt !== job.attempt) return "stale";
       const config = JSON.parse(String(db.prepare(`select content from ${configTable} where singleton=1`).get()?.content)) as AIPostSettings;
-      if (config.mode === "off" || config.revision !== revision) {
-        db.prepare(`update ${runsTable} set state='error',error=?,updated_at=? where run_date=?`)
-          .run("Lịch đã tắt hoặc đổi cấu hình. Có thể thử lại.", new Date().toISOString(), job.run_date);
+      const schedule = aiPostSchedules(config).find(entry => entry.id === slot);
+      if (!schedule || schedule.mode === "off" || config.revision !== revision) {
+        db.prepare(`update ${runsTable} set state='error',error=?,updated_at=? where run_date=? and slot_id=?`)
+          .run("Lịch đã tắt hoặc đổi cấu hình. Có thể thử lại.", new Date().toISOString(), job.run_date, slot);
         return "error";
       }
       if (!current.image_file || content.images[0] !== current.image_file) throw new Error("AI_POST_INVALID");
-      const state = config.mode === "auto" ? "published" : "review";
+      const state = schedule.mode === "auto" ? "published" : "review";
       localSaveGeneratedPost(job.post_id, `organic-green-${job.run_date}-${job.post_id.replaceAll("-", "").slice(0, 12)}`, content, state === "published");
-      db.prepare(`update ${runsTable} set state=?,error=null,updated_at=? where run_date=?`).run(state, new Date().toISOString(), job.run_date);
+      db.prepare(`update ${runsTable} set state=?,error=null,updated_at=? where run_date=? and slot_id=?`).run(state, new Date().toISOString(), job.run_date, slot);
       return state;
     });
   }

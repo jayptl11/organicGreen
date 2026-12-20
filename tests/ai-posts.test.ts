@@ -46,6 +46,7 @@ const job: AIPostRun = {
 const photo = async () => sharp({ create: { width: 8, height: 8, channels: 3, background: "#556644" } }).png().toBuffer();
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -142,7 +143,7 @@ describe("daily Community publication", () => {
     }));
   });
 
-  it("does not create anything when another runner already claimed the day", async () => {
+  it("does not create anything when another runner already claimed the schedule", async () => {
     fixture();
     vi.mocked(claimAIPostRun).mockResolvedValue(null);
     await expect(runAIPost(job.run_date, true)).resolves.toBe("skipped");
@@ -181,6 +182,31 @@ describe("daily Community publication", () => {
     const denied = await POST(new Request("http://example.test/api/cron/ai-community", { method: "POST" }));
     expect(denied.status).toBe(401);
     expect(claimAIPostRun).not.toHaveBeenCalled();
+  });
+
+  it("runs each schedule only in its own window and sends its own subject and category", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    fixture();
+    const slot = { id: "8ea37a83-c410-4bd8-94ed-838ddbbe298a", mode: "review", run_time: "17:13",
+      topic: "hoi-dap", subjects: ["Bảo quản thức ăn"] } as const;
+    vi.mocked(readAIPostSettings).mockResolvedValue({ ...config, extra_schedules: [{ ...slot, subjects: [...slot.subjects] }] });
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => photo().then(image =>
+      Response.json({ result: { image: image.toString("base64") } }))));
+
+    vi.setSystemTime(new Date("2026-12-14T01:00:00Z"));
+    await expect(runAIPost(job.run_date, false, slot.id)).resolves.toBe("skipped");
+    await expect(runAIPost(job.run_date)).resolves.toBe("published");
+    vi.setSystemTime(new Date("2026-12-14T10:13:00Z"));
+    const evening = { ...job, slot_id: slot.id, post_id: "evening-post" };
+    vi.mocked(claimAIPostRun).mockResolvedValue(evening);
+    vi.mocked(finishAIPostRun).mockResolvedValue("review");
+    await expect(runAIPost(job.run_date, false, slot.id)).resolves.toBe("review");
+    expect(claimAIPostRun).toHaveBeenCalledTimes(2);
+    expect(claimAIPostRun).toHaveBeenLastCalledWith(job.run_date, false, expect.objectContaining({ id: slot.id, mode: "review" }), 1);
+    expect(askAI).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.objectContaining({
+      messages: [expect.objectContaining({ content: expect.stringContaining("Bảo quản thức ăn") })],
+    }));
+    expect(finishAIPostRun).toHaveBeenLastCalledWith(evening, 1, expect.objectContaining({ topic: "hoi-dap" }));
   });
 });
 

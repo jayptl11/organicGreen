@@ -3,7 +3,7 @@ import { readAIConnection } from "./ai-connection-store";
 import { connectionError, generateCommunityImage } from "./ai-connection-provider";
 import { canGenerateImage, isOpenRouter } from "./ai-connections";
 import { publicWritingExcerpts } from "./ai-documents";
-import { isDailyPostDue, vietnamDate, type AIPostSettings } from "./ai-post-config";
+import { aiPostSchedules, isDailyPostDue, mainAIPostSlot, vietnamDate, type AIPostSchedule, type AIPostSettings } from "./ai-post-config";
 import { claimAIPostRun, finishAIPostRun, listAIPostRuns, readAIPostSettings, updateAIPostRun } from "./ai-post-store";
 import { nextPostSubject, parseWritingDraft, writingDraftSchema, type WritingSource } from "./ai-post-generation";
 import { askAI } from "./ai-provider";
@@ -64,33 +64,36 @@ async function createPhoto(settings: AIPostSettings, prompt: string) {
   return generateCommunityImage(connection, decryptAIKey(connection.encrypted_key), settings.image_model, prompt);
 }
 
-async function chooseSubject(settings: AIPostSettings) {
+async function chooseSubject(settings: AIPostSchedule) {
   const recent = (await listAIPostRuns()).filter(run => run.state === "published" || run.state === "review").map(run => run.subject);
   return nextPostSubject(settings.subjects, recent);
 }
 
-export async function previewAIPost() {
+export async function previewAIPost(slot = mainAIPostSlot) {
   const settings = await readAIPostSettings();
-  const subject = await chooseSubject(settings);
+  const schedule = aiPostSchedules(settings).find(entry => entry.id === slot);
+  if (!schedule) throw new Error("AI_POST_SCHEDULE");
+  const subject = await chooseSubject(schedule);
   const draft = await writeDraft(subject, settings);
   const photo = await createPhoto(settings, draft.imagePrompt);
   return { draft, image: `data:image/jpeg;base64,${Buffer.from(await photo.arrayBuffer()).toString("base64")}` };
 }
 
-export async function runAIPost(date = vietnamDate(), retry = false) {
+export async function runAIPost(date = vietnamDate(), retry = false, slot = mainAIPostSlot) {
   const settings = await readAIPostSettings();
-  if (settings.mode === "off" || (!retry && !isDailyPostDue(settings.run_time))) return "skipped";
-  const job = await claimAIPostRun(date, retry);
+  const schedule = aiPostSchedules(settings).find(entry => entry.id === slot);
+  if (!schedule || schedule.mode === "off" || (!retry && !isDailyPostDue(schedule.run_time))) return "skipped";
+  const job = await claimAIPostRun(date, retry, schedule, settings.revision);
   if (!job) return "skipped";
   try {
-    const subject = job.subject ?? await chooseSubject(settings);
+    const subject = job.subject ?? await chooseSubject(schedule);
     const draft = (typeof job.draft === "string" ? JSON.parse(job.draft) : job.draft) ?? await writeDraft(subject, settings);
     if (!job.draft && !await updateAIPostRun(job, { subject, draft })) return "stale";
     let filename = job.image_file;
     let size = job.image_size ?? 0;
     if (!filename) {
       const current = await readAIPostSettings();
-      if (current.mode === "off" || current.revision !== settings.revision) {
+      if (current.revision !== settings.revision) {
         await updateAIPostRun(job, { state: "error", error: "Lịch đã tắt hoặc đổi cấu hình. Có thể thử lại." });
         return "error";
       }
@@ -102,7 +105,7 @@ export async function runAIPost(date = vietnamDate(), retry = false) {
       filename = photo.filename;
       size = photo.size;
     }
-    const outcome = await finishAIPostRun(job, settings.revision, { title: draft.title, body: draft.body, topic: settings.topic,
+    const outcome = await finishAIPostRun(job, settings.revision, { title: draft.title, body: draft.body, topic: schedule.topic,
       ai_generated: true, images: [filename], image_sizes: { [filename]: size }, video: null });
     if (outcome === "published") {
       revalidateTag(publicCommunityFeedTag, { expire: 0 });

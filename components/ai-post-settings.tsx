@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { testAIModelAction } from "@/app/ai-connection-actions";
 import { editAIPendingPostAction, previewAIPostAction, retryAIPostAction, saveAIPostSettingsAction } from "@/app/ai-post-actions";
 import { fluxModel, supportsImageGeneration, type AIConnectionView } from "@/lib/ai-connections";
-import { aiPostModes, type AIPostSettings } from "@/lib/ai-post-config";
+import { aiPostModes, aiPostScheduleLimit, aiPostSchedules, mainAIPostSlot, type AIPostSchedule, type AIPostSettings } from "@/lib/ai-post-config";
 import { communityTitleLimit, topics, type PostContent } from "@/lib/community";
 import { AIModelPicker } from "./ai-model-picker";
 import { AIKeyStatus, connectionOptionLabel } from "./ai-connection-panel";
@@ -41,34 +41,52 @@ export function AIPostSettingsForm({ settings, connections, assignmentsOnly = fa
   settings: AIPostSettings; connections: AIConnectionView[]; assignmentsOnly?: boolean;
 }) {
   const [state, save, pending] = useActionState(saveAIPostSettingsAction, {});
-  const [mode, setMode] = useState(settings.mode);
-  const [runTime, setRunTime] = useState(settings.run_time);
-  const [topic, setTopic] = useState(settings.topic);
-  const [subjects, setSubjects] = useState(settings.subjects.map(subject => subject.replace(/\s+/g, " ").trim()).join("\n"));
+  const [schedules, setSchedules] = useState(() => aiPostSchedules(settings).map(schedule => ({
+    ...schedule, subjects: schedule.subjects.join("\n"),
+  })));
   const [writer, setWriter] = useState(settings.writer_id ?? "");
   const [writerModel, setWriterModel] = useState(settings.writer_model);
   const [image, setImage] = useState(settings.image_id ?? "");
   const [imageModel, setImageModel] = useState(settings.image_model);
   const writerConnection = connections.find(item => item.id === writer);
   const imageConnection = connections.find(item => item.id === image);
+  function updateSchedule(id: string, patch: Partial<(typeof schedules)[number]>) {
+    setSchedules(current => current.map(schedule => schedule.id === id ? { ...schedule, ...patch } : schedule));
+  }
+  function addSchedule() {
+    const used = new Set(schedules.map(schedule => schedule.run_time));
+    const hour = Array.from({ length: 24 }, (_, index) => `${String((index + 8) % 24).padStart(2, "0")}:00`)
+      .find(time => !used.has(time)) ?? "08:00";
+    setSchedules([...schedules, { id: crypto.randomUUID(), mode: "off", run_time: hour, topic: "kinh-nghiem", subjects: "" }]);
+  }
   return <form action={save} className="form ai-task-form">
     <input type="hidden" name="revision" value={settings.revision} />
-    {assignmentsOnly ? <>
-      <input type="hidden" name="mode" value={mode} /><input type="hidden" name="run_time" value={runTime} />
-      <input type="hidden" name="topic" value={topic} /><input type="hidden" name="subjects" value={subjects} />
-    </> : <>
-    <div className="fields-grid">
-      <label className="field">Chế độ chạy<select name="mode" value={mode} onChange={event => setMode(event.target.value as AIPostSettings["mode"])}>
-        {Object.entries(aiPostModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
-      <label className="field">Giờ chạy tại Việt Nam<input name="run_time" type="time" value={runTime} onChange={event => setRunTime(event.target.value)} required /></label>
-      <label className="field">Chủ đề Cộng đồng<select name="topic" value={topic} onChange={event => setTopic(event.target.value as AIPostSettings["topic"])}>
-        {Object.entries(topics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
-    </div>
-    <label className="field">Danh sách đề tài gợi ý (mỗi dòng một đề tài)
-      <textarea name="subjects" rows={5} required maxLength={3400} value={subjects} onChange={event => setSubjects(event.target.value)} />
-    </label>
+    {!assignmentsOnly && <>
+      <input type="hidden" name="schedules" value={JSON.stringify(schedules)} />
+      <p className="dim">Mỗi khung giờ đang bật tạo tối đa một bài mỗi ngày theo giờ Việt Nam. Nhập một đề tài cố định hoặc nhiều đề tài, mỗi dòng một đề tài.</p>
+      {schedules.map((schedule, index) => <fieldset key={schedule.id} className="ai-settings-group form">
+        <legend>{index === 0 ? "Lịch chính" : `Lịch ${index + 1}`}</legend>
+        <div className="fields-grid">
+          <label className="field">Giờ chạy<input type="time" value={schedule.run_time}
+            onChange={event => updateSchedule(schedule.id, { run_time: event.target.value })} required /></label>
+          <label className="field">Chế độ<select value={schedule.mode}
+            onChange={event => updateSchedule(schedule.id, { mode: event.target.value as AIPostSchedule["mode"] })}>
+            {Object.entries(aiPostModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          <label className="field">Chuyên mục Cộng đồng<select value={schedule.topic}
+            onChange={event => updateSchedule(schedule.id, { topic: event.target.value as AIPostSchedule["topic"] })}>
+            {Object.entries(topics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+        </div>
+        <label className="field">Đề tài
+          <textarea rows={3} required maxLength={3400} value={schedule.subjects}
+            onChange={event => updateSchedule(schedule.id, { subjects: event.target.value })} />
+        </label>
+        {schedule.id !== mainAIPostSlot && <div className="product-actions"><button type="button" className="button outline"
+          onClick={() => setSchedules(current => current.filter(entry => entry.id !== schedule.id))}>Gỡ lịch {index + 1}</button></div>}
+      </fieldset>)}
+      <div className="product-actions"><button type="button" className="button outline" onClick={addSchedule}
+        disabled={schedules.length >= aiPostScheduleLimit}>Thêm khung giờ</button></div>
     </>}
     <div className="fields-grid">
       <fieldset className="ai-settings-group form">
@@ -105,12 +123,15 @@ export function AIPostSettingsForm({ settings, connections, assignmentsOnly = fa
   </form>;
 }
 
-export function AIPostPreview() {
+export function AIPostPreview({ schedules }: { schedules: AIPostSchedule[] }) {
   const [state, generate, pending] = useActionState(previewAIPostAction, {});
   return <section className="detail-panel admin-panel">
     <h2>Xem trước bài viết</h2>
     <p className="dim">Tạo một bài mẫu bằng cấu hình đã lưu. Lượt thử dùng hạn mức của nhà cung cấp.</p>
     <form action={generate} className="product-actions">
+      <label className="field">Lịch dùng để tạo thử<select name="slot" disabled={pending}>
+        {schedules.map(schedule => <option key={schedule.id} value={schedule.id}>{schedule.run_time} · {schedule.subjects[0]}</option>)}
+      </select></label>
       <button className="button outline" disabled={pending}>{pending ? "Đang viết và tạo ảnh…" : "Tạo thử"}</button>
     </form>
     <Feedback state={state} />
@@ -122,10 +143,11 @@ export function AIPostPreview() {
   </section>;
 }
 
-export function AIPostRetry({ date }: { date: string }) {
+export function AIPostRetry({ date, slot }: { date: string; slot: string }) {
   const [state, retry, pending] = useActionState(retryAIPostAction, {});
   return <form action={retry}>
     <input type="hidden" name="date" value={date} />
+    <input type="hidden" name="slot" value={slot} />
     <button className="button outline" disabled={pending}>{pending ? "Đang chạy…" : "Thử lại"}</button>
     <Feedback state={state} />
   </form>;

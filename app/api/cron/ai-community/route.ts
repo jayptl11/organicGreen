@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { runAIPost } from "@/lib/ai-post-runner";
+import { mainAIPostSlot } from "@/lib/ai-post-config";
+import { uuid } from "@/lib/data";
 
 export const maxDuration = 150;
 
@@ -11,7 +13,12 @@ export async function POST(request: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const status = await runAIPost();
+    const payload = await request.json().catch(() => null);
+    const slot = payload?.slot ?? mainAIPostSlot;
+    if (typeof slot !== "string" || (slot !== mainAIPostSlot && !uuid.test(slot))) {
+      return Response.json({ error: "Invalid schedule" }, { status: 400 });
+    }
+    const status = await runAIPost(undefined, false, slot);
     return Response.json({ status }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return Response.json({ status: "error" }, { status: 503, headers: { "Cache-Control": "no-store" } });
