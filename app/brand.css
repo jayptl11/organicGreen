@@ -958,6 +958,30 @@ label.field:has(:required)::before { content: "*"; position: absolute; inset-blo
 .required-mark { color: #a12b2b; font-weight: 800; }
 .admin-sidebar-nav { min-height: 0; flex: 1 1 0; overflow: auto; }
 .admin-sidebar-footer { flex: 0 0 auto; }
+.admin-sidebar-nav-area { flex: 1 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.admin-sidebar-nav-area .admin-sidebar-nav { scrollbar-width: thin; scrollbar-color: #6b8c77 transparent; padding-bottom: 25px; }
+.admin-sidebar-scroll-more { position: absolute; inset: auto 4px 0; display: flex; justify-content: center; align-items: center;
+  gap: 4px; min-height: 26px; padding: 2px 5px; border: 1px solid #77968657; border-radius: 8px;
+  background: #234837; color: #f4f8ee; cursor: pointer; font-size: .73rem; }
+.admin-shell[data-collapsed="true"] .admin-sidebar-scroll-more span { display: none; }
+.admin-member-profile-link { display: inline-flex; align-items: center; min-height: 40px; margin-inline-end: 8px; }
+.admin-form-section { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.admin-form-section > summary { cursor: pointer; font-weight: 700; padding: 12px 14px; }
+.admin-form-section > summary small { margin-inline-start: 7px; color: var(--muted); font-weight: 500; }
+.admin-form-section > :not(summary) { margin-inline: 14px; margin-bottom: 14px; }
+.admin-product-save { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap;
+  gap: 8px 14px; border-top: 1px solid var(--line); background: var(--paper);
+  padding: 8px 0 max(8px,env(safe-area-inset-bottom)); }
+.admin-product-save .form-message { flex: 1 1 230px; margin-block: 0; }
+.admin-filter[aria-busy="true"] .button, .partner-admin-filter[aria-busy="true"] .button { cursor: progress; opacity: .72; }
+@media (max-height: 760px) and (min-width: 961px) {
+  .admin-sidebar-footer { padding-top: 8px; gap: 6px; }
+  .admin-sidebar-account { padding: 5px 8px; }
+  .admin-sidebar-actions { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .admin-sidebar-action { justify-content: center; padding-inline: 4px; }
+  .admin-sidebar-actions .admin-sidebar-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .admin-shell[data-collapsed="true"] .admin-sidebar-actions { grid-template-columns: minmax(0,1fr); }
+}
 .admin-status-badge { white-space: nowrap; }
 .admin-member-table .tag, .admin-member-table :is(button,a) { white-space: nowrap; }
 .admin-member-table .partner-admin-actions { display: grid; gap: 6px; justify-items: start; }
@@ -977,6 +1001,18 @@ label.field:has(:required)::before { content: "*"; position: absolute; inset-blo
   .masthead #site-navigation :is(.site-nav-link, .site-nav-group-toggle) { padding-inline: 6px; font-size: .78rem; }
 }
 @media (max-width: 767px) {
+  .admin-shell .admin-mobile-list { overflow: visible; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+  .admin-mobile-list :is(table,tbody) { display: grid; min-width: 0; width: 100%; gap: 10px; }
+  .admin-mobile-list thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .admin-mobile-list tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 14px;
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--paper); }
+  .admin-mobile-list tr td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .admin-mobile-list td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: .75rem; margin-bottom: 3px; }
+  .admin-mobile-list :is(.admin-mobile-primary,.admin-mobile-actions) { grid-column: 1 / -1; }
+  .admin-mobile-list .admin-mobile-actions { border-top: 1px solid var(--line); padding-top: 8px; }
+  .admin-mobile-list :is(.inline-link,.button) { min-height: 40px; }
+  .admin-mobile-list .quick-status-form select { width: 100%; }
+  .admin-product-form > .fields-grid, .admin-product-form .product-details-editor .fields-grid { grid-template-columns: minmax(0,1fr); }
   .site-edit-panel { inset: auto 8px 8px; max-height: calc(92dvh - 8px); }
   .footer-main { padding-bottom: 54px; }
   .masthead .community-account-menu { position: static; box-shadow: none; }

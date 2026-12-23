@@ -12,11 +12,14 @@ import {
   Users,
 } from "lucide-react";
 import { readAdminCounts } from "@/lib/admin-dashboard";
+import { aiPostSchedules } from "@/lib/ai-post-config";
+import { readAIPostSettings } from "@/lib/ai-post-store";
 
 export const metadata: Metadata = { title: "Tổng quan quản trị" };
 
 export default async function AdminOverviewPage() {
-  const counts = await readAdminCounts();
+  const [counts, aiSettings] = await Promise.all([readAdminCounts(), readAIPostSettings().catch(() => null)]);
+  const aiPostsEnabled = aiSettings ? aiPostSchedules(aiSettings).some(schedule => schedule.mode !== "off") : null;
   const urgentTotal = counts.newLeads + counts.pendingApplications + counts.pendingPosts + counts.pendingComments + counts.failedAIRuns;
 
   const urgentCards = [
@@ -109,13 +112,15 @@ export default async function AdminOverviewPage() {
           <strong>Câu hỏi AI chưa trả lời</strong>
           <span className="dim">Xem để bổ sung tài liệu cho chatbox</span>
         </Link>
-        <Link href="/quan-tri/bai-viet-ai" className={"detail-panel admin-kpi-card" + (counts.failedAIRuns > 0 ? " has-pending" : "")}>
+        <Link href="/quan-tri/bai-viet-ai?muc=nhat-ky" className={"detail-panel admin-kpi-card" + (counts.failedAIRuns > 0 ? " has-pending" : "")}>
           <div className="admin-kpi-top">
             <span className="admin-kpi-icon" aria-hidden="true"><AlertTriangle size={18} strokeWidth={1.9} /></span>
             <span className="admin-kpi-value">{counts.failedAIRuns}</span>
           </div>
           <strong>Lượt Bài AI Cộng đồng lỗi</strong>
-          <span className="dim">{counts.failedAIRuns > 0 ? "Bấm vào để xem lý do và thử lại" : "Lịch tạo bài đang hoạt động ổn định"}</span>
+          <span className="dim">{counts.failedAIRuns > 0 ? "Xem lý do và thử lại trong nhật ký" :
+            aiPostsEnabled === null ? "Chưa đọc được cấu hình lịch" :
+              aiPostsEnabled ? "Có lịch đang bật · Nhật ký chưa ghi nhận lỗi" : "Chưa bật lịch tự động"}</span>
         </Link>
       </div>
     </section>

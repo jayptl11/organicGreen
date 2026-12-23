@@ -9,6 +9,7 @@ import {
 } from "@/app/community-actions";
 import { deleteWebsiteArticleAction, saveWebsiteArticle } from "@/app/website-article-actions";
 import { readAdminCounts } from "@/lib/admin-dashboard";
+import { adminDetailHref, adminListReturn } from "@/lib/admin-list-links";
 import { signInAdmin, signOutAdmin } from "@/lib/auth";
 import { safePartnerNext } from "@/lib/community";
 import { partnerSession, signInPartner, signOutPartner } from "@/lib/community-auth";
@@ -63,6 +64,15 @@ afterEach(() => {
 });
 
 describe("Pre-handover Community & Admin UX flows", () => {
+  it("keeps product filter and page while constraining return targets to the intended list", () => {
+    const root = "/quan-tri/san-pham";
+    const list = root + "?q=1101S&trangthai=draft&trang=2";
+    const target = new URL(adminDetailHref(root + "/item", list), "https://example.test");
+    expect(adminListReturn(target.searchParams.get("ve") || "", root)).toBe(list);
+    expect(adminListReturn("https://outside.test/quan-tri/san-pham?q=1101S", root)).toBe(root);
+    expect(adminListReturn("/quan-tri/doi-tac?q=1101S", root)).toBe(root);
+  });
+
   it("keeps sidebar badge data private and available to an authenticated admin", async () => {
     const guest = await getAdminCounts();
     expect(guest.status).toBe(401);

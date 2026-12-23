@@ -26,6 +26,8 @@ import { TableKit } from "@tiptap/extension-table";
 import { saveWebsiteArticle, uploadWebsiteArticleImage } from "@/app/website-article-actions";
 import { websiteCategories, type WebsiteArticle } from "@/lib/website-article";
 import { ActionFeedback } from "./action-feedback";
+import { useAdminUnsavedChanges } from "./admin-navigation";
+import { adminDetailHref } from "@/lib/admin-list-links";
 
 const extensions = [
   StarterKit.configure({ heading: { levels: [2, 3, 4] }, link: { openOnClick: false, defaultProtocol: "https" } }),
@@ -35,7 +37,7 @@ const extensions = [
 
 type BubblePosition = { top: number; left: number };
 
-export function WebsiteArticleForm({ id, article }: { id: string; article?: WebsiteArticle }) {
+export function WebsiteArticleForm({ id, article, listHref = "/quan-tri/bai-viet" }: { id: string; article?: WebsiteArticle; listHref?: string }) {
   const [state, action, pending] = useActionState(saveWebsiteArticle, {});
   const [title, setTitle] = useState(article?.title ?? "");
   const [excerpt, setExcerpt] = useState(article?.excerpt ?? "");
@@ -51,12 +53,7 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
   const [toolsOpen, setToolsOpen] = useState(false);
   const isDirty = title !== (article?.title ?? "") || excerpt !== (article?.excerpt ?? "") ||
     category !== (article?.category ?? "kien-thuc") || cover !== (article?.image ?? "") || body !== (article?.body ?? "");
-  useEffect(() => {
-    if (!isDirty || pending) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [isDirty, pending]);
+  useAdminUnsavedChanges(isDirty || uploading || pending);
   const editorBoxRef = useRef<HTMLDivElement>(null);
   const linkInputRef = useRef<HTMLInputElement>(null);
   const extraToolsRef = useRef<HTMLDivElement>(null);
@@ -187,6 +184,7 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
   return <form action={action} className="form website-article-form">
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="revision" value={article?.revision ?? 0} />
+    <input type="hidden" name="ve" value={listHref} />
     <input type="hidden" name="image" value={cover} />
     <input type="hidden" name="body" value={body} />
     <label className="field">Tiêu đề<input name="title" maxLength={240} required value={title} onChange={event => setTitle(event.target.value)} /></label>
@@ -463,7 +461,7 @@ export function WebsiteArticleForm({ id, article }: { id: string; article?: Webs
         disabled={pending || uploading || !editor}>
         {pending ? "Đang xử lý…" : "Lưu và xuất bản"}
       </button>}
-      {article && <Link className="button outline" href={`/quan-tri/bai-viet/${id}/xem-truoc`}>Xem trước bản đã lưu</Link>}
+      {article && <Link className="button outline" href={adminDetailHref(`/quan-tri/bai-viet/${id}/xem-truoc`, listHref)}>Xem trước bản đã lưu</Link>}
     </div>
   </form>;
 }

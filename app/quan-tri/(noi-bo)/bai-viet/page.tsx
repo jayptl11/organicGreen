@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ExternalLink, Eye, FileText, Pencil, Plus, RotateCcw } from "lucide-react";
 import { WebsiteArticleStatusAction } from "@/components/website-article-status-action";
+import { AdminFilterForm } from "@/components/admin-navigation";
+import { adminDetailHref } from "@/lib/admin-list-links";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
 import { listWebsiteArticlesForAdmin } from "@/lib/website-article-data";
 import { websiteArticlePath, websiteArticleStatuses, websiteCategories, type WebsiteArticleStatus, type WebsiteCategory } from "@/lib/website-article";
@@ -44,7 +46,7 @@ export default async function AdminWebsiteArticles({ searchParams }: { searchPar
         </div>
         <p className="dim">Quản lý tin thị trường, kiến thức chăn nuôi và tin tuyển dụng hiển thị trên website.</p>
       </div>
-      <Link className="button" href={`${root}/them`}>
+      <Link className="button" href={adminDetailHref(`${root}/them`, pageUrl(page))}>
         <Plus size={17} strokeWidth={2.2} aria-hidden="true" />
         Thêm bài viết
       </Link>
@@ -52,7 +54,7 @@ export default async function AdminWebsiteArticles({ searchParams }: { searchPar
 
     {param(query, "da-xoa") === "1" && <p className="form-message success-message" role="status">Đã xóa bài viết.</p>}
 
-    <form className="catalog-filter admin-filter" action={root}>
+    <AdminFilterForm key={pageUrl(1)} className="catalog-filter admin-filter" action={root}>
       <label className="field">Chuyên mục<select name="chuyen-muc" defaultValue={category ?? ""}>
         <option value="">Mọi chuyên mục</option>{Object.entries(websiteCategories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
@@ -61,7 +63,7 @@ export default async function AdminWebsiteArticles({ searchParams }: { searchPar
       </select></label>
       <label className="field search-field">Tiêu đề<input type="search" name="q" defaultValue={search} placeholder="Tìm theo tiêu đề bài viết…" maxLength={160} /></label>
       <button className="button" type="submit">Lọc bài</button>
-    </form>
+    </AdminFilterForm>
 
     <div className="admin-list-meta">
       <p className="dim">
@@ -90,7 +92,7 @@ export default async function AdminWebsiteArticles({ searchParams }: { searchPar
       </thead>
       <tbody role="rowgroup">{rows.map(article => <tr key={article.id} role="row">
         <td className="admin-article-title-cell" role="cell">
-          <Link className="admin-article-item" href={`${root}/${article.id}`}>
+          <Link className="admin-article-item" href={adminDetailHref(`${root}/${article.id}`, pageUrl(page))}>
             <span className="admin-article-thumb" aria-hidden="true">
               {article.image
                 ? <img src={article.image} alt="" width={60} height={44} loading="lazy" />
@@ -119,7 +121,7 @@ export default async function AdminWebsiteArticles({ searchParams }: { searchPar
           <div className="admin-product-actions admin-article-actions">
             <Link
               className="admin-product-icon"
-              href={`${root}/${article.id}`}
+              href={adminDetailHref(`${root}/${article.id}`, pageUrl(page))}
               title={`Sửa "${article.title}"`}
               aria-label={`Sửa "${article.title}"`}
             >
@@ -128,7 +130,7 @@ export default async function AdminWebsiteArticles({ searchParams }: { searchPar
             </Link>
             <Link
               className="admin-product-icon"
-              href={`${root}/${article.id}/xem-truoc`}
+              href={adminDetailHref(`${root}/${article.id}/xem-truoc`, pageUrl(page))}
               title={`Xem trước "${article.title}"`}
               aria-label={`Xem trước "${article.title}"`}
             >

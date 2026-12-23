@@ -5,12 +5,14 @@ import { Ellipsis, ExternalLink, EyeOff, Pencil, Send, Trash2 } from "lucide-rea
 import { useActionState, useRef } from "react";
 import { deleteProductAction, toggleProductStatusAction } from "@/app/actions";
 import type { Product } from "@/lib/catalog";
+import { adminDetailHref } from "@/lib/admin-list-links";
 
 type Filters = { danhmuc: string; trangthai: string; q: string; trang: string };
 
-export function AdminProductActions({ product, filters }: {
+export function AdminProductActions({ product, filters, listHref }: {
   product: Pick<Product, "id" | "slug" | "code" | "status" | "updated_at">;
   filters: Filters;
+  listHref: string;
 }) {
   const [deleteState, deleteAction, deleting] = useActionState(deleteProductAction, {});
   const [toggleState, toggleAction, toggling] = useActionState(toggleProductStatusAction, {});
@@ -21,7 +23,7 @@ export function AdminProductActions({ product, filters }: {
 
   return <>
     <div className="admin-product-actions">
-      <Link className="admin-product-icon" href={`/quan-tri/san-pham/${product.id}`}
+      <Link className="admin-product-icon" href={adminDetailHref(`/quan-tri/san-pham/${product.id}`, listHref)}
         title={`Sửa ${product.code}`} aria-label={`Sửa ${product.code}`}>
         <Pencil size={15} strokeWidth={1.85} aria-hidden="true" />
         <span>Sửa</span>

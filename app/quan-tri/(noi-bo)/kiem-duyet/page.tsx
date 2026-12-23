@@ -10,6 +10,7 @@ import { communityPostsByIdsForAdmin, commentsForAdmin, communityPostsForAdmin }
 import { partnersForAdmin } from "@/lib/community-auth";
 import { requireAdmin } from "@/lib/auth";
 import { aiReviews } from "@/lib/ai-moderation";
+import { adminDetailHref } from "@/lib/admin-list-links";
 import { readAISettings } from "@/lib/ai-store";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
 import { commentLabels, postExcerpt, postLabel, reviewLabels, topics, type CommentStatus } from "@/lib/community";
@@ -105,23 +106,24 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
           {comment.status !== "deleted" && <ModerateCommentForm comment={comment} />}
         </article>;
       }) : <p className="dim">Chưa có bình luận ở trạng thái này.</p>}</div>
-    </section> : shownPosts.length ? <div className="table-wrap"><table>
+    </section> : shownPosts.length ? <div className="table-wrap admin-mobile-list"><table role="table" aria-label="Danh sách bài Cộng đồng">
       <thead><tr><th scope="col">Bài viết</th><th scope="col">Tác giả</th><th scope="col">Chủ đề</th><th scope="col">Trạng thái</th><th scope="col">Cập nhật</th></tr></thead>
-      <tbody>{shownPosts.map((post) => {
+      <tbody role="rowgroup">{shownPosts.map((post) => {
         const content = post.pending ?? post.approved;
-        return <tr key={post.id}>
-          <td><Link className="inline-link" href={"/quan-tri/kiem-duyet/" + post.id}>{content ? postLabel(content) : post.slug}</Link>
+        return <tr key={post.id} role="row">
+          <td role="cell" className="admin-mobile-primary"><Link className="inline-link"
+            href={adminDetailHref("/quan-tri/kiem-duyet/" + post.id, queueUrl(page))}>{content ? postLabel(content) : post.slug}</Link>
             {content?.title && content.body && <p className="dim moderation-excerpt">{postExcerpt(content.body, 100)}</p>}
             {content && <div className="filters moderation-media">
               {content.images.length > 0 && <span className="tag">{content.images.length} ảnh</span>}
               {(content.video_file || content.video) && <span className="tag">Video</span>}
             </div>}</td>
-          <td>{content?.ai_generated ? "Organic Green · Có AI hỗ trợ" : post.author_id ?
+          <td role="cell" data-label="Tác giả">{content?.ai_generated ? "Organic Green · Có AI hỗ trợ" : post.author_id ?
             <Link className="inline-link" href={`/quan-tri/doi-tac/${post.author_id}`}>{authors.get(post.author_id) || "Đối tác"}</Link> : "—"}</td>
-          <td>{content ? topics[content.topic] : "—"}</td>
-          <td><span className="tag">{reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}{post.pinned ? " · Đã ghim" : ""}</span>
+          <td role="cell" data-label="Chủ đề">{content ? topics[content.topic] : "—"}</td>
+          <td role="cell" className="admin-mobile-actions" data-label="Trạng thái"><span className="tag">{reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}{post.pinned ? " · Đã ghim" : ""}</span>
             {post.review_state !== "pending" || reviews.get(post.id)?.revision === post.revision ? <AIReviewResult review={reviews.get(post.id)} /> : null}</td>
-          <td>{dateInVietnam(post.updated_at)}</td>
+          <td role="cell" data-label="Cập nhật">{dateInVietnam(post.updated_at)}</td>
         </tr>;
       })}</tbody>
     </table></div> : <div className="empty admin-panel"><p>Chưa có bài trong hàng chờ này.</p></div>}

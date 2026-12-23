@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RotateCcw } from "lucide-react";
 import { QuickLeadStatusForm } from "@/components/admin-forms";
+import { AdminFilterForm } from "@/components/admin-navigation";
+import { adminDetailHref } from "@/lib/admin-list-links";
 import { dateInVietnam, leadStatuses, param, type LeadStatus, type Query } from "@/lib/catalog";
 import { leadsPageForAdmin } from "@/lib/data";
 
@@ -43,13 +45,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       {Object.entries(leadStatuses).map(([key, label]) => <Link className={"chip" + (key === status ? " active" : "")}
         key={key} href={leadsHref({ status: key as LeadStatus, q })}>{label}</Link>)}
     </nav>
-    <form className="catalog-filter admin-filter leads-filter" method="get" action="/quan-tri/yeu-cau">
+    <AdminFilterForm key={leadsHref({status, q})} className="catalog-filter admin-filter leads-filter" action="/quan-tri/yeu-cau">
       {status && <input type="hidden" name="trangthai" value={status} />}
       <label className="field search-field">Tìm khách hàng, SĐT hoặc sản phẩm
         <input name="q" type="search" defaultValue={q} placeholder="Họ tên, SĐT hoặc mã sản phẩm" maxLength={120} />
       </label>
       <button className="button">Lọc</button>
-    </form>
+    </AdminFilterForm>
     <div className="admin-list-meta">
       <p className="dim">
         {leads.length ? <>Hiển thị <strong>{start}–{end}</strong> trong tổng số <strong>{total}</strong> yêu cầu</> : "Không có yêu cầu phù hợp"}
@@ -60,18 +62,18 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       </div>
     </div>
     {leads.length ? <>
-      <div className="table-wrap"><table>
+      <div className="table-wrap admin-mobile-list"><table role="table" aria-label="Danh sách yêu cầu tư vấn">
         <thead><tr><th scope="col">Khách hàng</th><th scope="col">Điện thoại</th><th scope="col">Sản phẩm quan tâm</th>
           <th scope="col">Thời gian gửi</th><th scope="col">Trạng thái</th></tr></thead>
-        <tbody>{leads.map((lead) => <tr key={lead.id}>
-          <td>
-            <Link className="inline-link" href={"/quan-tri/yeu-cau/" + lead.id}><strong>{lead.name}</strong></Link>
+        <tbody role="rowgroup">{leads.map((lead) => <tr key={lead.id} role="row">
+          <td role="cell" className="admin-mobile-primary">
+            <Link className="inline-link" href={adminDetailHref("/quan-tri/yeu-cau/" + lead.id, leadsHref({status, q, page}))}><strong>{lead.name}</strong></Link>
             {lead.notes && <p className="dim moderation-excerpt">Ghi chú: {lead.notes.slice(0, 90)}{lead.notes.length > 90 ? "…" : ""}</p>}
           </td>
-          <td><a className="inline-link" href={`tel:${lead.phone.replace(/[^\d+]/g, "")}`}>{lead.phone}</a></td>
-          <td>{lead.product_id ? <Link className="inline-link" href={`/quan-tri/san-pham/${lead.product_id}`}>{lead.product_label || "Xem sản phẩm"}</Link> : (lead.product_label || "—")}</td>
-          <td>{dateInVietnam(lead.created_at)}</td>
-          <td><QuickLeadStatusForm key={`${lead.id}-${lead.status}`} lead={{ id: lead.id, status: lead.status }} /></td>
+          <td role="cell" data-label="Gọi điện"><a className="inline-link" href={`tel:${lead.phone.replace(/[^\d+]/g, "")}`}>{lead.phone}</a></td>
+          <td role="cell" data-label="Sản phẩm quan tâm">{lead.product_id ? <Link className="inline-link" href={`/quan-tri/san-pham/${lead.product_id}`}>{lead.product_label || "Xem sản phẩm"}</Link> : (lead.product_label || "—")}</td>
+          <td role="cell" data-label="Thời gian gửi">{dateInVietnam(lead.created_at)}</td>
+          <td role="cell" className="admin-mobile-actions" data-label="Trạng thái"><QuickLeadStatusForm key={`${lead.id}-${lead.status}`} lead={{ id: lead.id, status: lead.status }} /></td>
         </tr>)}</tbody>
       </table></div>
       {totalPages > 1 && <nav className="pager filters admin-pager" aria-label="Phân trang yêu cầu tư vấn">

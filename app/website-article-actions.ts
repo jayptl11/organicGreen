@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth";
 import { uuid } from "@/lib/data";
 import { demoUploadPath } from "@/lib/local-store";
 import { field, imageFile } from "@/lib/validation";
+import { adminDetailHref, adminListReturn } from "@/lib/admin-list-links";
 import { articleImagePath, websiteArticleImageBucket, websiteArticlePath, websiteArticleTitleSlug, websiteCategories, type WebsiteArticleFields, type WebsiteCategory } from "@/lib/website-article";
 import { readWebsiteArticleForAdmin, websiteArticlesTag } from "@/lib/website-article-data";
 import { hasArticleContent, sanitizeArticleHtml, validArticleImage } from "@/lib/website-article-html.cjs";
@@ -113,7 +114,7 @@ export async function saveWebsiteArticle(_previous: ArticleFeedback, form: FormD
 
   refreshArticle(slug, id);
   revalidatePath("/quan-tri");
-  if (revision === 0) redirect(`${adminRoot}/${id}?da-luu=${publishNow ? "xuat-ban" : "1"}`);
+  if (revision === 0) redirect(adminDetailHref(`${adminRoot}/${id}?da-luu=${publishNow ? "xuat-ban" : "1"}`, adminListReturn(field(form, "ve"), adminRoot)));
   return { success: true };
 }
 

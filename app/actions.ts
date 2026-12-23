@@ -1,5 +1,7 @@
 "use server";
 
+import { adminListReturn } from "@/lib/admin-list-links";
+
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
@@ -178,7 +180,10 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
   updateTag(publicProductTag);
   revalidatePath("/quan-tri");
   revalidatePath("/quan-tri/san-pham");
-  redirect("/quan-tri/san-pham?da-luu=1");
+  const list = adminListReturn(field(form, "ve"), "/quan-tri/san-pham");
+  const query = new URL(list, "https://organicgreen.invalid").searchParams;
+  query.set("da-luu", "1");
+  redirect(`/quan-tri/san-pham?${query}`);
 }
 
 export async function toggleProductStatusAction(_state: ActionResult, form: FormData): Promise<ActionResult> {

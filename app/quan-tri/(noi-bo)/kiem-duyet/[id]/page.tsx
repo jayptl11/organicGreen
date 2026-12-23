@@ -12,6 +12,8 @@ import { readAISettings } from "@/lib/ai-store";
 import { communityPostForAdmin, communityPostsForAdmin } from "@/lib/community-data";
 import { postLabel, postPath, reviewLabels, topics, type PostContent } from "@/lib/community";
 import { uuid } from "@/lib/data";
+import { param, type Query } from "@/lib/catalog";
+import { adminDetailHref, adminListReturn } from "@/lib/admin-list-links";
 
 export const metadata = { title: "Duyệt bài Cộng đồng" };
 
@@ -24,7 +26,7 @@ function ReviewCopy({ id, content, label }: { id: string; content: PostContent; 
   </section>;
 }
 
-export default async function ReviewPost({ params }: { params: Promise<{ id: string }> }) {
+export default async function ReviewPost({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Query> }) {
   const { id } = await params;
   if (!uuid.test(id)) notFound();
   const [post, reviews, ai, pendingQueue] = await Promise.all([
@@ -37,13 +39,14 @@ export default async function ReviewPost({ params }: { params: Promise<{ id: str
   const authorList = post.author_id && post.author_id !== "organic-green-ai" ? await partnersForAdmin([post.author_id]).catch(() => []) : [];
   const author = authorList[0];
   const nextPending = pendingQueue.find((item) => item.id !== post.id);
+  const back = adminListReturn(param(await searchParams, "ve"), "/quan-tri/kiem-duyet");
   const generated = Boolean((post.pending ?? post.approved)?.ai_generated);
   const latest = reviews.get(id);
   const review = post.review_state !== "pending" || latest?.revision === post.revision ? latest : undefined;
   return <>
     <div className="section-heading">
-      <Link href="/quan-tri/kiem-duyet" className="inline-link">← Kiểm duyệt cộng đồng</Link>
-      {nextPending && <Link href={`/quan-tri/kiem-duyet/${nextPending.id}`} className="button outline">Bài chờ tiếp theo →</Link>}
+      <Link href={back} className="inline-link">← Kiểm duyệt cộng đồng</Link>
+      {nextPending && <Link href={adminDetailHref(`/quan-tri/kiem-duyet/${nextPending.id}`, back)} className="button outline">Bài chờ tiếp theo →</Link>}
     </div>
     <h1>Duyệt bài viết</h1>
     <p className="dim">{generated ? "Organic Green · Có AI hỗ trợ" : author?.display_name || "Đối tác"} · {reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}</p>

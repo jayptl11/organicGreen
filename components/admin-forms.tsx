@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { useAdminUnsavedChanges } from "./admin-navigation";
 import { Eye, EyeOff } from "lucide-react";
 import {
   changeAdminPasswordAction, completeAdminResetAction, login, publishAllDraftProductsAction,
@@ -139,7 +140,7 @@ function ImageSlotPreview({ file, previous, view, code }: { file: File | null; p
   </div>;
 }
 
-export function ProductForm({ product }: { product?: Product }) {
+export function ProductForm({ product, listHref }: { product?: Product; listHref?: string }) {
   const [state, action, pending] = useActionState(saveProductAction, {});
   const [originals] = useState(() => productImages(product));
   const [slots, setSlots] = useState<ImageSlot[]>(() => Array.from({ length: Math.max(originals.length, 2) }, (_, index) => ({
@@ -164,12 +165,7 @@ export function ProductForm({ product }: { product?: Product }) {
     Object.keys(initialDetails).every((key) => detailFields[key as keyof ProductDetailFields] === initialDetails[key as keyof ProductDetailFields]);
   const serializedDetails = unchangedDetails ? product?.details ?? "" : formatProductDetails(detailFields, values.category);
   const detailsTooLong = serializedDetails.length > 8000;
-  useEffect(() => {
-    if (!dirty || pending) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, pending]);
+  useAdminUnsavedChanges(dirty || pending);
   const change = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setDirty(true);
@@ -200,8 +196,9 @@ export function ProductForm({ product }: { product?: Product }) {
     action(form);
   }
 
-  return <form className="form admin-form" action={submit}>
+  return <form className="form admin-form admin-product-form" action={submit}>
     {product && <><input type="hidden" name="id" value={product.id} /><input type="hidden" name="updated_at" value={product.updated_at} /></>}
+    {listHref && <input type="hidden" name="ve" value={listHref} />}
     <div className="fields-grid">
       <label className="field">Mã sản phẩm<input name="code" value={values.code} onChange={change} readOnly={!!product} required maxLength={40} />
         {product && <small>Mã sản phẩm được cố định để giữ nguyên đường dẫn trên website.</small>}
@@ -224,8 +221,9 @@ export function ProductForm({ product }: { product?: Product }) {
     </div>
     <label className="field">Mô tả ngắn<textarea name="summary" rows={2} value={values.summary} onChange={change} maxLength={600} /></label>
     <input type="hidden" name="details" value={serializedDetails} />
-    <fieldset className="product-details-editor" disabled={pending}>
-      <legend>Thông tin sản phẩm</legend>
+    <details className="admin-form-section">
+    <summary>Thông tin chi tiết {detailsTooLong && <small className="error-message">Vượt giới hạn</small>}</summary>
+    <fieldset className="product-details-editor" aria-label="Thông tin chi tiết sản phẩm" disabled={pending}>
       <p className="dim">Mỗi mục có nội dung sẽ tự hiển thị thành một khối rõ ràng trên trang sản phẩm. Mục để trống sẽ tự ẩn.</p>
       <label className="field">Giới thiệu chung / Đối tượng dùng
         <textarea rows={2} value={detailFields.overview} onChange={changeDetail("overview")} maxLength={2000}
@@ -255,8 +253,10 @@ export function ProductForm({ product }: { product?: Product }) {
       </label>
       {detailsTooLong && <p className="form-message error-message" role="alert">Tổng nội dung chi tiết tối đa 8.000 ký tự (hiện tại {serializedDetails.length}).</p>}
     </fieldset>
-    <fieldset className="product-images-editor" disabled={pending}>
-      <legend>Ảnh sản phẩm</legend>
+    </details>
+    <details className="admin-form-section">
+    <summary>Ảnh sản phẩm <small>{imageError ? "Cần kiểm tra ảnh" : `${slots.filter(slot => slot.file || slot.previous !== null).length} ảnh`}</small></summary>
+    <fieldset className="product-images-editor" aria-label="Ảnh sản phẩm" disabled={pending}>
       <p className="dim">Tải từng mặt bao hoặc từng góc chụp vào một ô. Ảnh đầu tiên có nội dung là ảnh đại diện trong danh mục.</p>
       <p className="dim">Tối đa 6 ảnh PNG, JPEG hoặc WebP. Mỗi ảnh tối đa 2 MB, tổng ảnh mới mỗi lần lưu tối đa 3 MB.</p>
       <div className="product-image-slots">
@@ -305,8 +305,11 @@ export function ProductForm({ product }: { product?: Product }) {
       }}>Thêm ảnh</button>}
       {imageError && <p className="form-message error-message" role="alert">{imageError}</p>}
     </fieldset>
-    <ActionFeedback result={state} />
-    <button className="button" disabled={pending || !!imageError || detailsTooLong}>{pending ? "Đang lưu…" : "Lưu sản phẩm"}</button>
+    </details>
+    <div className="admin-product-save">
+      <ActionFeedback result={state} />
+      <button className="button" disabled={pending || !!imageError || detailsTooLong}>{pending ? "Đang lưu…" : "Lưu sản phẩm"}</button>
+    </div>
   </form>;
 }
 
@@ -328,6 +331,7 @@ export function LeadStatusForm({ lead }: { lead: Pick<Lead, "id" | "status" | "n
   const [state, action, pending] = useActionState(updateLeadAction, {});
   const [status, setStatus] = useState(lead.status);
   const [notes, setNotes] = useState(lead.notes || "");
+  useAdminUnsavedChanges(pending || status !== lead.status || notes !== (lead.notes || ""));
   return <form className="form" action={action}>
     <input type="hidden" name="id" value={lead.id} />
     <label className="field">Trạng thái xử lý<select name="status" value={status} onChange={(event) => setStatus(event.target.value as LeadStatus)}>

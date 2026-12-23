@@ -3,6 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ChevronDown,
   FileText,
   Globe,
   History,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AdminDashboardCounts } from "@/lib/admin-dashboard";
+import { useAdminNavigationPermission } from "./admin-navigation";
 
 type AdminNavItem = {
   href: string;
@@ -168,10 +170,13 @@ export function AdminShell({
   children: ReactNode;
 }) {
   const path = usePathname();
+  const allowNavigation = useAdminNavigationPermission();
   const counts = useAdminCounts();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreBelow, setMoreBelow] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const menuToggleRef = useRef<HTMLButtonElement>(null);
   const closeDrawerRef = useRef<HTMLButtonElement>(null);
   const wasMobileOpen = useRef(false);
@@ -196,6 +201,28 @@ export function AdminShell({
   useEffect(() => {
     setMobileOpen(false);
   }, [path]);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const measure = () => setMoreBelow(nav.scrollHeight - nav.scrollTop - nav.clientHeight > 4);
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    for (const group of nav.children) observer.observe(group);
+    nav.addEventListener("scroll", measure, { passive: true });
+    measure();
+    return () => { observer.disconnect(); nav.removeEventListener("scroll", measure); };
+  }, []);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    const current = nav?.querySelector('[aria-current="page"]');
+    if (!nav || !current) return;
+    const frame = nav.getBoundingClientRect();
+    const item = current.getBoundingClientRect();
+    if (item.top < frame.top) nav.scrollTop += item.top - frame.top - 8;
+    else if (item.bottom > frame.bottom) nav.scrollTop += item.bottom - frame.bottom + 24;
+  }, [path, mobileOpen]);
 
   useEffect(() => {
     if (!mobileOpen) {
@@ -275,7 +302,8 @@ export function AdminShell({
         </button>
       </div>
 
-      <nav className="admin-sidebar-nav" aria-label="Điều hướng quản trị">
+      <div className="admin-sidebar-nav-area">
+      <nav ref={navRef} className="admin-sidebar-nav" aria-label="Điều hướng quản trị">
         {navGroups.map((group) => <div key={group.heading} className="admin-sidebar-group">
           <p className="admin-sidebar-group-title">{group.heading}</p>
           <ul className="admin-sidebar-list">
@@ -297,6 +325,11 @@ export function AdminShell({
           </ul>
         </div>)}
       </nav>
+      {moreBelow && <button type="button" className="admin-sidebar-scroll-more" title="Xem thêm mục quản trị" aria-label="Xem thêm mục quản trị"
+        onClick={() => navRef.current?.scrollBy({ top: Math.max(120, (navRef.current?.clientHeight ?? 0) - 48) })}>
+        <ChevronDown size={16} aria-hidden="true" /><span>Xem thêm mục</span>
+      </button>}
+      </div>
 
       <div className="admin-sidebar-footer">
         <div className="admin-sidebar-account" title={email}>
@@ -309,16 +342,16 @@ export function AdminShell({
 
         <div className="admin-sidebar-actions">
           <Link href="/quan-tri/tai-khoan" className="admin-sidebar-action" aria-current={path === "/quan-tri/tai-khoan" ? "page" : undefined}
-            title={collapsed ? "Đổi mật khẩu" : undefined} onClick={() => setMobileOpen(false)}>
+            title="Đổi mật khẩu" onClick={() => setMobileOpen(false)}>
             <AdminNavItemContent icon={KeyRound} label="Đổi mật khẩu" />
           </Link>
-          <Link href="/" target="_blank" rel="noopener noreferrer" className="admin-sidebar-action" title={collapsed ? "Xem website (mở tab mới)" : undefined}>
+          <Link href="/" target="_blank" rel="noopener noreferrer" className="admin-sidebar-action" title="Xem website (mở tab mới)">
             <span className="admin-sidebar-icon" aria-hidden="true"><Globe size={17} strokeWidth={1.9} /></span>
             <span className="admin-sidebar-label">Xem website ↗</span>
           </Link>
           <form action={logoutAction} className="admin-sidebar-logout-form"
-            onSubmit={event => { if (!window.confirm("Đăng xuất khỏi trang quản trị?")) event.preventDefault(); }}>
-            <button type="submit" className="admin-sidebar-action admin-sidebar-logout" title={collapsed ? "Đăng xuất" : undefined}>
+            onSubmit={event => { if (allowNavigation?.() === false || !window.confirm("Đăng xuất khỏi trang quản trị?")) event.preventDefault(); }}>
+            <button type="submit" className="admin-sidebar-action admin-sidebar-logout" title="Đăng xuất">
               <span className="admin-sidebar-icon" aria-hidden="true"><LogOut size={17} strokeWidth={1.9} /></span>
               <span className="admin-sidebar-label">Đăng xuất</span>
             </button>

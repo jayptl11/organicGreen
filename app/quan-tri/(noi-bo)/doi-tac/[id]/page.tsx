@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { AdminResetPartnerForm, InvitePartnerForm, PartnerStatusForm } from "@/components/community-forms";
 import { ProfileForm } from "@/components/partner-profile";
 import { requireAdmin } from "@/lib/auth";
-import { dateInVietnam } from "@/lib/catalog";
+import { dateInVietnam, param, type Query } from "@/lib/catalog";
+import { adminListReturn } from "@/lib/admin-list-links";
 import { partnerLabels, partnerProfilePath, postLabel, reviewLabels, topics } from "@/lib/community";
 import { communityPostsByAuthorForAdmin } from "@/lib/community-data";
 import { partnerProfile } from "@/lib/community-profile";
 import { uuid } from "@/lib/data";
 
-export default async function AdminPartnerProfile({ params }: { params: Promise<{ id: string }> }) {
+export default async function AdminPartnerProfile({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Query> }) {
   await requireAdmin();
   const { id } = await params;
   if (!uuid.test(id)) notFound();
@@ -20,7 +21,7 @@ export default async function AdminPartnerProfile({ params }: { params: Promise<
   if (!result?.privateView) notFound();
   const { profile } = result;
   return <>
-    <Link className="inline-link" href="/quan-tri/doi-tac">← Thành viên</Link>
+    <Link className="inline-link" href={adminListReturn(param(await searchParams, "ve"), "/quan-tri/doi-tac")}>← Thành viên</Link>
     <div className="section-heading">
       <h1>{profile.display_name}</h1>
       <Link className="button outline" href={partnerProfilePath(id)} target="_blank" rel="noopener noreferrer">Xem hồ sơ công khai ↗</Link>

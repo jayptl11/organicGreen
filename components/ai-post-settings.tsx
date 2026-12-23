@@ -9,6 +9,7 @@ import { aiPostModes, aiPostScheduleLimit, aiPostSchedules, aiPostWeekdays, main
   type AIPostRecurrence, type AIPostSchedule, type AIPostSettings } from "@/lib/ai-post-config";
 import { communityTitleLimit, topics, type PostContent } from "@/lib/community";
 import { AIModelPicker } from "./ai-model-picker";
+import { useAdminDraft, useAdminUnsavedChanges } from "./admin-navigation";
 import { AIKeyStatus, connectionOptionLabel } from "./ai-connection-panel";
 
 function Feedback({ state }: { state: { error?: string; message?: string } }) {
@@ -47,6 +48,8 @@ export function AIPostSettingsForm({ settings, connections }: {
   const [writerModel, setWriterModel] = useState(settings.writer_model);
   const [image, setImage] = useState(settings.image_id ?? "");
   const [imageModel, setImageModel] = useState(settings.image_model);
+  useAdminUnsavedChanges(pending || writer !== (settings.writer_id ?? "") || writerModel !== settings.writer_model ||
+    image !== (settings.image_id ?? "") || imageModel !== settings.image_model);
   const writerConnection = connections.find(item => item.id === writer);
   const imageConnection = connections.find(item => item.id === image);
   return <form action={save} className="form ai-task-form">
@@ -97,8 +100,8 @@ type ScheduleFields = Omit<AIPostSchedule, "subjects"> & { subjects: string };
 function AIPostScheduleCard({ schedule, number, revision, isNew = false, onCancel }: {
   schedule: AIPostSchedule; number: number; revision: number; isNew?: boolean; onCancel: () => void;
 }) {
-  const [expanded, setExpanded] = useState(isNew);
-  const [edited, setEdited] = useState<ScheduleFields>();
+  const [edited, setEdited] = useAdminDraft<ScheduleFields>(`ai-schedule:${schedule.id}`);
+  const [expanded, setExpanded] = useState(isNew || Boolean(edited));
   const values = edited ?? { ...schedule, subjects: schedule.subjects.join("\n") };
   const recurrence = values.recurrence ?? { kind: "daily" };
   const timeField = useRef<HTMLInputElement>(null);
@@ -108,6 +111,7 @@ function AIPostScheduleCard({ schedule, number, revision, isNew = false, onCance
     if (result.message) setEdited(undefined);
     return result;
   }, {});
+  useAdminUnsavedChanges(Boolean(edited) || isNew || pending, pending ? undefined : "/quan-tri/bai-viet-ai");
   function change(fields: Partial<ScheduleFields>) {
     setEdited(previous => ({ ...(previous ?? values), ...fields }));
   }
@@ -165,7 +169,7 @@ function AIPostScheduleCard({ schedule, number, revision, isNew = false, onCance
       <Feedback state={state} />
       <div className="product-actions">
         <button className="button" disabled={pending}>{pending ? "Đang lưu…" : "Lưu khung giờ"}</button>
-        {isNew ? <button type="button" className="button outline" disabled={pending} onClick={onCancel}>Hủy</button> :
+        {isNew ? <button type="button" className="button outline" disabled={pending} onClick={() => { setEdited(undefined); onCancel(); }}>Hủy</button> :
           schedule.id !== mainAIPostSlot && <button type="submit" className="button outline" name="remove_slot" value={schedule.id} formNoValidate
             disabled={pending}>Gỡ khung giờ</button>}
       </div>
@@ -174,7 +178,7 @@ function AIPostScheduleCard({ schedule, number, revision, isNew = false, onCance
 }
 
 export function AIPostSchedulesPanel({ settings, connections }: { settings: AIPostSettings; connections: AIConnectionView[] }) {
-  const [draft, setDraft] = useState<AIPostSchedule>();
+  const [draft, setDraft] = useAdminDraft<AIPostSchedule>("ai-new-schedule");
   const schedules = aiPostSchedules(settings);
   const savedDraft = Boolean(draft && schedules.some(schedule => schedule.id === draft.id));
   useEffect(() => { if (savedDraft) setDraft(undefined); }, [savedDraft]);
@@ -247,6 +251,7 @@ export function AIReviewEditor({ id, revision, content, onDirtyChange }: {
   const [title, setTitle] = useState(content.title ?? "");
   const [body, setBody] = useState(content.body);
   const dirty = title !== (content.title ?? "") || body !== content.body;
+  useAdminUnsavedChanges(dirty || pending);
   return <form action={save} className="form">
     <input type="hidden" name="id" value={id} /><input type="hidden" name="revision" value={revision} />
     <label className="field">Tiêu đề<input name="title" value={title} onChange={event => {

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RotateCcw } from "lucide-react";
+import { AdminFilterForm } from "@/components/admin-navigation";
+import { adminDetailHref } from "@/lib/admin-list-links";
 import { AdminResetPartnerForm, InvitePartnerForm, PartnerApplicationReviewForm, PartnerStatusForm } from "@/components/community-forms";
 import { partnersForAdmin } from "@/lib/community-auth";
 import { dupeKey, param, type Query } from "@/lib/catalog";
@@ -69,19 +71,19 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
               aria-current={appTab === key ? "true" : undefined}>{label}</Link>
           ))}
         </nav>
-        {filteredApps && filteredApps.length ? <div className="table-wrap"><table className="admin-applications-table">
+        {filteredApps && filteredApps.length ? <div className="table-wrap admin-mobile-list"><table className="admin-applications-table" role="table" aria-label="Đơn đăng ký đối tác">
           <thead><tr><th scope="col">Người đăng ký</th><th scope="col">Liên hệ</th><th scope="col">Ngày gửi</th>
             <th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
-          <tbody>{filteredApps.map((application) => {
+          <tbody role="rowgroup">{filteredApps.map((application) => {
             const partner = partnerByEmail.get(application.email);
             const cleanTel = application.phone.replace(/[^\d+]/g, "");
-            return <tr key={application.id}>
-              <td><strong>{application.display_name}</strong>{application.farm_name && <div className="dim">{application.farm_name}</div>}</td>
-              <td><div>{application.email}</div><a className="inline-link" href={`tel:${cleanTel}`}>{application.phone}</a></td>
-              <td><time dateTime={application.created_at}>{receivedDate.format(new Date(application.created_at))}</time></td>
-              <td><span className="tag">{applicationLabels[application.status]}</span></td>
-              <td>
-                {partner && application.status === "approved" && <Link className="inline-link application-account-link" href={`/quan-tri/doi-tac/${partner.user_id}`}>Quản lý tài khoản</Link>}
+            return <tr key={application.id} role="row">
+              <td role="cell" className="admin-mobile-primary"><strong>{application.display_name}</strong>{application.farm_name && <div className="dim">{application.farm_name}</div>}</td>
+              <td role="cell" data-label="Liên hệ"><div>{application.email}</div><a className="inline-link" href={`tel:${cleanTel}`}>{application.phone}</a></td>
+              <td role="cell" data-label="Ngày gửi"><time dateTime={application.created_at}>{receivedDate.format(new Date(application.created_at))}</time></td>
+              <td role="cell" data-label="Trạng thái"><span className="tag">{applicationLabels[application.status]}</span></td>
+              <td role="cell" className="admin-mobile-actions">
+                {partner && application.status === "approved" && <Link className="inline-link application-account-link" href={adminDetailHref(`/quan-tri/doi-tac/${partner.user_id}`, appTabHref(appTab))}>Quản lý tài khoản</Link>}
                 <PartnerApplicationReviewForm id={application.id} status={application.status} hasPartner={Boolean(partner)} displayName={application.display_name} />
               </td>
             </tr>;
@@ -90,15 +92,15 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
       </>}
     </section>
 
-    <section className="detail-panel admin-panel">
-      <h2>Mời đối tác mới</h2>
-      <p className="dim">Gửi email lời mời trực tiếp để đối tác đặt mật khẩu và tham gia đăng bài trên Cộng đồng.</p>
+    <details className="detail-panel admin-panel admin-form-section">
+      <summary>Mời đối tác mới</summary>
+      <p className="dim">Gửi email để đối tác đặt mật khẩu và tham gia đăng bài trên Cộng đồng.</p>
       <InvitePartnerForm />
-    </section>
+    </details>
 
     <section className="admin-panel">
       <h2 className="community-subtitle">Danh sách thành viên Cộng đồng</h2>
-      <form method="get" className="catalog-filter partner-admin-filter">
+      <AdminFilterForm key={appTabHref(appTab)} action="/quan-tri/doi-tac" className="catalog-filter partner-admin-filter">
         {rawAppTab && <input type="hidden" name="don" value={rawAppTab} />}
         <label className="field">Tên hoặc email<input name="q" type="search" maxLength={160} defaultValue={search} placeholder="Tìm theo tên hoặc email…" /></label>
         <label className="field">Trạng thái<select name="trangthai" defaultValue={status}>
@@ -106,19 +108,20 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
           {Object.entries(partnerLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
         <button className="button">Tìm thành viên</button>
-      </form>
+      </AdminFilterForm>
       <div className="admin-list-meta">
         <p className="dim">Hiển thị <strong>{filtered.length}</strong> / {partners.length} tài khoản</p>
         {(search || status) && <Link className="admin-reset-filter" href="/quan-tri/doi-tac"><RotateCcw size={14} aria-hidden="true" /> Xóa bộ lọc</Link>}
       </div>
-      {filtered.length ? <div className="table-wrap"><table className="admin-member-table">
+      {filtered.length ? <div className="table-wrap admin-mobile-list"><table className="admin-member-table" role="table" aria-label="Thành viên Cộng đồng">
         <thead><tr><th scope="col">Tên hiển thị</th><th scope="col">Email</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
-        <tbody>{filtered.map((partner) => <tr key={partner.user_id}>
-          <td><strong>{partner.display_name}</strong></td>
-          <td>{partner.email}</td>
-          <td><span className="tag">{partnerLabels[partner.status]}</span></td>
-          <td><details className="admin-product-menu"><summary aria-label={`Thao tác cho ${partner.display_name}`}>⋯</summary><div className="partner-admin-actions">
-            <Link className="inline-link" href={`/quan-tri/doi-tac/${partner.user_id}`}>Quản lý hồ sơ</Link>
+        <tbody role="rowgroup">{filtered.map((partner) => <tr key={partner.user_id} role="row">
+          <td role="cell" className="admin-mobile-primary"><strong>{partner.display_name}</strong></td>
+          <td role="cell" data-label="Email">{partner.email}</td>
+          <td role="cell" data-label="Trạng thái"><span className="tag">{partnerLabels[partner.status]}</span></td>
+          <td role="cell" className="admin-mobile-actions">
+            <Link className="inline-link admin-member-profile-link" href={adminDetailHref(`/quan-tri/doi-tac/${partner.user_id}`, appTabHref(appTab))}>Quản lý hồ sơ</Link>
+            <details className="admin-product-menu"><summary aria-label={`Thao tác cho ${partner.display_name}`}>⋯</summary><div className="partner-admin-actions">
             {partner.status === "invited" ? <InvitePartnerForm partner={partner} /> : <>
               {partner.status === "active" && <AdminResetPartnerForm partner={partner} />}
               <PartnerStatusForm partner={partner} />

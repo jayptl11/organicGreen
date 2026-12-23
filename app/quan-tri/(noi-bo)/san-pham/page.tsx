@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Package, Plus, RotateCcw } from "lucide-react";
 import { PublishAllDraftsButton } from "@/components/admin-forms";
 import { AdminProductActions } from "@/components/admin-product-actions";
+import { AdminFilterForm } from "@/components/admin-navigation";
+import { adminDetailHref } from "@/lib/admin-list-links";
 import { categories, param, productStatuses, type Query } from "@/lib/catalog";
 import { productsCountForAdmin, productsForAdmin } from "@/lib/data";
 
@@ -42,12 +44,12 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
       <div className="product-actions">
         {draftCount && draftCount > 0 ? <PublishAllDraftsButton count={draftCount} /> : null}
         <Link className="button outline" href="/quan-tri/san-pham/nhap-excel">Nhập Excel</Link>
-        <Link className="button" href="/quan-tri/san-pham/them"><Plus size={16} strokeWidth={2.2} aria-hidden="true" /> Thêm sản phẩm</Link>
+        <Link className="button" href={adminDetailHref("/quan-tri/san-pham/them", pageUrl(page))}><Plus size={16} strokeWidth={2.2} aria-hidden="true" /> Thêm sản phẩm</Link>
       </div>
     </div>
     {param(query, "da-luu") && <p className="form-message success-message" role="status">Đã lưu sản phẩm.</p>}
     {outcome === "da-xoa" && <p className="form-message success-message" role="status">Đã xóa sản phẩm.</p>}
-    <form className="catalog-filter admin-filter" action="/quan-tri/san-pham">
+    <AdminFilterForm key={pageUrl(1)} className="catalog-filter admin-filter" action="/quan-tri/san-pham">
       <label className="field">Danh mục<select name="danhmuc" defaultValue={category}>
         <option value="">Tất cả</option>{Object.entries(categories).map(([key, value]) => <option key={key} value={key}>{value.name}</option>)}
       </select></label>
@@ -56,7 +58,7 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
       </select></label>
       <label className="field search-field">Tên hoặc mã<input type="search" name="q" defaultValue={search} placeholder="Nhập tên hoặc mã sản phẩm…" maxLength={160} /></label>
       <button className="button" type="submit">Lọc</button>
-    </form>
+    </AdminFilterForm>
     <div className="admin-list-meta">
       <p className="dim">
         {products.length > 0
@@ -76,7 +78,7 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
       <tbody>{products.map((product) => <tr key={product.id}>
         <td data-label="Mã"><strong>{product.code}</strong></td>
         <td className="admin-product-name-cell">
-          <Link className="admin-article-item" href={"/quan-tri/san-pham/" + product.id}>
+          <Link className="admin-article-item" href={adminDetailHref("/quan-tri/san-pham/" + product.id, pageUrl(page))}>
             <span className="admin-article-thumb" aria-hidden="true">
               {product.image_url ? <img src={product.image_url} alt="" width={48} height={44} loading="lazy" /> : <Package size={18} strokeWidth={1.75} />}
             </span>
@@ -92,7 +94,7 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
         </td>
         <td className="admin-product-actions-cell">
           <AdminProductActions product={{ id: product.id, slug: product.slug, code: product.code, status: product.status, updated_at: product.updated_at }}
-            filters={filters} />
+            filters={filters} listHref={pageUrl(page)} />
         </td>
       </tr>)}</tbody>
     </table></div> : <div className="empty"><p>Chưa có sản phẩm phù hợp.</p></div>}
