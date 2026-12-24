@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { readFileSync } from "node:fs";
 
 const auth = vi.hoisted(() => ({
-  resetPasswordForEmail: vi.fn(), verifyOtp: vi.fn(), signOut: vi.fn(), updateUser: vi.fn(), rpc: vi.fn(),
+  resetPasswordForEmail: vi.fn(), verifyOtp: vi.fn(), signOut: vi.fn(), updateUser: vi.fn(), rpc: vi.fn(), recipient: vi.fn(),
 }));
 
 vi.mock("next/server", async original => ({ ...await original<typeof import("next/server")>(), after: vi.fn() }));
@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn((url: string) => { throw new
 vi.mock("@/lib/supabase", () => ({
   authenticatedDatabase: async () => ({ auth, rpc: auth.rpc }),
   authenticatedUser: vi.fn(),
+  serviceDatabase: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: auth.recipient }) }) }) }),
 }));
 vi.mock("@/lib/public-form-limit", () => ({ acceptPublicForm: async () => true }));
 vi.mock("@/lib/data", async original => ({ ...await original<typeof import("@/lib/data")>(), addLead: vi.fn() }));
@@ -38,6 +39,7 @@ describe("QA consultation email", () => {
   it("schedules one email after recording a new consultation", async () => {
     vi.stubEnv("RESEND_API_KEY", "qa-resend-fixture");
     vi.stubEnv("OG_LEAD_NOTIFY_EMAIL", "qa@example.test");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("OG_LEAD_NOTIFY_FROM", "Organic Green QA <sender@example.test>");
     vi.stubEnv("OG_SITE_URL", "https://mail-qa.example.test");
     vi.stubEnv("VERCEL_ENV", "production");
@@ -67,6 +69,7 @@ describe("QA consultation email", () => {
   it("skips a real provider call when Resend has no configured sender", async () => {
     vi.stubEnv("RESEND_API_KEY", "qa-resend-fixture");
     vi.stubEnv("OG_LEAD_NOTIFY_EMAIL", "qa@example.test");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("OG_LEAD_NOTIFY_FROM", "");
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
@@ -76,6 +79,24 @@ describe("QA consultation email", () => {
       expect(fetch).not.toHaveBeenCalled();
       expect(warning).toHaveBeenCalledWith("organic_green_lead_email_missing_sender");
     } finally { warning.mockRestore(); }
+  });
+
+  it("uses the admin-configured recipient and stops mailing if explicitly turned off", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://qa.example.test");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "qa-publishable-key");
+    vi.stubEnv("SUPABASE_SECRET_KEY", "qa-server-key");
+    vi.stubEnv("RESEND_API_KEY", "qa-resend-fixture");
+    vi.stubEnv("OG_LEAD_NOTIFY_EMAIL", "legacy@example.test");
+    vi.stubEnv("OG_LEAD_NOTIFY_FROM", "Organic Green QA <sender@example.test>");
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const input = { name: "Khách QA", phone: "0900000198", product_id: null, product_label: null, message: null };
+    auth.recipient.mockResolvedValueOnce({ data: { recipient: "staff@example.test" }, error: null });
+    await notifyLeadByEmail(input);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).to).toEqual(["staff@example.test"]);
+    auth.recipient.mockResolvedValueOnce({ data: { recipient: null }, error: null });
+    await notifyLeadByEmail(input);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 

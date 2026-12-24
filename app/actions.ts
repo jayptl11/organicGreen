@@ -12,6 +12,7 @@ import {
   saveProduct, updateProductStatus, uuid,
 } from "@/lib/data";
 import { notifyLeadByEmail } from "@/lib/lead-notify";
+import { isLeadEmail, saveLeadEmailRecipient } from "@/lib/lead-email-settings";
 import { publicProductTag } from "@/lib/public-product-cache";
 import { acceptPublicForm } from "@/lib/public-form-limit";
 import { field, parseProduct } from "@/lib/validation";
@@ -45,6 +46,21 @@ export async function requestConsultation(_state: ActionResult, form: FormData):
     return { success: true };
   } catch {
     return { error: "Chưa lưu được yêu cầu. Vui lòng thử lại sau." };
+  }
+}
+
+export async function saveLeadEmailRecipientAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
+  await requireAdmin();
+  const entry = form.get("recipient");
+  if (typeof entry !== "string") return { error: "Nhập địa chỉ email hoặc để trống để tắt thông báo." };
+  const recipient = entry.trim();
+  if (recipient && !isLeadEmail(recipient)) return { error: "Nhập địa chỉ email hợp lệ." };
+  try {
+    await saveLeadEmailRecipient(recipient || null);
+    revalidatePath("/quan-tri/yeu-cau");
+    return { success: true, message: recipient ? "Đã lưu email nhận thông báo." : "Đã tắt thông báo email." };
+  } catch {
+    return { error: "Chưa lưu được email nhận thông báo. Vui lòng thử lại." };
   }
 }
 

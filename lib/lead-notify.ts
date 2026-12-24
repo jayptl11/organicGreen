@@ -4,6 +4,7 @@ import { dateInVietnam, type LeadInput } from "./catalog";
 import { contactDetails, localDemo, publicSiteOrigin } from "./config";
 import { companyName } from "./contact-defaults";
 import { emailButton, escapeEmailHtml, renderOrganicEmail } from "./email-layout";
+import { isLeadEmail, readLeadEmailRecipients } from "./lead-email-settings";
 
 type MailPayload = { to: string[]; from: string; subject: string; text: string; html: string };
 
@@ -13,14 +14,6 @@ function encodeHeader(value: string) {
 
 function encodeMimeBody(value: string) {
   return Buffer.from(value, "utf8").toString("base64").match(/.{1,76}/g)?.join("\r\n") ?? "";
-}
-
-function recipientList(raw?: string) {
-  return (raw ?? "")
-    .split(/[,;]+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry))
-    .slice(0, 5);
 }
 
 function buildLeadEmail(lead: LeadInput, createdAt: string): Omit<MailPayload, "to" | "from"> {
@@ -178,27 +171,43 @@ function sendViaSmtp(config: { host: string; port: number; user: string; pass: s
   });
 }
 
-export async function notifyLeadByEmail(lead: LeadInput, createdAt = new Date().toISOString()) {
-  if (localDemo()) return;
-  const to = recipientList(process.env.OG_LEAD_NOTIFY_EMAIL);
-  if (!to.length) return;
+function leadEmailTransport() {
   const resendKey = process.env.RESEND_API_KEY?.trim();
   const smtpHost = process.env.OG_SMTP_HOST?.trim();
   const smtpUser = process.env.OG_SMTP_USER?.trim();
   const smtpPass = process.env.OG_SMTP_PASS?.trim();
   const smtpPort = Number(process.env.OG_SMTP_PORT || "465");
   const sender = process.env.OG_LEAD_NOTIFY_FROM?.trim();
-  const from = sender || (!resendKey && smtpUser && recipientList(smtpUser).length === 1 ? `Organic Green <${smtpUser}>` : "");
-  if (!from || /[\r\n]/.test(from)) {
-    console.warn("organic_green_lead_email_missing_sender");
-    return;
-  }
-  const content = buildLeadEmail(lead, createdAt);
+  const from = sender || (!resendKey && smtpUser && isLeadEmail(smtpUser) ? `Organic Green <${smtpUser}>` : "");
+  const smtp = smtpHost && smtpUser && smtpPass && Number.isInteger(smtpPort) && smtpPort > 0
+    ? { host: smtpHost, port: smtpPort, user: smtpUser, pass: smtpPass } : null;
+  return { from: /[\r\n]/.test(from) ? "" : from, resendKey, smtp };
+}
+
+export function leadEmailTransportConfigured() {
+  const { from, resendKey, smtp } = leadEmailTransport();
+  return Boolean(from && (resendKey || smtp));
+}
+
+export async function notifyLeadByEmail(lead: LeadInput, createdAt = new Date().toISOString()) {
+  if (localDemo()) return;
   try {
+    const to = await readLeadEmailRecipients();
+    if (!to.length) return;
+    const { from, resendKey, smtp } = leadEmailTransport();
+    if (!from) {
+      console.warn("organic_green_lead_email_missing_sender");
+      return;
+    }
+    if (!resendKey && !smtp) {
+      console.warn("organic_green_lead_email_missing_transport");
+      return;
+    }
+    const content = buildLeadEmail(lead, createdAt);
     if (resendKey) {
       await sendViaResend(resendKey, { ...content, to, from });
-    } else if (smtpHost && smtpUser && smtpPass && Number.isInteger(smtpPort) && smtpPort > 0) {
-      await sendViaSmtp({ host: smtpHost, port: smtpPort, user: smtpUser, pass: smtpPass }, { ...content, to, from });
+    } else if (smtp) {
+      await sendViaSmtp(smtp, { ...content, to, from });
     }
   } catch (error) {
     console.error("organic_green_lead_email_failed", {

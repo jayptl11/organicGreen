@@ -5,7 +5,7 @@ import { useAdminUnsavedChanges } from "./admin-navigation";
 import { Eye, EyeOff } from "lucide-react";
 import {
   changeAdminPasswordAction, completeAdminResetAction, login, publishAllDraftProductsAction,
-  requestAdminResetAction, saveProductAction, updateLeadAction,
+  requestAdminResetAction, saveLeadEmailRecipientAction, saveProductAction, updateLeadAction,
 } from "@/app/actions";
 import { animals, categories, leadStatuses, productStatuses, type Category, type Lead, type LeadStatus, type Product, type ProductImage, type ProductImageView } from "@/lib/catalog";
 import { productImageLimit, productImageMaxBytes, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
@@ -344,6 +344,25 @@ export function LeadStatusForm({ lead }: { lead: Pick<Lead, "id" | "status" | "n
     </label>
     <ActionFeedback result={state} success="Đã lưu trạng thái và ghi chú." />
     <button className="button" disabled={pending}>{pending ? "Đang lưu…" : "Lưu cập nhật"}</button>
+  </form>;
+}
+
+export function LeadEmailSettingsForm({ recipient, configured, demo }: { recipient: string; configured: boolean; demo: boolean }) {
+  const [entry, setEntry] = useState(recipient);
+  const [result, action, pending] = useActionState(saveLeadEmailRecipientAction, {});
+  useAdminUnsavedChanges(pending || entry.trim() !== recipient);
+  return <form className="form" action={action}>
+    <label className="field">Email nhận thông báo
+      <input name="recipient" type="email" maxLength={254} value={entry}
+        onChange={event => setEntry(event.currentTarget.value)} disabled={pending} />
+      <small>Mỗi yêu cầu tư vấn mới sẽ báo về địa chỉ này. Để trống để tắt email.</small>
+    </label>
+    {demo ? <p className="dim">Bản demo lưu địa chỉ để kiểm thử giao diện.</p> :
+      !configured && <p className="form-message warning-message">Kênh gửi email chưa được cấu hình trên máy chủ.</p>}
+    <ActionFeedback result={result} />
+    <div className="product-actions">
+      <button className="button" disabled={pending || entry.trim() === recipient}>{pending ? "Đang lưu…" : "Lưu email"}</button>
+    </div>
   </form>;
 }
 

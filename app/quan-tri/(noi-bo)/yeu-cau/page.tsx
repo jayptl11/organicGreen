@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RotateCcw } from "lucide-react";
-import { QuickLeadStatusForm } from "@/components/admin-forms";
+import { LeadEmailSettingsForm, QuickLeadStatusForm } from "@/components/admin-forms";
 import { AdminFilterForm } from "@/components/admin-navigation";
 import { adminDetailHref } from "@/lib/admin-list-links";
 import { dateInVietnam, leadStatuses, param, type LeadStatus, type Query } from "@/lib/catalog";
 import { leadsPageForAdmin } from "@/lib/data";
+import { readLeadEmailRecipients } from "@/lib/lead-email-settings";
+import { leadEmailTransportConfigured } from "@/lib/lead-notify";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Yêu cầu tư vấn" };
 const pageSize = 25;
@@ -20,13 +23,17 @@ function leadsHref({ status, q, page }: { status?: LeadStatus; q?: string; page?
 }
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const admin = await requireAdmin();
   const query = await searchParams;
   const rawStatus = param(query, "trangthai");
   const status = Object.hasOwn(leadStatuses, rawStatus) ? rawStatus as LeadStatus : undefined;
   const q = param(query, "q").trim().slice(0, 120);
   const parsedPage = Number.parseInt(param(query, "trang") || "1", 10);
   const requestedPage = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
-  const { items: leads, total, page, totalPages } = await leadsPageForAdmin({ status, search: q, page: requestedPage, size: pageSize });
+  const [{ items: leads, total, page, totalPages }, recipients] = await Promise.all([
+    leadsPageForAdmin({ status, search: q, page: requestedPage, size: pageSize }),
+    readLeadEmailRecipients().catch(() => null),
+  ]);
   const start = total ? (page - 1) * pageSize + 1 : 0;
   const end = total ? start + leads.length - 1 : 0;
 
@@ -40,6 +47,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <p className="dim">Theo dõi khách hàng để lại số điện thoại và cập nhật trạng thái chăm sóc.</p>
       </div>
     </div>
+    <details className="admin-form-section">
+      <summary>Email nhận thông báo <small>{recipients === null ? "Chưa tải được" : recipients.length ? "Đã đặt email" : "Chưa đặt email"}</small></summary>
+      {recipients === null ? <p className="dim">Chưa tải được cấu hình email. Vui lòng thử lại.</p> :
+        <LeadEmailSettingsForm recipient={recipients[0] ?? ""} configured={leadEmailTransportConfigured()} demo={admin.demo} />}
+    </details>
     <nav className="filters" aria-label="Trạng thái yêu cầu">
       <Link className={"chip" + (!status ? " active" : "")} href={leadsHref({ q })}>Tất cả</Link>
       {Object.entries(leadStatuses).map(([key, label]) => <Link className={"chip" + (key === status ? " active" : "")}
