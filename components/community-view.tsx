@@ -19,8 +19,8 @@ export function PostPhotos({ id, content, cover = false, eager = false }: { id: 
   }))} />;
 }
 
-export function PostAuthor({ author, published, profile, avatar, permalink, generated }: {
-  author: string; published: string; profile?: string | null; avatar?: string | null; permalink?: string; generated?: boolean;
+export function PostAuthor({ author, published, profile, avatar, permalink, generated, official }: {
+  author: string; published: string; profile?: string | null; avatar?: string | null; permalink?: string; generated?: boolean; official?: boolean;
 }) {
   const date = dateInVietnam(published);
   const avatarSrc = profile && avatar ? partnerAvatarPath(profile, avatar) : "";
@@ -34,7 +34,7 @@ export function PostAuthor({ author, published, profile, avatar, permalink, gene
     <div>
       <strong>{profile ? <Link className="inline-link" href={partnerProfilePath(profile)}>{author}</Link> : author}</strong>
       <span className="dim">
-        {generated ? "Có AI hỗ trợ" : "Thành viên"} · {permalink ? <Link className="post-permalink" href={permalink}><time dateTime={published}>{date}</time></Link> : date}
+        {official ? "Bài chính thức" : generated ? "Có AI hỗ trợ" : "Thành viên"} · {permalink ? <Link className="post-permalink" href={permalink}><time dateTime={published}>{date}</time></Link> : date}
       </span>
     </div>
   </div>;
@@ -59,7 +59,7 @@ export function PublicPostCard({ post, featured = false, liked = false, displayN
   return <article className="feed-post" aria-label={postLabel(content)}>
     <div className="feed-copy">
       <PostAuthor author={post.author_name} published={post.published_at} profile={profileId}
-        avatar={post.author_avatar} permalink={url} generated={content.ai_generated} />
+        avatar={post.author_avatar} permalink={url} generated={content.ai_generated} official={content.official} />
       <div className="feed-tags">
         {featured && post.pinned && <span className="tag status-pinned">Bài được ghim</span>}
         <span className="tag">{post.content.images.includes("minh-hoa.webp") ? "Bài minh họa" : topics[post.content.topic]}</span>

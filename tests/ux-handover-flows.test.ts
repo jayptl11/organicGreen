@@ -1,19 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { publishAllDraftProductsAction, updateLeadAction } from "@/app/actions";
+import { publishAllDraftProductsAction, saveLeadEmailRecipientAction, updateLeadAction } from "@/app/actions";
 import { GET as getAdminCounts } from "@/app/api/admin/counts/route";
+import { GET as getCommunityAccount } from "@/app/api/community/account/route";
 import {
   acceptInviteAction, adminSendPartnerResetAction, changePartnerPasswordAction, deleteOwnPostAction,
-  postDecisionAction, requestPartnerResetAction, reviewPartnerApplicationAction, submitPartnerApplicationAction,
+  partnerLogoutAction, postDecisionAction, publishAdminCommunityPostAction, requestPartnerResetAction, reviewPartnerApplicationAction, submitPartnerApplicationAction,
   submitPostAction,
 } from "@/app/community-actions";
 import { deleteWebsiteArticleAction, saveWebsiteArticle } from "@/app/website-article-actions";
 import { readAdminCounts } from "@/lib/admin-dashboard";
+import { readLeadEmailRecipients } from "@/lib/lead-email-settings";
 import { adminDetailHref, adminListReturn } from "@/lib/admin-list-links";
 import { signInAdmin, signOutAdmin } from "@/lib/auth";
 import { safePartnerNext } from "@/lib/community";
 import { partnerSession, signInPartner, signOutPartner } from "@/lib/community-auth";
-import { communityFeed, partnerPost } from "@/lib/community-data";
+import { communityFeed, communityMediaAuthor, communityPostForAdmin, partnerPost } from "@/lib/community-data";
 import { demoPartnerEmail } from "@/lib/community-local";
 import { partnerProfile } from "@/lib/community-profile";
 import { addLead, leadForAdmin } from "@/lib/data";
@@ -64,6 +66,66 @@ afterEach(() => {
 });
 
 describe("Pre-handover Community & Admin UX flows", () => {
+  it("allows only admins to set or turn off consultation email notifications", async () => {
+    vi.stubEnv("OG_LEAD_NOTIFY_EMAIL", "fallback@example.test");
+    await signInPartner(demoPartnerEmail, password);
+    await expect(saveLeadEmailRecipientAction({}, form({ recipient: "staff@example.test" }))).rejects.toThrow("REDIRECT:/quan-tri/dang-nhap");
+    await signInAdmin("quantri@example.test", password);
+    await expect(saveLeadEmailRecipientAction({}, form({ recipient: "invalid" }))).resolves.toHaveProperty("error");
+    await expect(saveLeadEmailRecipientAction({}, form({ recipient: "staff@example.test" }))).resolves.toHaveProperty("success", true);
+    expect(await readLeadEmailRecipients()).toEqual(["staff@example.test"]);
+    await expect(saveLeadEmailRecipientAction({}, form({ recipient: "" }))).resolves.toHaveProperty("success", true);
+    expect(await readLeadEmailRecipients()).toEqual([]);
+  });
+
+  it("uses the existing admin session in Community without creating a partner session", async () => {
+    expect(await (await getCommunityAccount()).json()).toBeNull();
+    await signInAdmin("quantri@example.test", password);
+    expect(await partnerSession()).toBeNull();
+    const account = await getCommunityAccount();
+    expect(account.headers.get("cache-control")).toBe("private, no-store");
+    expect(await account.json()).toEqual({ id: expect.any(String), displayName: "Organic Green", avatar: null, admin: true });
+    await expect(partnerLogoutAction()).rejects.toThrow("REDIRECT:/cong-dong?phien=dang-xuat");
+    expect(await (await getCommunityAccount()).json()).toBeNull();
+    expect((await getAdminCounts()).status).toBe(401);
+    await signInPartner(demoPartnerEmail, password);
+    expect(await (await getCommunityAccount()).json()).not.toHaveProperty("admin");
+  });
+
+  it("allows admins without a partner profile to publish and edit official posts", async () => {
+    const id = randomUUID();
+    const publish = (revision: string, body: string) => publishAdminCommunityPostAction({}, form({
+      id, revision, title: "Thông báo chính thức", body, topic: "nhat-ky",
+    }));
+    await signInPartner(demoPartnerEmail, password);
+    await expect(publish("0", "Nội dung thử")).rejects.toThrow("REDIRECT:/quan-tri/dang-nhap");
+    await signOutPartner();
+    await signInAdmin("quantri@example.test", password);
+    expect(await partnerSession()).toBeNull();
+    await expect(publish("0", "Nội dung đầu")).rejects.toThrow(`REDIRECT:/quan-tri/kiem-duyet/${id}?da-luu=1`);
+    const post = await communityPostForAdmin(id);
+    expect(post).toMatchObject({ review_state: "approved", revision: 1, pending: null });
+    expect(post?.admin_author_id).toBeTruthy();
+    await expect(publish("1", "Nội dung cập nhật")).rejects.toThrow(`REDIRECT:/quan-tri/kiem-duyet/${id}?da-luu=1`);
+    await expect(publish("1", "Nội dung cũ")).resolves.toHaveProperty("error");
+    const publicPost = (await communityFeed({ slug: post!.slug }))[0];
+    expect(publicPost).toMatchObject({ author_name: "Organic Green", author_id: null, content: { body: "Nội dung cập nhật", official: true } });
+    expect(publicPost.content.ai_generated).toBeUndefined();
+    expect(publicPost).not.toHaveProperty("admin_author_id");
+    expect(await communityMediaAuthor(id, randomUUID() + ".mp4", "video")).toBeNull();
+  });
+
+  it("prevents an official edit from overwriting a partner post", async () => {
+    const partnerPost = (await communityFeed({ limit: 5 })).find(item => item.author_id);
+    expect(partnerPost).toBeTruthy();
+    await signInAdmin("quantri@example.test", password);
+    const original = await communityPostForAdmin(partnerPost!.id);
+    await expect(publishAdminCommunityPostAction({}, form({
+      id: partnerPost!.id, revision: String(original!.revision), body: "Thay nội dung", topic: "nhat-ky",
+    }))).resolves.toHaveProperty("error");
+    expect((await communityPostForAdmin(partnerPost!.id))?.approved).toEqual(original!.approved);
+  });
+
   it("keeps product filter and page while constraining return targets to the intended list", () => {
     const root = "/quan-tri/san-pham";
     const list = root + "?q=1101S&trangthai=draft&trang=2";

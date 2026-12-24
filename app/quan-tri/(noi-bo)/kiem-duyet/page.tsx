@@ -13,7 +13,7 @@ import { aiReviews } from "@/lib/ai-moderation";
 import { adminDetailHref } from "@/lib/admin-list-links";
 import { readAISettings } from "@/lib/ai-store";
 import { dateInVietnam, param, type Query } from "@/lib/catalog";
-import { commentLabels, postExcerpt, postLabel, reviewLabels, topics, type CommentStatus } from "@/lib/community";
+import { adminWritePostPath, commentLabels, postExcerpt, postLabel, reviewLabels, topics, type CommentStatus } from "@/lib/community";
 
 export const metadata: Metadata = { title: "Kiểm duyệt cộng đồng" };
 
@@ -34,7 +34,8 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
   ]);
   const shownPosts = posts.slice(0, pageSize);
   const shownComments = comments.slice(0, pageSize);
-  const authorIds = [...new Set(shownPosts.map(({ author_id }) => author_id).filter((id): id is string => Boolean(id && id !== "organic-green-ai")))];
+  const authorIds = [...new Set(shownPosts.filter(post => !post.admin_author_id).map(({ author_id }) => author_id)
+    .filter((id): id is string => Boolean(id && id !== "organic-green-ai")))];
   const [partners, commentPosts, reviews] = await Promise.all([
     authorIds.length ? partnersForAdmin(authorIds) : [],
     tab === "binh-luan" && shownComments.length ? communityPostsByIdsForAdmin(shownComments.map(({ post_id }) => post_id)).catch(() => new Map()) : new Map(),
@@ -73,7 +74,10 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
         <h1>Kiểm duyệt cộng đồng</h1>
         <p className="dim">Duyệt bài viết, bản chỉnh sửa và bình luận trước khi hiển thị công khai trên Cộng đồng.</p>
       </div>
-      <Link className="button outline" href="/quan-tri/ai">Cấu hình AI</Link>
+      <div className="product-actions">
+        <Link className="button outline" href="/quan-tri/ai">Cấu hình AI</Link>
+        <Link className="button" href={adminWritePostPath}>Viết bài Cộng đồng</Link>
+      </div>
     </div>
     <nav className="filters" aria-label="Hàng chờ kiểm duyệt">
       {tabs.map(([key, label]) => <Link key={key} href={key ? "/quan-tri/kiem-duyet?muc=" + key : "/quan-tri/kiem-duyet"}
@@ -118,7 +122,8 @@ export default async function ModerationQueue({ searchParams }: { searchParams: 
               {content.images.length > 0 && <span className="tag">{content.images.length} ảnh</span>}
               {(content.video_file || content.video) && <span className="tag">Video</span>}
             </div>}</td>
-          <td role="cell" data-label="Tác giả">{content?.ai_generated ? "Organic Green · Có AI hỗ trợ" : post.author_id ?
+          <td role="cell" data-label="Tác giả">{post.admin_author_id ? "Organic Green · Bài chính thức" :
+            content?.ai_generated ? "Organic Green · Có AI hỗ trợ" : post.author_id ?
             <Link className="inline-link" href={`/quan-tri/doi-tac/${post.author_id}`}>{authors.get(post.author_id) || "Đối tác"}</Link> : "—"}</td>
           <td role="cell" data-label="Chủ đề">{content ? topics[content.topic] : "—"}</td>
           <td role="cell" className="admin-mobile-actions" data-label="Trạng thái"><span className="tag">{reviewLabels[post.review_state]}{post.hidden ? " · Đã ẩn" : ""}{post.pinned ? " · Đã ghim" : ""}</span>

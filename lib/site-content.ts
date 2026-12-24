@@ -83,6 +83,9 @@ export const siteSections = {
     email: field("Email", legacyContacts.email, "text", true), address: field("Địa chỉ", legacyContacts.address, "text", true),
     taxCode: field("Mã số thuế", "0107875879", "text", true),
     zalo: field("Liên kết Zalo", legacyContacts.zalo, "https", true), messenger: field("Liên kết Messenger", legacyContacts.messenger, "https", true),
+    footerCompany: field("Tên công ty ở chân trang", "Công ty TNHH Sản xuất và Thương mại Nam Thành"),
+    footerAddress: field("Địa chỉ ở chân trang", "Cụm công nghiệp Quất Động, xã Thượng Phúc, TP. Hà Nội", "text", true),
+    footerPhone: field("Số điện thoại ở chân trang", "0329288316", "phone", true),
   } },
 } satisfies Record<string, { label: string; fields: Record<string, Field> }>;
 
@@ -112,5 +115,5 @@ export function contactDisplay(values: SectionValues<"contact-details">) {
     return /^\+?\d{8,15}$/.test(digits) ? `tel:${digits}` : null;
   }
   const emailHref = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(values.email) ? `mailto:${values.email}` : null;
-  return { ...values, phoneHref: tel(values.phone), backupPhoneHref: tel(values.backupPhone), emailHref };
+  return { ...values, phoneHref: tel(values.phone), backupPhoneHref: tel(values.backupPhone), footerPhoneHref: tel(values.footerPhone), emailHref };
 }

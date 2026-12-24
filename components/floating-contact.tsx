@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { ConsultationLink } from "./consultation-dialog";
 import { usePathname } from "next/navigation";
 import { MessageCircle, Phone, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +7,7 @@ import { AISupportChat } from "./ai-support-chat";
 import type { ChatPhone } from "@/lib/ai-config";
 import type { PublicChatContacts } from "@/lib/chat-privacy";
 
-const welcome = "Chào bạn! Mình là trợ lý Organic Green. Bạn đang nuôi con gì hoặc cần tra mã sản phẩm nào?";
+const welcome = "Bạn đang nuôi con gì hoặc quan tâm mã sản phẩm nào? Nếu muốn đội tư vấn gọi lại, bạn có thể bấm Để lại thông tin.";
 
 export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicContacts }: {
   phones: ChatPhone[]; zalo: string; messenger: string; chatEnabled: boolean; publicContacts: PublicChatContacts;
@@ -39,11 +37,6 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
   }
 
   if (!publicPage) return null;
-
-  const chatLinks = <div className="floating-chat-links">
-    <Link className="button outline" href="/san-pham" onClick={() => closeChat(false)}>Xem sản phẩm</Link>
-    <ConsultationLink className="button">Gửi yêu cầu tư vấn</ConsultationLink>
-  </div>;
 
   return <aside className="floating-contact" data-chat-open={chatEnabled && open} aria-label="Liên hệ nhanh" onKeyDown={event => {
     if (event.key === "Escape" && !event.defaultPrevented) {
@@ -82,7 +75,7 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
       </div>
       <div className="floating-chat-body">
         <AISupportChat open={open} enabled={chatEnabled} welcome={welcome} phones={phones} zalo={zalo} messenger={messenger} publicContacts={publicContacts}
-          onNavigate={() => closeChat(false)}>{chatLinks}</AISupportChat>
+          onNavigate={() => closeChat(false)} />
       </div>
     </section>}
   </aside>;

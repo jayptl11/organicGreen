@@ -27,8 +27,8 @@ async function hasMp4Header(file: File) {
   }
 }
 
-export function CommunityVideoUpload({ id, revision, initialFile, initialLink, onChange }: {
-  id: string; revision: number; initialFile?: string | null; initialLink?: string | null;
+export function CommunityVideoUpload({ id, revision, initialFile, initialLink, official = false, onChange }: {
+  id: string; revision: number; initialFile?: string | null; initialLink?: string | null; official?: boolean;
   onChange: (file: string, busy: boolean, keepLink: boolean, failed?: boolean) => void;
 }) {
   const [current, setCurrent] = useState(initialFile || "");
@@ -73,7 +73,7 @@ export function CommunityVideoUpload({ id, revision, initialFile, initialLink, o
     }
     try {
       if (transfer.current) { transfer.current.start(); return; }
-      const response = await fetch("/cong-dong/video", {
+      const response = await fetch(official ? "/cong-dong/video?chinh-thuc=1" : "/cong-dong/video", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, revision, name: file.name, size: file.size }),
       });

@@ -11,8 +11,8 @@ import {
   requireCommunityProfile, requirePartner, sendCommunityRegistrationCode, sendPartnerPasswordResetByAdmin, setPartnerAccess, signInPartner, signOutPartner, verifyCommunityRegistrationCode,
 } from "@/lib/community-auth";
 import {
-  addCommunityComment, commentPublications, communityFilename, moderateCommunityComment, moderatePost, ownPendingComments, partnerDeletePost,
-  partnerPost, publishedCommentReplies, publishedComments, savePost, setCommunityLike, withOwnComments, writeOwnComment,
+  addCommunityComment, commentPublications, communityFilename, communityPostForAdmin, moderateCommunityComment, moderatePost, ownPendingComments, partnerDeletePost,
+  partnerPost, publishedCommentReplies, publishedComments, saveAdminCommunityPost, savePost, setCommunityLike, withOwnComments, writeOwnComment,
 } from "@/lib/community-data";
 import {
   commentReplyPageSize, communityTitleLimit, communityVideoFilename, feedCommentPageSize, partnerProfilePath, postPath,
@@ -357,7 +357,17 @@ export async function saveProfileAction(_state: CommunityState, form: FormData):
 }
 
 export async function submitPostAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
-  const partner = await requirePartner();
+  return submitCommunityPost(form, { partner: await requirePartner() });
+}
+
+export async function publishAdminCommunityPostAction(_state: CommunityState, form: FormData): Promise<CommunityState> {
+  const admin = await requireAdmin();
+  return submitCommunityPost(form, { adminId: admin.userId });
+}
+
+async function submitCommunityPost(form: FormData, actor: { adminId: string } | { partner: Awaited<ReturnType<typeof requirePartner>> }) {
+  const admin = "adminId" in actor;
+  const author = admin ? actor.adminId : actor.partner.user_id;
   const id = field(form, "id");
   const submittedTitle = form.has("title") ? field(form, "title").replace(/\s+/gu, " ") : undefined;
   const body = field(form, "body");
@@ -370,8 +380,9 @@ export async function submitPostAction(_state: CommunityState, form: FormData): 
   if (body.length > 6000 || !Object.hasOwn(topics, topic)) {
     return { error: "Chọn chủ đề hợp lệ và nhập nội dung tối đa 6.000 ký tự." };
   }
-  const existing = revision ? await partnerPost(partner.user_id, id) : null;
-  if (revision && (!existing || existing.revision !== revision || existing.review_state === "pending")) {
+  const existing = revision ? await (admin ? communityPostForAdmin(id) : partnerPost(author, id)) : null;
+  if (revision && (!existing || existing.revision !== revision || existing.review_state === "pending" ||
+    (admin && (!existing.admin_author_id || existing.review_state === "deleted")))) {
     return { error: "Bài đã thay đổi hoặc đang chờ duyệt. Mở lại bài trước khi gửi." };
   }
   const previous = existing?.pending ?? existing?.approved;
@@ -389,7 +400,7 @@ export async function submitPostAction(_state: CommunityState, form: FormData): 
     return { error: "Mỗi bài tối đa 3 ảnh, tổng dung lượng tối đa 3 MB." };
   }
   if (videoFile && (!communityVideoFilename.test(videoFile) || (videoFile !== previous?.video_file &&
-    !await checkCommunityVideo(partner.user_id, id, videoFile).catch(() => false)))) {
+    !await checkCommunityVideo(existing?.admin_author_id ?? author, id, videoFile).catch(() => false)))) {
     return { error: "Video MP4 chưa tải xong hoặc không hợp lệ. Vui lòng tải lại." };
   }
   let uploads;
@@ -400,12 +411,19 @@ export async function submitPostAction(_state: CommunityState, form: FormData): 
   }
   const base = dupeKey((title || body).slice(0, 120)).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 64) || "bai-viet";
   const slug = existing?.slug || base + "-" + id.replaceAll("-", "").slice(0, 12);
+  const content = { title: title || undefined, body, topic: topic as Topic, video: link,
+    video_file: videoFile || null, images, image_sizes: imageSizes };
   try {
-    await savePost(partner, id, slug, revision, { title: title || undefined, body, topic: topic as Topic, video: link,
-      video_file: videoFile || null, images, image_sizes: imageSizes }, uploads);
+    if (admin) await saveAdminCommunityPost(author, id, slug, revision, content, uploads);
+    else await savePost(actor.partner, id, slug, revision, content, uploads);
   } catch (error) {
     if (reason(error) === "PARTNER_INACTIVE") return { error: "Tài khoản đã bị tắt quyền đăng bài." };
+    if (admin) return { error: "Chưa lưu được bài hoặc bài vừa thay đổi. Kiểm tra danh sách Kiểm duyệt trước khi thử lại." };
     return { error: "Chưa gửi được bài. Kiểm tra Bài viết của tôi trước khi thử lại." };
+  }
+  if (admin) {
+    refreshCommunity();
+    redirect(`/quan-tri/kiem-duyet/${id}?da-luu=1`);
   }
   revalidatePath("/cong-dong/bai-cua-toi");
   revalidatePath("/quan-tri/kiem-duyet");

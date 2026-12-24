@@ -1,8 +1,9 @@
 export const topics = { "nhat-ky": "Nhật ký", "hoi-dap": "Hỏi đáp", "kinh-nghiem": "Kinh nghiệm" } as const;
+export const adminWritePostPath = "/quan-tri/kiem-duyet/viet-bai";
 export type Topic = keyof typeof topics;
 export type PostContent = {
   title?: string; topic: Topic; body: string; images: string[];
-  image_sizes?: Record<string, number>; video: string | null; video_file?: string | null; ai_generated?: true;
+  image_sizes?: Record<string, number>; video: string | null; video_file?: string | null; ai_generated?: true; official?: true;
 };
 export type PartnerStatus = "invited" | "active" | "disabled";
 export type Partner = { user_id: string; email: string; display_name: string; status: PartnerStatus };
@@ -16,6 +17,7 @@ export type PartnerProfile = Partner & ProfileFields & { profile_hidden: boolean
 export type ReviewState = "pending" | "changes" | "approved" | "deleted";
 export type CommunityPost = {
   id: string; slug: string; author_id: string | null; approved: PostContent | null; pending: PostContent | null;
+  admin_author_id?: string | null;
   review_state: ReviewState; review_reason: string | null; revision: number; hidden: boolean; pinned: boolean;
   published_at: string | null; updated_at: string; reviewed_at: string | null; reviewed_by: string | null;
 };

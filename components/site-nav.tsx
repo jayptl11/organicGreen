@@ -3,7 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { ChevronDown, Menu, X } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 import { ConsultationLink } from "./consultation-dialog";
 import { HeaderCommunityAccount } from "./community-account";
 import { articleCategories, articleCategoryUrl } from "@/lib/article-categories";
@@ -26,7 +26,7 @@ const groups = {
     .map(category => ({ label: articleCategories[category], href: articleCategoryUrl(category) })),
 };
 type NavGroup = keyof typeof groups;
-const compactNavigation = "(max-width: 1000px)";
+const compactNavigation = "(max-width: 1120px)";
 
 function NavLabel({ label }: { label: string }) {
   const { pending } = useLinkStatus();
@@ -45,6 +45,7 @@ function RecruitmentLink({ onClick }: { onClick: () => void }) {
 
 export function SiteNav() {
   const path = usePathname();
+  const logoCurve = useId();
   const [open, setOpen] = useState(false);
   const [activeGroup, setActiveGroup] = useState<NavGroup | null>(null);
   const [hiddenOnScroll, setHiddenOnScroll] = useState(false);
@@ -118,41 +119,55 @@ export function SiteNav() {
     };
   }, [activeGroup, open]);
 
+  const navLinks = links.filter(([href]) => href !== "/tai-ve" && (publicSite || href !== "/")).map(([href, label]) => {
+    const current = path === href || (href !== "/" && path.startsWith(href + "/"));
+    if (href === "/san-pham" || href === "/kien-thuc") {
+      const expanded = activeGroup === href;
+      const news = href === "/kien-thuc";
+      const id = `site-submenu-${href.slice(1)}`;
+      return <div className="site-nav-group" key={href}>
+        <button className="site-nav-group-toggle" type="button" aria-expanded={expanded} aria-controls={id}
+          data-active={(!news && current) || undefined} onClick={() => setActiveGroup(expanded ? null : href)}>
+          {label}<ChevronDown size={13} aria-hidden="true" />
+        </button>
+        <div className="site-nav-submenu" id={id} hidden={!expanded}>
+          {groups[href].map(item => <Link key={item.href} href={item.href} prefetch={false} onClick={closeNavigation}>
+            <NavLabel label={item.label} />
+          </Link>)}
+        </div>
+      </div>;
+    }
+    if (href === "/tuyen-dung") return <Suspense key={href}
+      fallback={<Link className="site-nav-link" href={articleCategoryUrl("tuyen-dung")} prefetch={false} onClick={closeNavigation}>{label}</Link>}>
+      <RecruitmentLink onClick={closeNavigation} />
+    </Suspense>;
+    return <Link key={href} href={href} className="site-nav-link"
+      prefetch={hoveredPath === href && path !== href ? true : undefined}
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") setHoveredPath(href); }} onClick={closeNavigation}
+      aria-current={current ? "page" : undefined}><NavLabel label={label} /></Link>;
+  });
+
   return <header ref={header} className={"masthead" + (publicSite ? " masthead-public" : "")}
     data-scroll-hidden={publicSite && hiddenOnScroll && !open && !activeGroup ? "true" : undefined}>
     <div className="wrap header-inner">
-      <Link href="/" className={publicSite ? "brand brand-meadow-logo" : "brand"} aria-label="Organic Green, trang chủ" onClick={closeNavigation}>
-        <img src="/assets/organic-green.png" alt="Organic Green" width={161} height={38} />
+      <Link href="/" className={publicSite ? "brand brand-meadow-logo" : "brand"}
+        aria-label={publicSite ? "Nam Thành · Thức ăn chăn nuôi, trang chủ" : "Organic Green, trang chủ"} onClick={closeNavigation}>
+        {publicSite ? <>
+          <img src="/assets/home/nt-vina-outro.webp" alt="" width={280} height={170} />
+          <svg className="brand-meadow-caption" viewBox="0 0 120 30" aria-hidden="true">
+            <path id={logoCurve} d="M 7 7 Q 60 40 113 7" fill="none" />
+            <text textAnchor="middle"><textPath href={`#${logoCurve}`} startOffset="50%">THỨC ĂN CHĂN NUÔI</textPath></text>
+          </svg>
+        </> : <img src="/assets/organic-green.png" alt="Organic Green" width={161} height={38} />}
       </Link>
       <nav ref={menu} id="site-navigation" className={open ? "open" : ""} aria-label="Điều hướng chính">
-        {links.filter(([href]) => href !== "/tai-ve" && (publicSite || href !== "/")).map(([href, label]) => {
-          const current = path === href || (href !== "/" && path.startsWith(href + "/"));
-          if (href === "/san-pham" || href === "/kien-thuc") {
-            const expanded = activeGroup === href;
-            const news = href === "/kien-thuc";
-            const id = `site-submenu-${href.slice(1)}`;
-            return <div className="site-nav-group" key={href}>
-              <button className="site-nav-group-toggle" type="button" aria-expanded={expanded} aria-controls={id}
-                data-active={(!news && current) || undefined} onClick={() => setActiveGroup(expanded ? null : href)}>
-                {label}<ChevronDown size={13} aria-hidden="true" />
-              </button>
-              <div className="site-nav-submenu" id={id} hidden={!expanded}>
-                {groups[href].map(item => <Link key={item.href} href={item.href} prefetch={false} onClick={closeNavigation}>
-                  <NavLabel label={item.label} />
-                </Link>)}
-              </div>
-            </div>;
-          }
-          if (href === "/tuyen-dung") return <Suspense key={href}
-            fallback={<Link className="site-nav-link" href={articleCategoryUrl("tuyen-dung")} prefetch={false} onClick={closeNavigation}>{label}</Link>}>
-            <RecruitmentLink onClick={closeNavigation} />
-          </Suspense>;
-          return <Link key={href} href={href} className="site-nav-link"
-            prefetch={hoveredPath === href && path !== href ? true : undefined}
-            onPointerEnter={(event) => { if (event.pointerType === "mouse") setHoveredPath(href); }} onClick={closeNavigation}
-            aria-current={current ? "page" : undefined}><NavLabel label={label} /></Link>;
-        })}
-        {publicSite && <Suspense fallback={null}><HeaderCommunityAccount /></Suspense>}
+        {publicSite ? <>
+          <div className="public-nav-section">{navLinks.slice(0, 4)}</div>
+          <div className="public-nav-section">
+            {navLinks.slice(4)}
+            <Suspense fallback={null}><HeaderCommunityAccount /></Suspense>
+          </div>
+        </> : navLinks}
       </nav>
       <ConsultationLink className="button header-contact" onOpen={closeNavigation}>
         Nhận tư vấn <span aria-hidden="true">↗</span>

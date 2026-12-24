@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { casualChatReply, chatSources } from "@/lib/ai-chat";
 import { chatReplySchema, groundedReply, hasCurrentPriceEvidence, parseModelReply, type ChatReply } from "@/lib/ai-chat-evidence";
-import type { ChatMessage, ChatRecommendation } from "@/lib/ai-config";
+import type { ChatConsultationProduct, ChatMessage, ChatRecommendation } from "@/lib/ai-config";
 import { clarifyChatTurn } from "@/lib/ai-chat-follow-up";
 import { chatBuckets, maskChatIdentifiers, readChatInput, readConversation, signChatReply, signConversation, trustedChatHistory } from "@/lib/ai-chat-session";
 import type { ChatConversation } from "@/lib/ai-chat-conversation";
@@ -13,8 +13,9 @@ import { chatHistoryOwner, readChatForReply, saveChatTurn } from "@/lib/chat-his
 export const maxDuration = 30;
 const cookie = "og_ai_session";
 const privateHeaders = { "Cache-Control": "no-store" };
-const fallback = "Mình chưa tìm được nguồn đủ rõ để trả lời câu này. Bạn có thể liên hệ đội tư vấn Organic Green để hỏi thêm nhé.";
-const unavailable = "Chat đang gián đoạn. Bạn có thể liên hệ Organic Green để được tư vấn.";
+const callback = "Bạn có thể bấm Để lại thông tin để đội tư vấn gọi lại.";
+const fallback = "Mình chưa có đủ thông tin để trả lời chính xác.";
+const unavailable = "Chat đang gián đoạn. " + callback;
 const vetTopic = /\b(benh|trieu chung|tieu chay|sot|bo an|viem|dich ta|thuoc thu y|khang sinh|tiem|vac xin|vaccine|dieu tri|chua tri)\b/;
 const vetDisclaimer = "Lưu ý: Thông tin trên chỉ mang tính tham khảo, không thay thế chẩn đoán của bác sĩ thú y. Khi đàn nuôi có dấu hiệu bệnh hoặc cần dùng thuốc, bạn hãy liên hệ bác sĩ thú y hoặc đội kỹ thuật Organic Green để được hướng dẫn trực tiếp.";
 
@@ -45,15 +46,15 @@ export async function POST(request: Request) {
     if (!session) response.cookies.set(cookie, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 86400, path: "/api/chat" });
     return response;
   };
-  const reply = async (message: ChatReply, recommendations: ChatRecommendation[] = []) => {
+  const reply = async (message: ChatReply, recommendations: ChatRecommendation[] = [], consultationProduct?: ChatConsultationProduct) => {
     const { sources, needsContact } = message;
     const answer = message.answer.trim().slice(0, 1800);
     const threadId = owner ? await saveChatTurn(owner, input.threadId, { question, context: conversation,
-      reply: { role: "assistant", content: answer, sources, needsContact, recommendations } }).catch(() => {
+      reply: { role: "assistant", content: answer, sources, needsContact, recommendations, ...(consultationProduct && { consultationProduct }) } }).catch(() => {
         log("history_write_failed");
         return undefined;
       }) : undefined;
-    return json({ answer, sources, needsContact, recommendations, threadId, ...(owner && !threadId ? { historyUnavailable: true } : {}),
+    return json({ answer, sources, needsContact, recommendations, consultationProduct, threadId, ...(owner && !threadId ? { historyUnavailable: true } : {}),
       proof: signChatReply(token, question, answer), conversation: signConversation(token, conversation ?? {}),
       ...(contextReset ? { contextReset } : {}) });
   };
@@ -89,15 +90,27 @@ export async function POST(request: Request) {
     const result = await chatSources(safeQuestion, earlier, conversation, recentQuestion);
     const { direct, hints, missingFeed, recommendations, resources } = result;
     conversation = result.conversation ?? conversation;
+    const code = hints.codes.length === 1 ? hints.codes[0] : undefined;
+    const product = code && { code: code.code, slug: code.slug };
     if (direct) {
-      if (direct.needsContact) await remember(missingFeed ? "missing_feed" : "missing_data");
-      return reply(direct, recommendations);
+      if (direct.needsContact) {
+        await remember(missingFeed ? "missing_feed" : "missing_data");
+        return reply({ ...direct, answer: `${direct.answer} ${callback}` }, [], product);
+      }
+      const finishedSelection = conversation?.goal === "select" && !conversation.pending &&
+        direct.sources.some(({ href }) => href?.startsWith("/san-pham/"));
+      const answer = finishedSelection ? `${direct.answer}\n\n${callback}` : direct.answer;
+      return reply({ ...direct, answer }, finishedSelection ? [] : recommendations, product);
     }
     const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-    if (hints.intent === "price" && hints.codes.length === 1 && !hasCurrentPriceEvidence(hints, resources, today)) {
+    if (hints.intent === "price" && code && !hasCurrentPriceEvidence(hints, resources, today)) {
       await remember("missing_data");
-      return reply({ answer: `Mình chưa tìm thấy giá bán đang áp dụng cho ${hints.codes[0].code}. Bạn có thể liên hệ đội tư vấn Organic Green để nhận báo giá.`,
-        sources: [], needsContact: true });
+      return reply({ answer: `Mình chưa tìm thấy giá bán đang áp dụng cho ${code.code}. Bạn bấm Để lại thông tin để đội tư vấn gọi lại báo giá.`,
+        sources: [], needsContact: true }, [], product);
+    }
+    if (hints.intent === "price" && !hints.codes.length && /\bbao gia\b/.test(hints.key)) {
+      return reply({ answer: "Bạn bấm Để lại thông tin để đội tư vấn gọi lại báo giá. Nếu đã biết mã hoặc số lượng cần mua, bạn có thể ghi thêm trong lời nhắn.",
+        sources: [], needsContact: false });
     }
     if (hints.normalized !== safeQuestion) {
       const latest = providerMessages.at(-1)!;
@@ -105,7 +118,7 @@ export async function POST(request: Request) {
     }
     const key = decryptAIKey(settings.encrypted_key);
     if (!await takeChatModelRequest(settings.revision)) {
-      return json({ error: "Chat AI đã hết lượt hôm nay. Bạn có thể liên hệ đội tư vấn Organic Green.", needsContact: true },
+      return json({ error: "Chat AI đã hết lượt hôm nay. " + callback, needsContact: true },
         429, usageWindows().day + 86400 - Math.floor(Date.now() / 1000));
     }
     provider = settings.provider;
@@ -119,7 +132,10 @@ export async function POST(request: Request) {
         'Ví dụ khi có nguồn: {"status":"answered","answer":"Câu trả lời","field":"question","evidence":[{"id":1,"quote":"đoạn trích nguyên văn"}]}. ' +
         'Ví dụ khi thiếu mã: {"status":"clarify","answer":"","field":"code","evidence":[]}. Các giá trị field là animal, stage, code hoặc question. ' +
         "Với answered, nêu tối đa 3 nguồn phù hợp. Quote phải nguyên văn và đủ để chứng minh kết luận, nhất là con số, đơn vị, mã sản phẩm và thời điểm. Khi trích mã hoặc giá trị, giữ cả cụm chữ giải thích ý nghĩa của nó. " +
-        "Trong answer, trả lời phần có dẫn chứng trước. Chỉ hỏi tiếp khi câu hỏi đó giúp giải quyết yêu cầu đang nói. Không gợi ý bài viết hoặc đường dẫn thuộc mục Kiến thức. " +
+        "Trong answer, đi thẳng vào điều khách hỏi. Ưu tiên tối đa hai câu ngắn hoặc ba ý ngắn nếu cần liệt kê. " +
+        "Nếu thật sự thiếu thông tin từ khách để chọn sản phẩm, dùng clarify cho đúng một chi tiết quyết định. Không thêm câu hỏi chung chung cuối câu trả lời. " +
+        "Nếu khách cần báo giá, đặt hàng hoặc tư vấn riêng mà dữ liệu chưa đủ, dùng contact để giao diện dẫn khách sang form. Không yêu cầu họ tên, số điện thoại hoặc email trong tin nhắn. " +
+        "Không gợi ý bài viết hoặc đường dẫn thuộc mục Kiến thức. " +
         "Tiếp nối lượt khách vừa nói và trả lời phần mới họ đang hỏi. Nếu khách bổ sung tuổi, cân nặng, giai đoạn hoặc chỉ vào một mã trong các gợi ý, dùng thông tin đã có và đừng nhắc lại cả danh sách. " +
         "Nếu khách chuyển chủ đề, dùng chủ đề mới. Diễn đạt như người đang tư vấn, xưng mình và gọi bạn. Tránh mở đầu bằng lời chào lặp lại hoặc nhắc tên tài liệu khi khách chỉ hỏi nội dung. " +
         "Nếu thiếu một chi tiết thực sự cần của khách, dùng clarify và chọn field. Nếu thiếu nguồn hoặc nguồn mâu thuẫn, dùng contact. Khi clarify hoặc contact, để answer rỗng và evidence rỗng. " +
@@ -155,17 +171,16 @@ export async function POST(request: Request) {
       const checked = groundedReply(parsed, hints, resources, today);
       if (checked) {
         const needsVetNote = vetTopic.test(hints.key) && !/bác sĩ thú y/i.test(checked.answer);
-        return reply(needsVetNote ? { ...checked, answer: `${checked.answer}\n\n${vetDisclaimer}` } : checked, recommendations);
+        return reply(needsVetNote ? { ...checked, answer: `${checked.answer}\n\n${vetDisclaimer}` } : checked, recommendations, product);
       }
       log("bad_evidence");
     } else if (!parsed) log("invalid_reply");
     await remember(missingFeed ? "missing_feed" : parsed?.status === "answered" ? "bad_evidence" : parsed ? "missing_data" : "invalid_reply");
-    const code = hints.codes.length === 1 ? hints.codes[0] : undefined;
     const answer = missingFeed ?? (hints.intent === "directions" && code
-      ? `Mình chưa tìm thấy hướng dẫn đủ rõ về cách dùng mã ${code.code}. Bạn có thể hỏi đội tư vấn Organic Green để được hướng dẫn theo đàn nuôi của mình.`
+      ? `Mình chưa có đủ hướng dẫn để tư vấn cách dùng mã ${code.code} cho đàn của bạn.`
       : fallback);
-    return reply({ answer, sources: code && hints.intent === "directions" ?
-      [{ title: `Xem thông tin mã ${code.code}`, href: `/san-pham/${code.slug}` }] : [], needsContact: true }, recommendations);
+    return reply({ answer: `${answer} ${callback}`, sources: code && hints.intent === "directions" ?
+      [{ title: `Xem thông tin mã ${code.code}`, href: `/san-pham/${code.slug}` }] : [], needsContact: true }, [], product);
   } catch (error) {
     log(error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "unavailable",
       error instanceof AIProviderError ? error.status : undefined);

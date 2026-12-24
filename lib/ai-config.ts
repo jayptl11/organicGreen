@@ -15,6 +15,7 @@ export type AISettingsView = AIConfiguration & ReviewAssignments & {
 };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { title: string; href?: string };
+export type ChatConsultationProduct = { code: string; slug: string };
 export type ChatRecommendation = { title: string; href: string; section: "community" };
 export type ChatPhone = { number: string; href: string };
 export const aiDocumentMaxBytes = 5_000_000;

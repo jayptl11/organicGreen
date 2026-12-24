@@ -3,20 +3,22 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight, CircleCheck, History, Phone, Send } from "lucide-react";
-import { Fragment, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { requestConsultation } from "@/app/actions";
 import { ConsultationLink } from "./consultation-dialog";
-import type { PublicChatContacts } from "@/lib/chat-privacy";
-import type { ChatPhone, ChatRecommendation, ChatSource } from "@/lib/ai-config";
+import { maskChatIdentifiers, type PublicChatContacts } from "@/lib/chat-privacy";
+import type { ChatConsultationProduct, ChatPhone, ChatRecommendation, ChatSource } from "@/lib/ai-config";
 import { clearTabChat, readTabChat, saveTabChat, type ChatDisplayMessage } from "@/lib/chat-tab-storage";
 import type { ChatHistoryDetail, ChatHistoryPage } from "@/lib/chat-history";
 import { dateInVietnam } from "@/lib/catalog";
 
-function ChatConsultation({ submission, onClose }: { submission: string; onClose: () => void }) {
+type ConsultationDraft = { submission: string; product?: ChatConsultationProduct; message: string };
+
+function ChatConsultation({ draft, onClose }: { draft: ConsultationDraft; onClose: () => void }) {
   const [result, action, pending] = useActionState(requestConsultation, {});
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(draft.message);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => { title.current?.focus({ preventScroll: true }); }, [result.success]);
   const back = <button type="button" className="ai-chat-consult-back" onClick={onClose} disabled={pending}>
@@ -36,11 +38,15 @@ function ChatConsultation({ submission, onClose }: { submission: string; onClose
     <div className="ai-chat-consult-heading">
       <span className="ai-chat-consult-icon"><Phone size={19} aria-hidden="true" /></span>
       <div>
-        <h2 id="ai-chat-consult-title" ref={title} tabIndex={-1}>Để lại số điện thoại</h2>
+        <h2 id="ai-chat-consult-title" ref={title} tabIndex={-1}>Để lại thông tin tư vấn</h2>
         <small>Đội tư vấn Organic Green sẽ gọi lại cho bạn.</small>
       </div>
     </div>
-    <input type="hidden" name="submission" value={submission} />
+    <input type="hidden" name="submission" value={draft.submission} />
+    {draft.product && <>
+      <input type="hidden" name="product_slug" value={draft.product.slug} />
+      <div className="ai-chat-consult-product">Sản phẩm quan tâm <strong>{draft.product.code}</strong></div>
+    </>}
     <label className="trap" aria-hidden="true">Website công ty<input name="company_site" tabIndex={-1} autoComplete="off" /></label>
     <div className="ai-chat-consult-fields">
       <label>Họ tên<input name="name" required autoComplete="name" placeholder="Nhập họ tên" maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
@@ -72,9 +78,9 @@ function newSubmissionId() {
   });
 }
 
-export function AISupportChat({ open, enabled = true, welcome, phones, zalo, messenger, publicContacts, onNavigate, children }: {
+export function AISupportChat({ open, enabled = true, welcome, phones, zalo, messenger, publicContacts, onNavigate }: {
   open: boolean; enabled?: boolean; welcome: string; phones: ChatPhone[]; zalo: string; messenger: string; publicContacts: PublicChatContacts;
-  onNavigate?: () => void; children: ReactNode;
+  onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const [messages, setMessages] = useState<ChatDisplayMessage[]>([]);
@@ -90,7 +96,9 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
   const [pending, setPending] = useState(false);
   const [outgoingMessage, setOutgoingMessage] = useState("");
   const [error, setError] = useState("");
-  const [consultation, setConsultation] = useState<string | null>(null);
+  const [consultation, setConsultation] = useState<ConsultationDraft | null>(null);
+  const consultationButton = useRef<HTMLButtonElement>(null);
+  const restoreConsultationFocus = useRef(false);
   const busy = useRef(false);
   const transcript = useRef<HTMLDivElement>(null);
   const activeRequest = useRef<AbortController | null>(null);
@@ -100,6 +108,14 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
   const activePath = useRef<string | null>(null);
   const session = useRef<{ threadId?: string; fresh?: boolean; conversation?: string; expires?: number }>({});
   const restored = readyPath === pathname;
+  const latestReply = restored ? messages.at(-1) : undefined;
+
+  useEffect(() => {
+    if (!consultation && restored && restoreConsultationFocus.current) {
+      restoreConsultationFocus.current = false;
+      consultationButton.current?.focus({ preventScroll: true });
+    }
+  }, [consultation, restored]);
 
   useEffect(() => {
     if (!open) {
@@ -208,12 +224,13 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
         signal: controller.signal, body: JSON.stringify({ conversation: session.current.conversation, threadId: session.current.threadId,
           messages: history.map(({ role, content: text, proof }) => ({ role, content: text, proof })) }) });
       const data = await response.json().catch(() => ({})) as { answer?: string; sources?: ChatSource[]; recommendations?: ChatRecommendation[];
-        error?: string; needsContact?: boolean; proof?: string; conversation?: string; contextReset?: boolean; threadId?: string; historyUnavailable?: boolean };
+        error?: string; needsContact?: boolean; proof?: string; conversation?: string; contextReset?: boolean; threadId?: string; historyUnavailable?: boolean;
+        consultationProduct?: ChatConsultationProduct };
       if (!response.ok || !data.answer) throw new Error(data.error || "Chưa nhận được phản hồi.");
       if (controller.signal.aborted) return;
       const recommendations = data.recommendations?.filter(({ href }) => href.startsWith("/cong-dong/bai-viet/"));
       const reply: ChatDisplayMessage = { role: "assistant", content: data.answer, sources: data.sources, recommendations,
-        needsContact: data.needsContact, proof: data.proof };
+        needsContact: data.needsContact, proof: data.proof, consultationProduct: data.consultationProduct };
       const next = [...(data.contextReset ? [] : previous), { role: "user" as const, content }, reply];
       setMessages(signedIn || data.threadId ? next : next.slice(-24));
       if (data.threadId) {
@@ -300,18 +317,29 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
     });
   }
 
-  const contactLinks = <div className="ai-chat-contact-links" role="group" aria-label="Liên hệ tư vấn">
-    {phones.length > 0 && <div className="ai-chat-contact-phones">
-      <Phone size={15} aria-hidden="true" />
-      {phones.map(({ number, href }, index) => <a key={`${href}-${index}`} href={href} aria-label={`Gọi ${number}`}>{number}</a>)}
-    </div>}
-    {zalo && <a href={zalo} target="_blank" rel="noopener noreferrer">Nhắn Zalo</a>}
-    {messenger && <a href={messenger} target="_blank" rel="noopener noreferrer">Nhắn Messenger</a>}
-    <button type="button" className="ai-chat-request-button" onClick={() => setConsultation(newSubmissionId())}>Để lại số điện thoại</button>
-  </div>;
+  function openConsultation() {
+    const question = restored ? messages.findLast(message => message.role === "user")?.content : undefined;
+    const note = maskChatIdentifiers(question ?? "").replace(/\[(?:số điện thoại|email|đường dẫn|thông tin riêng)\]/gu, "").trim().slice(0, 400);
+    setConsultation({ submission: newSubmissionId(), product: latestReply?.consultationProduct, message: note });
+  }
+
+  const contactLinks = (phones.length > 0 || zalo || messenger) ? <details className="ai-chat-other-contacts">
+    <summary>Cách liên hệ khác</summary>
+    <div className="ai-chat-contact-links" role="group" aria-label="Liên hệ tư vấn">
+      {phones.length > 0 && <div className="ai-chat-contact-phones">
+        <Phone size={15} aria-hidden="true" />
+        {phones.map(({ number, href }, index) => <a key={`${href}-${index}`} href={href} aria-label={`Gọi ${number}`}>{number}</a>)}
+      </div>}
+      {zalo && <a href={zalo} target="_blank" rel="noopener noreferrer">Nhắn Zalo</a>}
+      {messenger && <a href={messenger} target="_blank" rel="noopener noreferrer">Nhắn Messenger</a>}
+    </div>
+  </details> : null;
 
   if (restored && consultation) return <div className="ai-chat ai-chat-consult-view">
-    <ChatConsultation submission={consultation} onClose={() => setConsultation(null)} />
+    <ChatConsultation draft={consultation} onClose={() => {
+      restoreConsultationFocus.current = true;
+      setConsultation(null);
+    }} />
   </div>;
 
   return <div className="ai-chat">
@@ -340,8 +368,7 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
       {restored && before !== undefined && <button className="ai-chat-restart" type="button" disabled={pending || historyPending} onClick={loadOlder}>
         {historyPending ? "Đang tải…" : "Xem tin nhắn cũ"}
       </button>}
-      {restored && messages.map((message, index) => <Fragment key={index}>
-        <div className={`ai-chat-message ${message.role}`}>
+      {restored && messages.map((message, index) => <div key={index} className={`ai-chat-message ${message.role}`}>
           <p>{message.content}</p>
           {message.sources?.length ? <ul aria-label="Nguồn tham khảo">{message.sources.map((source, sourceIndex) => <li key={sourceIndex}>
             {source.href && /mở form|gửi yêu cầu tư vấn/i.test(source.title) ?
@@ -359,23 +386,24 @@ export function AISupportChat({ open, enabled = true, welcome, phones, zalo, mes
               <Link href={href} onClick={onNavigate}>{title}</Link>
             </li>)}</ul>
           </div> : null}
-        </div>
-        {message.needsContact && contactLinks}
-      </Fragment>)}
+      </div>)}
       {restored && outgoingMessage && <div className="ai-chat-message user"><p>{outgoingMessage}</p></div>}
       {restored && pending && <p className="dim" role="status">Đang trả lời…</p>}
       {restored && historyError && <p className="dim" role="status">{historyError}</p>}
-      {restored && error && <>
-        <p className="dim" role="alert">{error}</p>
-        {contactLinks}
-      </>}
+      {restored && error && <p className="dim" role="alert">{error}</p>}
+      {restored && (error || (!pending && latestReply?.needsContact)) && contactLinks}
     </div>
     {enabled && <form className="ai-chat-compose" onSubmit={send}>
       <label className="skip-visual" htmlFor="ai-chat-question">Câu hỏi tư vấn</label>
       <input id="ai-chat-question" value={restored ? input : ""} disabled={!restored} onChange={(event) => setInput(event.target.value)} maxLength={1000} placeholder="Nhập câu hỏi của bạn…" />
       <button className="button" type="submit" aria-label="Gửi câu hỏi" disabled={!restored || pending || historyPending || !input.trim()}><Send size={18} aria-hidden="true" /></button>
     </form>}
-    {children}
+    <div className="floating-chat-links">
+      <button ref={consultationButton} className="button ai-chat-consult-cta" type="button" disabled={!restored} onClick={openConsultation}>
+        <Phone size={15} aria-hidden="true" /> Để lại thông tin
+      </button>
+      <Link className="button outline" href="/san-pham" onClick={onNavigate}>Xem sản phẩm</Link>
+    </div>
     </>}
   </div>;
 }

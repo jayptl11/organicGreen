@@ -1,8 +1,9 @@
-import type { ChatMessage, ChatRecommendation, ChatSource } from "./ai-config";
+import type { ChatConsultationProduct, ChatMessage, ChatRecommendation, ChatSource } from "./ai-config";
 import { contactDigits, maskChatIdentifiers, type PublicChatContacts } from "./chat-privacy";
 
 export type ChatDisplayMessage = ChatMessage & {
   sources?: ChatSource[]; recommendations?: ChatRecommendation[]; needsContact?: boolean; proof?: string;
+  consultationProduct?: ChatConsultationProduct;
 };
 
 const lifespan = 86_400_000;
@@ -26,11 +27,15 @@ function safeSourceHref(value?: string, contacts?: PublicChatContacts) {
 export function cleanChatMessage(message: ChatDisplayMessage, publicContacts?: PublicChatContacts): ChatDisplayMessage {
   const contacts = message.role === "assistant" ? publicContacts : undefined;
   const content = maskChatIdentifiers(message.content, contacts);
+  const product = message.consultationProduct;
   return {
     role: message.role,
     content,
     proof: content === message.content ? message.proof : undefined,
     needsContact: message.needsContact === true,
+    consultationProduct: message.role === "assistant" && typeof product?.code === "string" && product.code.length <= 80 &&
+      maskChatIdentifiers(product.code) === product.code && typeof product.slug === "string" &&
+      product.slug.length <= 160 && safeRelativePath(`/san-pham/${product.slug}`) ? product : undefined,
     sources: message.sources?.slice(0, 8).map(({ title, href }) => ({
       title: maskChatIdentifiers(title, contacts),
       href: safeSourceHref(href, contacts) ? href : undefined,

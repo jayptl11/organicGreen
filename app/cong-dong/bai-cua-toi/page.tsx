@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { partnerLogoutAction } from "@/app/community-actions";
 import { DeleteOwnPostForm } from "@/components/community-forms";
 import { PublicMasthead } from "@/components/public";
 import { AIReviewRefresh } from "@/components/ai-review-refresh";
 import { AIReviewResult } from "@/components/ai-review-result";
-import { requireCommunityProfile } from "@/lib/community-auth";
+import { communityMemberSession, requireCommunityProfile } from "@/lib/community-auth";
 import { partnerPosts } from "@/lib/community-data";
 import { aiReviews } from "@/lib/ai-moderation";
 import { postLabel, postPath, reviewLabels, topics } from "@/lib/community";
@@ -22,6 +23,7 @@ const filters = [
 ] as const;
 
 export default async function MyPosts({ searchParams }: { searchParams: Promise<Query> }) {
+  if ((await communityMemberSession())?.admin) redirect("/quan-tri/kiem-duyet?muc=tat-ca");
   const partner = await requireCommunityProfile();
   const [posts, query] = await Promise.all([partnerPosts(partner.user_id), searchParams]);
   const filter = param(query, "trangthai");

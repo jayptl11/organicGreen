@@ -66,6 +66,9 @@ function db() {
   if (!database.prepare("pragma table_info(comments)").all().some(({ name }) => name === "revision")) {
     database.exec("alter table comments add column revision integer not null default 0");
   }
+  if (!database.prepare("pragma table_info(posts)").all().some(({ name }) => name === "admin_author_id")) {
+    database.exec("alter table posts add column admin_author_id text");
+  }
   database.exec("create index if not exists comments_replies on comments(parent_id, status, created_at desc, id)");
   database.prepare(`insert into partners (user_id, email, display_name, status)
     values (?, ?, 'Đối tác minh họa', 'active') on conflict (user_id) do nothing`).run(demoPartner, demoPartnerEmail);
@@ -289,6 +292,19 @@ export function localSaveGeneratedPost(id: string, slug: string, content: PostCo
   db().prepare(`insert or ignore into posts(id,author_id,slug,approved,pending,review_state,published_at,updated_at) values(?,?,?,?,?,?,?,?)`)
     .run(id, "organic-green-ai", slug, publish ? JSON.stringify(content) : null, publish ? null : JSON.stringify(content),
       publish ? "approved" : "pending", publish ? now() : null, now());
+}
+
+export function localSaveAdminPost(id: string, author: string, slug: string, content: PostContent, revision: number) {
+  const time = now();
+  const body = JSON.stringify(content);
+  if (!revision) {
+    db().prepare(`insert into posts(id,author_id,admin_author_id,slug,approved,review_state,published_at,updated_at,reviewed_at,reviewed_by)
+      values(?,'organic-green-admin',?,?,?,'approved',?,?,?,?)`).run(id, author, slug, body, time, time, time, author);
+    return true;
+  }
+  return Boolean(db().prepare(`update posts set approved=?,pending=null,review_state='approved',review_reason=null,revision=revision+1,
+    updated_at=?,reviewed_at=?,reviewed_by=? where id=? and admin_author_id is not null and revision=? and review_state<>'deleted'`)
+    .run(body, time, time, author, id, revision).changes);
 }
 
 export function localEditGeneratedPost(id: string, revision: number, title: string, body: string) {

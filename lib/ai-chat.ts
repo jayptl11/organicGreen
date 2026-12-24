@@ -36,7 +36,7 @@ export function casualChatReply(question: string) {
     return "Rất vui được hỗ trợ bạn!";
   }
   if (/^(xin chao|chao|hello|hi|hey|ban oi|chao buoi (sang|trua|chieu|toi))$/.test(message)) {
-    return "Chào bạn! Bạn muốn tìm thức ăn cho vật nuôi nào, hay đang quan tâm một mã sản phẩm?";
+    return "Chào bạn! Bạn muốn hỏi về sản phẩm nào hoặc cần đội tư vấn gọi lại?";
   }
   if (/^(tam biet|bye|bye bye|hen gap lai)$/.test(message)) return "Hẹn gặp lại bạn nhé!";
   if (/^(ok|oke|oki|okay|vang|da|duoc roi|dc roi|ro roi|(minh |toi )?hieu roi)$/.test(message) || (!message && /[👍🙏]/u.test(question))) {
@@ -44,6 +44,18 @@ export function casualChatReply(question: string) {
   }
   if (/^(ban la ai|ban (co the )?(lam|giup( duoc)?) (gi|j))$/.test(message)) {
     return "Mình là trợ lý Organic Green. Mình có thể giúp bạn tra mã sản phẩm, tìm thức ăn theo giai đoạn nuôi và tìm cách liên hệ với đội tư vấn.";
+  }
+}
+
+function consultationRequest(question: string, key: string) {
+  if (/^\[số điện thoại\][.!?]*$/u.test(question) ||
+    /\b(?:goi lai|lien he lai|tu van truc tiep|de lai (?:so dien thoai|thong tin)|gui yeu cau tu van|(?:mo|gui|xin) (?:cai )?form(?: tu van)?)\b/.test(key) ||
+    /^(?:(?:em|minh|toi|anh|chi) )?(?:muon |can |xin )?(?:(?:nhan )?tu van|form tu van)(?: giup(?: em|minh|toi)?| a| nhe| nha)?$/.test(key)) {
+    return "Bạn bấm Để lại thông tin và điền họ tên, số điện thoại trong form. Đội tư vấn sẽ gọi lại cho bạn.";
+  }
+  if (/\b(?:muon mua|can mua|dat mua|muon dat hang|dat \d+ bao)\b/.test(key) &&
+    !/\b(?:o dau|tai dau|nhu the nao|the nao|bao nhieu|co the|khong|nhung)\b/.test(key)) {
+    return "Bạn bấm Để lại thông tin. Đội tư vấn sẽ gọi lại để xác nhận sản phẩm, số lượng và cách nhận hàng.";
   }
 }
 
@@ -82,8 +94,15 @@ export async function chatSources(question: string, previous: string[], conversa
   const missingAnimal = hints.codes.length ? undefined : hints.missingAnimal ??
     ((isList || select) && hints.species && !feedFor(hints.species, products).length ? hints.species.label : undefined);
   const missingFeed = missingAnimal
-    ? `Danh mục đang công khai của Organic Green hiện chưa có sản phẩm thức ăn cho ${missingAnimal}. Bạn có thể liên hệ đội tư vấn để hỏi thêm nhé.`
+    ? `Danh mục đang công khai của Organic Green hiện chưa có sản phẩm thức ăn cho ${missingAnimal}.`
     : undefined;
+  const request = consultationRequest(question, hints.key);
+  if (request && !missingFeed && (hints.intent !== "price" || /\b(?:goi lai|lien he lai)\b/.test(hints.key))) {
+    const product = products.find(item => item.code === state.code);
+    return { direct: { answer: request, sources: [], needsContact: false },
+      hints: !hints.codes.length && product ? { ...hints, codes: [product] } : hints,
+      conversation: state, resources: [], recommendations: [] };
+  }
   const query = tokens(hints.context);
   const articles = chatCommunityRecommendations(hints, query);
   const early = async (direct: ChatReply): Promise<ChatSearch> => ({ direct, hints, conversation: state, missingFeed, resources: [], recommendations: await articles });

@@ -67,7 +67,7 @@
 }
 
 html:has(.masthead-public) {
-  --public-header-bar: clamp(50px, 7.4svh, 62px);
+  --public-header-bar: clamp(64px, 9svh, 72px);
   --public-header-grass: clamp(12px, 2.6svh, 24px);
   scroll-padding-top: calc(var(--public-header-bar) + var(--public-header-grass) + 14px);
 }
@@ -83,14 +83,29 @@ html:has(.masthead-public) {
 @media (prefers-reduced-motion: no-preference) {
   .masthead-public { transition: transform 220ms ease; }
 }
-.masthead-public .header-inner { height: var(--public-header-bar); padding-bottom: 3px; }
+.masthead-public .header-inner { position: relative; height: var(--public-header-bar); padding-bottom: 3px; }
 
-.brand-meadow-logo { position: relative; z-index: 2; }
-.masthead-public .brand-meadow-logo > img { width: clamp(130px, min(12vw, 24svh), 164px); }
+.brand-meadow-logo {
+  position: absolute; inset-inline-start: 50%; top: 50%; z-index: 5; transform: translate(-50%, -50%);
+  display: grid; justify-items: center; width: 112px; padding-block-end: 2px;
+}
+.masthead-public .brand-meadow-logo > img { display: block; width: 79px; height: auto; }
+.brand-meadow-caption { display: block; width: 100%; height: auto; margin-top: -10px; overflow: visible; }
+.brand-meadow-caption text { fill: var(--deep); font: 800 10px "Be Vietnam Pro", "Segoe UI", sans-serif; letter-spacing: .42px; }
 .masthead-public .header-inner > :is(.header-contact, .menu-toggle) { position: relative; z-index: 4; }
 .masthead-public .header-inner > nav { z-index: 4; }
 @media (min-width: 1121px) {
-  .masthead-public .header-inner > nav { position: relative; gap: clamp(4px, .9vw, 12px); font-size: clamp(.84rem, 1.15vw, .93rem); }
+  .masthead-public .header-inner > nav {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 118px;
+    width: 100%; font-size: clamp(.84rem, 1.15vw, .93rem);
+  }
+  .public-nav-section { display: flex; align-items: center; gap: clamp(2px, .58vw, 10px); min-width: 0; }
+  .public-nav-section:first-child { justify-content: flex-end; }
+  .public-nav-section:last-child { padding-inline-end: 118px; }
+  .public-nav-section .community-account { min-width: 0; }
+  .public-nav-section .community-account summary > span:last-child {
+    display: block; max-width: clamp(58px, 7vw, 105px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .masthead-public .header-inner > nav :is(.site-nav-link, .site-nav-group-toggle) {
     min-height: 36px;
     padding-inline: 11px;
@@ -104,7 +119,14 @@ html:has(.masthead-public) {
     font-weight: 700;
   }
   .masthead-public .header-inner > nav a[aria-current]::after { content: none; }
-  .masthead-public .header-inner > .header-contact { min-height: 40px; padding: 7px 17px; }
+  .masthead-public .header-inner > .header-contact {
+    position: absolute; inset-inline-end: 0; min-height: 40px; padding: 7px 12px; font-size: .84rem; white-space: nowrap;
+  }
+}
+@media (min-width: 1121px) and (max-width: 1279px) {
+  .public-nav-section .community-account summary > span:last-child {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
 }
 .brand-meadow {
   --meadow-lap: 26s;
@@ -997,7 +1019,7 @@ label.field:has(:required)::before { content: "*"; position: absolute; inset-blo
 @media (prefers-reduced-motion: reduce) { .route-skeleton-heading, .route-skeleton span { animation: none; } }
 @media (min-width: 1001px) and (max-width: 1180px) {
   .masthead .header-inner { column-gap: 10px; }
-  .masthead #site-navigation { gap: 0; }
+  .masthead:not(.masthead-public) #site-navigation { gap: 0; }
   .masthead #site-navigation :is(.site-nav-link, .site-nav-group-toggle) { padding-inline: 6px; font-size: .78rem; }
 }
 @media (max-width: 767px) {
@@ -1076,11 +1098,17 @@ label.field:has(:required)::before { content: "*"; position: absolute; inset-blo
   .header-contact { padding-inline: 12px; font-size: .83rem; white-space: nowrap; }
 }
 
-@media (max-width: 1000px) {
-  html:has(.masthead-public) { --public-header-bar: clamp(50px, 8.4svh, 56px); --public-header-grass: clamp(12px, 2.8svh, 20px); }
-  .masthead-public .brand-meadow-logo { flex-shrink: 1; min-width: 0; }
-  .masthead-public .brand-meadow-logo > img { width: clamp(122px, min(37vw, 27svh), 150px); }
-  .masthead-public .header-contact { min-height: 40px; padding: 7px 14px; font-size: .82rem; }
+@media (max-width: 1120px) {
+  html:has(.masthead-public) { --public-header-bar: clamp(61px, 8.7svh, 67px); --public-header-grass: clamp(12px, 2.8svh, 20px); }
+  .masthead-public .brand-meadow-logo { width: 104px; }
+  .masthead-public .brand-meadow-logo > img { width: 74px; }
+  .masthead-public .header-contact { margin-left: 0; min-height: 40px; padding: 7px clamp(7px, 3vw, 14px); font-size: .8rem; }
+  .public-nav-section { display: grid; gap: 1px; }
+}
+@media (max-width: 360px) {
+  .masthead-public .brand-meadow-logo { width: 94px; }
+  .masthead-public .brand-meadow-logo > img { width: 68px; }
+  .masthead-public .header-contact { padding-inline: 8px; font-size: .76rem; }
 }
 
 @media (max-width: 900px) {

@@ -129,7 +129,7 @@ export function feedAnswer(state: ChatConversation, products: Product[], browse:
     state.pending = field;
     state.offered = undefined;
     return { answer: `Mình chưa đối chiếu được mã phù hợp với dữ kiện của đàn ${species.label}.${field ?
-      ` ${askChatField(field, state)}` : " Bạn có thể nhờ đội tư vấn đối chiếu nhãn và giai đoạn nuôi."}`,
+      ` ${askChatField(field, state)}` : ""}`,
     sources: [catalog], needsContact: !field };
   }
 

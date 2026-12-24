@@ -2,9 +2,10 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
-import { submitPostAction } from "@/app/community-actions";
+import { publishAdminCommunityPostAction, submitPostAction } from "@/app/community-actions";
 import { communityTitleLimit, postImagePath, topics, type PostContent } from "@/lib/community";
 import { CommunityVideoUpload, useObjectUrl } from "./community-video-upload";
+import { useAdminUnsavedChanges } from "./admin-navigation";
 
 const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const maxPhotoBytes = 2 * 1024 * 1024;
@@ -47,8 +48,11 @@ function ComposerPhoto({ file, src, index, remove }: { file?: File; src?: string
   </div>;
 }
 
-export function PostEditor({ id: initialId, revision, initial }: { id: string; revision: number; initial: PostContent | null }) {
-  const [state, action, pending] = useActionState(submitPostAction, {});
+export function PostEditor({ id: initialId, revision, initial, official = false }: {
+  id: string; revision: number; initial: PostContent | null; official?: boolean;
+}) {
+  const [state, action, pending] = useActionState(official ? publishAdminCommunityPostAction : submitPostAction, {});
+  const [ready, setReady] = useState(false);
   const [draftId] = useState(initialId);
   const id = revision ? initialId : draftId;
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -64,14 +68,17 @@ export function PostEditor({ id: initialId, revision, initial }: { id: string; r
   const hasContent = Boolean(body.trim() || totalPhotos || video.file || video.keepLink);
   const isDirty = title !== (initial?.title ?? "") || body !== (initial?.body || "") ||
     topic !== (initial?.topic || "nhat-ky") || images.length > 0 ||
-    retained.length !== (initial?.images.length ?? 0) || video.file !== (initial?.video_file || "");
+    retained.length !== (initial?.images.length ?? 0) || video.file !== (initial?.video_file || "") ||
+    video.keepLink !== Boolean(initial?.video);
+  useAdminUnsavedChanges(official && (isDirty || pending || video.busy || optimizingImages));
 
+  useEffect(() => { setReady(true); }, []);
   useEffect(() => {
-    if (!isDirty || pending) return;
+    if (official || !isDirty || pending) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [isDirty, pending]);
+  }, [isDirty, official, pending]);
 
   async function onPickImages(picked: File[]) {
     if (!picked.length) return;
@@ -100,9 +107,9 @@ export function PostEditor({ id: initialId, revision, initial }: { id: string; r
     }
   }
 
-  return <form className="form community-form composer-form" onSubmit={(event) => {
+  return <form method="post" className="form community-form composer-form" onSubmit={(event) => {
     event.preventDefault();
-    if (pending || optimizingImages || video.busy || !hasContent) return;
+    if (!ready || pending || optimizingImages || video.busy || !hasContent) return;
     const data = new FormData(event.currentTarget);
     for (const file of retained) data.append("keep_image", file);
     for (const item of images) data.append("images", item.file);
@@ -140,21 +147,22 @@ export function PostEditor({ id: initialId, revision, initial }: { id: string; r
             void onPickImages(picked);
           }} />
       </label>
-      <CommunityVideoUpload id={id} revision={revision} initialFile={initial?.video_file} initialLink={initial?.video}
+      <CommunityVideoUpload id={id} revision={revision} initialFile={initial?.video_file} initialLink={initial?.video} official={official}
         onChange={(file, busy, keepLink, failed = false) => setVideo({ file, busy, keepLink, failed })} />
     </div>
     <p className="dim composer-media-hint">Ảnh JPG, PNG, WebP: tối đa 3 ảnh (tự nén nhẹ nếu ảnh lớn). Video MP4: tối đa 50 MB.</p>
     {imageError && <p role="alert" className="form-message error-message">{imageError}</p>}
     {video.failed && <p role="alert" className="form-message error-message">Video chưa tải xong — hãy bấm “Tải lại” hoặc “Gỡ video” để gửi bài.</p>}
-    {!hasContent && title.trim().length > 0 && <p className="dim">Thêm nội dung, ảnh hoặc video trước khi gửi duyệt.</p>}
+    {!hasContent && title.trim().length > 0 && <p className="dim">Thêm nội dung, ảnh hoặc video trước khi {official ? "đăng bài" : "gửi duyệt"}.</p>}
     {state.error && <p className="form-message error-message" role="alert">{state.error}</p>}
     {state.message && <p className="form-message success-message" role="status">{state.message}</p>}
     <div className="composer-actions">
       <label className="field">Chủ đề<select name="topic" value={topic} onChange={(event) => setTopic(event.target.value as PostContent["topic"])}>
         {Object.entries(topics).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
       </select></label>
-      <button className="button" disabled={pending || optimizingImages || video.busy || !hasContent}>
-        {pending ? "Đang gửi…" : video.busy && !video.failed ? "Đang tải video…" : "Gửi duyệt"}
+      <button className="button" disabled={!ready || pending || optimizingImages || video.busy || !hasContent}>
+        {pending ? (official ? "Đang lưu…" : "Đang gửi…") : video.busy && !video.failed ? "Đang tải video…" :
+          official ? (revision ? "Lưu thay đổi" : "Đăng công khai") : "Gửi duyệt"}
       </button>
     </div>
   </form>;

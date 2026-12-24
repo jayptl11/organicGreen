@@ -58,6 +58,37 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 
 describe("Organic Green conversations", () => {
+  it.each(["Cho mình đặt mua 1101S", "Em muốn mua 1101S", "Bên mình gọi lại giúp em", "Em cần tư vấn", "Cho xin form tư vấn",
+    "Cho mình xin báo giá", "0987000000"])(
+    "guides a customer to the consultation form when they say %s", async question => {
+      const { send } = visitor();
+      const reply = await send(question);
+      expect(reply.answer).toContain("bấm Để lại thông tin");
+      expect(reply.sources).toEqual([]);
+      expect(askAI).not.toHaveBeenCalled();
+    });
+
+  it("keeps one useful clarification and passes the chosen code to the quote form", async () => {
+    const { send } = visitor();
+    const needsWeight = await send("Heo 30 ngày tuổi");
+    expect(needsWeight.answer).toContain("nặng khoảng bao nhiêu kg");
+    expect(needsWeight.answer).not.toContain("Để lại thông tin");
+    await send("Tầm 10 kg");
+    const quote = await send("Giá mã thứ hai bao nhiêu?");
+    expect(quote).toMatchObject({ needsContact: true, consultationProduct: { code: "1101S", slug: "1101s" } });
+    expect(quote.answer).toContain("bấm Để lại thông tin");
+    expect(askAI).not.toHaveBeenCalled();
+  });
+
+  it("gives the hotline directly when the customer asks for it", async () => {
+    const { send } = visitor();
+    const reply = await send("Cho mình xin số điện thoại tư vấn");
+    expect(reply.answer).toContain("Hotline");
+    expect(reply.answer).not.toContain("Để lại thông tin");
+    expect(reply.sources?.some(({ href }) => href?.startsWith("tel:"))).toBe(true);
+    expect(askAI).not.toHaveBeenCalled();
+  });
+
   it.each(["có các thức ăn nào cho lợn", "Có các sản phẩm nào cho lợn", "ben minh co cac loai cam nao cho lon", "có thức ăn cho lơn k"])(
     "lists the products for %s, then uses both age and weight to select", async question => {
       const { send } = visitor();

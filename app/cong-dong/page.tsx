@@ -6,7 +6,7 @@ import { CommunityAccount } from "@/components/community-account";
 import { CommunityComposer } from "@/components/community-composer";
 import { PublicMasthead } from "@/components/public";
 import { PublicPostCard } from "@/components/community-view";
-import { communityPageSize, topics, type Topic } from "@/lib/community";
+import { adminWritePostPath, communityPageSize, topics, type Topic } from "@/lib/community";
 import { likesByVisitor } from "@/lib/community-data";
 import { readPublicCommunityFeed } from "@/lib/public-community-cache";
 import { communityMemberSession } from "@/lib/community-auth";
@@ -73,6 +73,10 @@ type MemberLookup = ReturnType<typeof communityMemberSession>;
 
 async function CommunityAccess({ member }: { member: MemberLookup }) {
   const account = await member;
+  if (account?.admin) return <>
+    <Link className="button" href={adminWritePostPath}>Viết bài chính thức</Link>
+    <CommunityAccount account={account} />
+  </>;
   if (account) return <>{account.partner && <Link className="button" href="/cong-dong/viet-bai">Đăng bài mới</Link>}
     <CommunityAccount account={account} /></>;
   return <><Link className="button" href="/cong-dong/dang-nhap?next=/cong-dong">Đăng nhập</Link>
@@ -88,7 +92,8 @@ async function MemberSidebar({ member }: { member: MemberLookup }) {
   return account ? <section className="sidebar-panel community-member-sidebar"><h2>Xin chào, {account.displayName}</h2>
     <div className="profile-links">
       {account.partner && <Link className="button" href="/cong-dong/viet-bai">Đăng bài mới</Link>}
-      <Link className="button outline" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>
+      {account.admin ? <Link className="button outline" href="/quan-tri">Về Quản trị</Link> :
+        <Link className="button outline" href="/cong-dong/ho-so">Hồ sơ của tôi</Link>}
     </div></section> :
     <section className="sidebar-panel"><h2>Tham gia cộng đồng</h2>
       <p>Đăng nhập hoặc đăng ký để bình luận và đăng bài chia sẻ.</p></section>;

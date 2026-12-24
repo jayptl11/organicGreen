@@ -52,7 +52,7 @@ export default async function CommunityArticle({ params, searchParams }: Props) 
         <span className="tag">{topics[content.topic]}</span>
         <h1 className={!content.title ? "skip-visual" : undefined}>{title}</h1>
         <PostAuthor author={post.author_name} published={post.published_at} profile={profileId}
-          avatar={post.author_avatar} generated={content.ai_generated} />
+          avatar={post.author_avatar} generated={content.ai_generated} official={content.official} />
       </div>
     </header>
     {content.images.length > 0 && <div className="og-public-wrap og-article-media"><PostPhotos id={post.id} content={content} /></div>}

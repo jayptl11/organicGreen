@@ -3,7 +3,7 @@ import * as nextHeaders from "next/headers";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { requireAdmin } from "./auth";
+import { adminSession, requireAdmin, signOutAdmin } from "./auth";
 import { authSiteOrigin, localDemo, supabaseConnection } from "./config";
 import {
   localAcceptInvite, localChangePartnerPassword, localInvite, localPartner, localPartnerLogin, localPartnerProfile,
@@ -12,6 +12,10 @@ import {
 import { authenticatedDatabase, authenticatedUser, serviceDatabase } from "./supabase";
 import { safePartnerNext, type Partner } from "./community";
 import type { CommunityRegistrationDetails } from "./community-registration";
+
+type CommunityMember = {
+  id: string; displayName: string; partner: boolean; avatar: string | null; fullName: string; phone: string; admin?: true;
+};
 
 const cookieName = "og_demo_partner";
 const fields = "user_id,email,display_name,status";
@@ -71,7 +75,10 @@ export const partnerSession = cache(async function partnerSession(): Promise<Par
   return partner?.status === "active" ? partner : null;
 });
 
-export const communityMemberSession = cache(async function communityMemberSession() {
+export const communityMemberSession = cache(async function communityMemberSession(): Promise<CommunityMember | null> {
+  const admin = await adminSession().catch(() => null);
+  if (admin) return { id: admin.userId, displayName: "Organic Green", partner: false,
+    avatar: null, fullName: "Organic Green", phone: "", admin: true };
   if (localDemo()) {
     const partner = await partnerSession();
     return partner ? { id: partner.user_id, displayName: partner.display_name, partner: true,
@@ -149,8 +156,10 @@ export async function signInPartner(email: string, password: string) {
 }
 
 export async function signOutPartner() {
-  if (localDemo()) (await cookies()).delete(cookieName);
-  else await (await authenticatedDatabase())?.auth.signOut({ scope: "local" });
+  if (localDemo()) {
+    (await cookies()).delete(cookieName);
+    await signOutAdmin();
+  } else await (await authenticatedDatabase())?.auth.signOut({ scope: "local" });
 }
 
 export async function communityEmailStatus(email: string) {

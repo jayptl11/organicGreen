@@ -7,7 +7,7 @@ import { communityProfileSession } from "./community-auth";
 import { localDemo } from "./config";
 import { authenticatedDatabase, publicDatabase, serviceDatabase } from "./supabase";
 import {
-  demoIllustration, localAddComment, localComments, localCommunityImage, localFeed, localLiked, localLike,
+  demoIllustration, localAddComment, localComments, localCommunityImage, localFeed, localLiked, localLike, localSaveAdminPost,
   localCommentPublications, localModerate, localModerateComment, localOwnCommentIds, localOwnPendingComments, localPartnerDeletePost, localPost, localPosts, localPublicComments, localPublicCommentReplies, localSubmit, localWriteOwnComment,
 } from "./community-local";
 import {
@@ -198,10 +198,8 @@ export async function discardGeneratedCommunityImage(id: string, filename: strin
   await removeUploads(id, [filename]);
 }
 
-export async function savePost(
-  partner: Partner, id: string, slug: string, revision: number, content: PostContent,
-  uploads: Awaited<ReturnType<typeof imageFile>>[],
-) {
+type PostUploads = Awaited<ReturnType<typeof imageFile>>[];
+async function saveWithPostImages(id: string, content: PostContent, uploads: PostUploads, save: (snapshot: PostContent) => Promise<void>) {
   const uploaded: string[] = [];
   try {
     for (const file of uploads) uploaded.push(await uploadImage(id, file));
@@ -213,24 +211,49 @@ export async function savePost(
     ...content, images: [...content.images, ...uploaded],
     image_sizes: { ...content.image_sizes, ...Object.fromEntries(uploaded.map((file, index) => [file, uploads[index].data.length])) },
   };
-  if (localDemo()) {
-    try {
-      localSubmit(id, partner.user_id, slug, snapshot, revision);
-    } catch (error) {
-      await removeUploads(id, uploaded);
-      throw error;
-    }
-    return;
-  }
-  const { error } = await serviceDatabase().rpc("og_submit_post", {
-    p_id: id, p_author: partner.user_id, p_slug: slug, p_content: snapshot, p_revision: revision,
-  });
-  if (error) {
-    // A database rejection establishes that none of these uploads was attached.
-    // A network failure may arrive after a commit, so retain those private files.
-    if (["P0001", "23505", "23514"].includes(error.code)) await removeUploads(id, uploaded);
+  try {
+    await save(snapshot);
+  } catch (error) {
+    // Keep the uploaded files if a network failure might have followed a successful database write.
+    if (localDemo() || ["P0001", "23505", "23514"].includes((error as { code?: string })?.code ?? "")) await removeUploads(id, uploaded);
     throw error;
   }
+}
+
+export async function savePost(partner: Partner, id: string, slug: string, revision: number, content: PostContent, uploads: PostUploads) {
+  await saveWithPostImages(id, content, uploads, async (snapshot) => {
+    if (localDemo()) {
+      localSubmit(id, partner.user_id, slug, snapshot, revision);
+      return;
+    }
+    const { error } = await serviceDatabase().rpc("og_submit_post", {
+      p_id: id, p_author: partner.user_id, p_slug: slug, p_content: snapshot, p_revision: revision,
+    });
+    if (error) throw error;
+  });
+}
+
+export async function saveAdminCommunityPost(adminId: string, id: string, slug: string, revision: number, content: PostContent, uploads: PostUploads) {
+  const changed = () => Object.assign(new Error("ADMIN_POST_CHANGED"), { code: "P0001" });
+  await saveWithPostImages(id, { ...content, official: true }, uploads, async (snapshot) => {
+    if (localDemo()) {
+      if (!localSaveAdminPost(id, adminId, slug, snapshot, revision)) throw changed();
+      return;
+    }
+    const table = serviceDatabase().from("community_posts");
+    const timestamp = new Date().toISOString();
+    const values = { approved: snapshot, pending: null, review_state: "approved", review_reason: null,
+      updated_at: timestamp, reviewed_at: timestamp, reviewed_by: adminId };
+    if (!revision) {
+      const { error } = await table.insert({ ...values, id, slug, admin_author_id: adminId, published_at: timestamp });
+      if (error) throw error;
+    } else {
+      const { error, data } = await table.update({ ...values, revision: revision + 1 }).eq("id", id).eq("revision", revision)
+        .not("admin_author_id", "is", null).neq("review_state", "deleted").select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw changed();
+    }
+  });
 }
 
 export async function communityPostsForAdmin(queue: "pending" | "all", offset: number, limit: number) {
@@ -267,7 +290,7 @@ async function communityPostForMedia(id: string) {
   else {
     if (!publicDatabase()) return null;
     const { data, error } = await serviceDatabase().from("community_posts")
-      .select("id,author_id,approved,pending,review_state,hidden").eq("id", id).maybeSingle();
+      .select("id,author_id,admin_author_id,approved,pending,review_state,hidden").eq("id", id).maybeSingle();
     if (error) throw error;
     post = data as CommunityPost | null;
   }
@@ -285,7 +308,7 @@ export async function communityMediaAuthor(id: string, file: string, kind: "imag
     const [admin, member] = await Promise.all([adminSession().catch(() => null), communityProfileSession().catch(() => null)]);
     if (!admin && (!member || member.user_id !== post.author_id)) return null;
   }
-  return post.author_id ?? (kind === "image" ? "organic-green-ai" : null);
+  return post.admin_author_id ?? post.author_id ?? (kind === "image" ? "organic-green-ai" : null);
 }
 
 export async function readCommunityImage(id: string, file: string) {

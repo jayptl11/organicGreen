@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { DeleteOwnPostForm } from "@/components/community-forms";
 import { PostEditor } from "@/components/community-post-editor";
 import { PublicMasthead } from "@/components/public";
-import { requirePartner } from "@/lib/community-auth";
+import { communityMemberSession, requirePartner } from "@/lib/community-auth";
 import { partnerPost } from "@/lib/community-data";
 import { param, type Query } from "@/lib/catalog";
 import { uuid } from "@/lib/data";
+import { adminWritePostPath } from "@/lib/community";
 
 export const metadata: Metadata = { title: "Viết bài cộng đồng", robots: { index: false, follow: false } };
 
 export default async function WritePost({ searchParams }: { searchParams: Promise<Query> }) {
+  if ((await communityMemberSession())?.admin) redirect(adminWritePostPath);
   const partner = await requirePartner();
   const id = param(await searchParams, "bai");
   if (id && !uuid.test(id)) notFound();

@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { partnerLogoutAction } from "@/app/community-actions";
 import { PartnerChangePasswordForm } from "@/components/community-forms";
 import { ProfileForm } from "@/components/partner-profile";
 import { PublicMasthead } from "@/components/public";
-import { requireCommunityProfile } from "@/lib/community-auth";
+import { communityMemberSession, requireCommunityProfile } from "@/lib/community-auth";
 import { partnerProfile } from "@/lib/community-profile";
 import { partnerLabels, partnerProfilePath } from "@/lib/community";
 
 export const metadata: Metadata = { title: "Hồ sơ của tôi", robots: { index: false, follow: false } };
 
 export default async function MyProfile() {
+  if ((await communityMemberSession())?.admin) redirect("/quan-tri/tai-khoan");
   const partner = await requireCommunityProfile();
   const result = await partnerProfile(partner.user_id);
   if (!result) notFound();
