@@ -16,12 +16,9 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
   const phoneHref = phones[0]?.href;
   const publicPage = !pathname.startsWith("/quan-tri");
   const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const [ready, setReady] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => { setReady(true); }, []);
+  const restoreLauncherFocus = useRef(false);
 
   useEffect(() => {
     if (!chatEnabled && open) setOpen(false);
@@ -29,28 +26,25 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
 
   useEffect(() => {
     if (open && publicPage) closeButton.current?.focus();
+    else if (restoreLauncherFocus.current) {
+      restoreLauncherFocus.current = false;
+      launcher.current?.focus();
+    }
   }, [open, publicPage]);
 
   function closeChat(restoreFocus = true) {
+    restoreLauncherFocus.current = restoreFocus;
     setOpen(false);
-    if (restoreFocus) (expanded ? launcher.current : trigger.current)?.focus();
   }
 
-  if (!publicPage) return null;
+  if (!publicPage || !(chatEnabled || zalo || messenger || phoneHref)) return null;
 
   return <aside className="floating-contact" data-chat-open={chatEnabled && open} aria-label="Liên hệ nhanh" onKeyDown={event => {
-    if (event.key === "Escape" && !event.defaultPrevented) {
+    if (open && event.key === "Escape" && !event.defaultPrevented) {
       event.preventDefault();
-      if (open) closeChat();
-      else if (expanded) { setExpanded(false); trigger.current?.focus(); }
+      closeChat();
     }
   }}>
-    <button ref={trigger} className="floating-contact-button floating-contact-launcher" type="button" disabled={!ready}
-      aria-label={expanded || open ? "Đóng liên hệ nhanh" : "Mở liên hệ nhanh"} aria-expanded={expanded || open} aria-controls="floating-contact-options"
-      onClick={() => { if (open) closeChat(false); setExpanded(!(expanded || open)); }}>
-      {expanded || open ? <X size={22} aria-hidden="true" /> : <MessageCircle size={22} aria-hidden="true" />}
-    </button>
-    <div id="floating-contact-options" className="floating-contact-options" hidden={!expanded || open}>
     {chatEnabled && <button ref={launcher} className="floating-contact-button floating-chat" type="button"
       aria-label={open ? "Đóng chat hỗ trợ" : "Mở chat hỗ trợ"}
       title={open ? "Đóng chat hỗ trợ" : "Chat hỗ trợ"} aria-expanded={open} aria-controls="floating-support-chat"
@@ -64,7 +58,6 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
     {phoneHref && <a className="floating-contact-button floating-phone" href={phoneHref} aria-label="Gọi tư vấn" title="Gọi tư vấn">
       <Phone size={20} aria-hidden="true" />
     </a>}
-    </div>
 
     {chatEnabled && <section id="floating-support-chat" className="floating-chat-panel" role="dialog" aria-labelledby="floating-chat-title" hidden={!open}>
       <div className="floating-chat-header">
