@@ -37,7 +37,7 @@ function buildLeadEmail(lead: LeadInput, createdAt: string): Omit<MailPayload, "
     "",
     companyName,
     contacts.address,
-    `Hotline ${contacts.phone} · ${contacts.backupPhone}`,
+    `Hotline ${[contacts.phone, contacts.backupPhone].filter(Boolean).join(" · ")}`,
     contacts.email,
     `Zalo: ${contacts.zalo}`,
     `Facebook Messenger: ${contacts.messenger}`,
