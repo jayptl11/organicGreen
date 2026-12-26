@@ -210,6 +210,8 @@
   background: radial-gradient(ellipse at 70% 37%, #fffef2 2%, #ffefbe99 25%, transparent 57%),
     linear-gradient(162deg, #deefdf, #fff7d7 50%, #f5cc8a 86%);
 }
+.site-edit-region .harvest { margin-top: 0; }
+body:has(.site-edit-preview-controls) .site-edit-region .harvest { margin-top: calc(-1 * var(--header-room)); }
 .harvest-land, .harvest-film, .harvest-night { position: absolute; inset: 0; pointer-events: none; }
 .harvest-land {
   background: linear-gradient(180deg, transparent 60%, #2033111a 76%, #142d1fec),

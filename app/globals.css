@@ -523,26 +523,39 @@ select option { background: var(--paper); color: var(--forest); }
 
 .site-edit-toolbar {
   position: fixed;
-  z-index: 9;
-  left: 20px;
-  bottom: 20px;
+  z-index: 12;
+  inset: auto 0 0;
+  min-height: 68px;
+  padding: 12px max(18px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
+  background: #f9fcf4;
+  border-top: 1px solid #cbdac4;
+  box-shadow: 0 -4px 18px #16302312;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-start;
-  gap: 7px;
-  max-width: calc(100% - 40px);
+  justify-content: flex-end;
+  gap: 10px;
 }
-.site-edit-toolbar span:not(:empty) { padding: 6px 12px; border: 1px solid #d2d9c6; border-radius: 50px; background: #fffdf2; color: var(--deep); font-size: .82rem; font-weight: 650; }
+.site-edit-status { margin-right: auto; color: var(--deep); font-size: .82rem; }
+.site-edit-toolbar .button { min-height: 44px; box-shadow: none; }
+.site-edit-section-select { min-width: 0; }
+.site-edit-section-select select { width: 240px; max-width: 100%; min-height: 44px; font-size: .85rem; }
+.site-edit-section-select > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.site-edit-toolbar[data-panel-open="true"] { visibility: hidden; }
+body:has(.site-edit-toolbar) { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+html:has(.site-edit-toolbar) { scroll-padding-bottom: 92px; }
+body:has(.site-edit-toolbar) .floating-contact { display: none; }
+body:has(.site-edit-preview-controls) .site-edit-region { outline: none; }
+body:has(.site-edit-preview-controls) .site-edit-region-button { display: none; }
 .site-edit-toggle { border-radius: 40px; box-shadow: 0 8px 25px #16302325; }
 .site-edit-toolbar .site-edit-return { min-height: 42px; padding: 7px 12px; border-radius: 40px; background: var(--paper); font-size: .85rem; }
 .site-edit-toolbar .site-edit-return:hover { background: var(--leaf); }
-.site-edit-region { position: relative; outline: 1px dashed #8d713d; outline-offset: -2px; }
+.site-edit-region { position: relative; outline: 1px dashed #8d713d; outline-offset: -2px; scroll-margin-top: calc(var(--public-header-bar, 70px) + var(--public-header-grass, 22px) + 10px); }
 .site-edit-region-button {
-  position: absolute;
-  z-index: 3;
-  top: 8px;
-  right: 12px;
+  position: relative;
+  z-index: 1;
+  display: block;
+  margin: 10px 12px;
   max-width: calc(100% - 24px);
   padding: 6px 12px;
   border: 1px solid #af8b47;
@@ -557,12 +570,14 @@ select option { background: var(--paper); color: var(--forest); }
 .site-edit-panel {
   position: fixed;
   z-index: 10;
-  top: max(105px, 9dvh);
-  right: 18px;
+  inset: 0;
+  margin: auto;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - max(122px, 10dvh));
-  width: min(430px, calc(100% - 36px));
+  max-height: calc(100dvh - 32px);
+  width: min(640px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
   overflow: hidden;
   border: 1px solid #c1c9b4;
   border-radius: 20px;
@@ -570,24 +585,35 @@ select option { background: var(--paper); color: var(--forest); }
   color: var(--ink);
   box-shadow: 0 12px 42px #14271950;
 }
-.site-edit-panel header { padding: 15px 17px; background: #e6ecdb; }
+.site-edit-panel:not([open]) { display: none; }
+.site-edit-panel::backdrop { background: rgb(16 33 24 / .45); }
+.site-edit-panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; padding: 15px 17px; background: #e6ecdb; }
+.site-edit-close { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 1px solid #c5d2bc; border-radius: 50%; background: #fffdf7; color: var(--deep); }
 .site-edit-panel header p { color: #416243; font-weight: 700; font-size: .8rem; }
 .site-edit-panel h2, .og-home .site-edit-panel h2 { margin-top: 3px; font: 700 1.1rem/1.25 var(--sans); letter-spacing: 0; }
-.site-edit-form { display: flex; flex-direction: column; min-height: 0; }
+.site-edit-form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .site-edit-fields { display: grid; gap: 12px; overflow: auto; min-height: 0; padding: 13px 17px; overscroll-behavior: contain; }
 .site-edit-fields .field { min-width: 0; }
-.site-edit-fields input, .site-edit-fields textarea { min-width: 0; font-size: .9rem; }
+.site-edit-fields input, .site-edit-fields textarea { min-width: 0; font-size: 1rem; }
 .site-edit-fields textarea { resize: vertical; }
 .site-edit-fields small { color: #4c654f; overflow-wrap: anywhere; }
 .site-edit-thumbnail { width: 110px; height: 62px; object-fit: cover; border-radius: 6px; }
 .site-edit-panel .error-message { margin: 0 17px 8px; }
-.site-edit-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 7px; padding: 10px 13px; border-top: 1px solid #dce3d3; }
-.site-edit-actions .button, .og-home .site-edit-actions .button { min-height: 38px; padding: 7px 11px; font-size: .83rem; }
+.site-edit-actions { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: end; gap: 7px; padding: 10px 13px; border-top: 1px solid #dce3d3; }
+.site-edit-actions .button, .og-home .site-edit-actions .button { min-height: 44px; padding: 7px 11px; font-size: .83rem; }
 
 @media (max-width: 700px) {
-  .site-edit-toolbar { left: 12px; bottom: 12px; }
-  .site-edit-panel { inset: auto 8px 8px; width: auto; max-height: min(57dvh, 460px); }
+  .site-edit-toolbar { gap: 8px; padding-top: 8px; }
+  .site-edit-toolbar .site-edit-status { display: none; }
+  .site-edit-toolbar .site-edit-return { margin-right: auto; }
+  .site-edit-toolbar[data-editing="true"] .site-edit-return { display: none; }
+  .site-edit-section-select { flex: 1; }
+  .site-edit-section-select select { width: 100%; }
+  .site-edit-preview-controls { justify-content: space-between; }
+  .site-edit-panel { width: calc(100% - 16px); max-width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
   .site-edit-panel header { padding-block: 9px; }
+  .site-edit-actions { flex-wrap: nowrap; gap: 6px; padding: 10px; }
+  .site-edit-actions .button, .og-home .site-edit-actions .button { padding-inline: 8px; font-size: .78rem; }
 }
 
 .page { padding-block: 32px 70px; min-height: 70vh; }

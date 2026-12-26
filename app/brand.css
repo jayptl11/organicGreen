@@ -937,14 +937,6 @@ body:has(.masthead-public) .header-contact span { display: none; }
 @media (max-width: 700px) {
   .footer-bottom { padding-inline-end: 0; }
 }
-body:has(.site-edit-toolbar[data-editing="true"]) .floating-contact { display: none; }
-.site-edit-toolbar { position: sticky; inset: var(--public-header-bar, 65px) 0 auto; z-index: 8;
-  max-width: none; justify-content: flex-end; margin: 0; padding: 5px var(--page-gutter, 16px);
-  background: #eef5e9; border-bottom: 1px solid var(--line); }
-.site-edit-toolbar .button { min-height: 34px; padding: 4px 12px; box-shadow: none; }
-.site-edit-panel { inset: 12px 12px 12px auto; max-height: calc(100dvh - 24px); margin: 0; }
-.site-edit-panel:not([open]) { display: none; }
-.site-edit-panel::backdrop { background: rgb(16 33 24 / .4); }
 .footer-email a { font-size: clamp(.72rem, 2.5vw, .95rem); overflow-wrap: normal; white-space: nowrap; }
 .community-account { position: relative; min-width: 0; }
 .community-account summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
@@ -1033,7 +1025,6 @@ label.field:has(:required)::before { content: "*"; position: absolute; inset-blo
   .admin-mobile-list :is(.inline-link,.button) { min-height: 40px; }
   .admin-mobile-list .quick-status-form select { width: 100%; }
   .admin-product-form > .fields-grid, .admin-product-form .product-details-editor .fields-grid { grid-template-columns: minmax(0,1fr); }
-  .site-edit-panel { inset: auto 8px 8px; max-height: calc(92dvh - 8px); }
   .footer-main { padding-bottom: 54px; }
   .masthead .community-account-menu { position: static; box-shadow: none; }
   .admin-products-table, .admin-products-table tbody { display: grid; min-width: 0; gap: 9px; }

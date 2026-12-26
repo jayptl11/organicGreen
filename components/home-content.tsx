@@ -34,6 +34,8 @@ export function HomeHeroContent({ content, children }: { content: SectionContent
           button2={value.button2}
           link2={value.link2}
           editing={editing}
+          consultButton={value.consultButton}
+          captions={([1, 2, 3] as const).map(n => ({ name: value[`scene${n}Name`], title: value[`scene${n}Title`], accent: value[`scene${n}Accent`], line: value[`scene${n}Line`] }))}
         >{children}</HomeHeroSlider>
       )}
     </EditableSection>
@@ -77,7 +79,7 @@ export function HomeIntroContent({
             <header className="intro-title">
               {value.eyebrow && <p className="og-df-intro-kicker">{value.eyebrow}</p>}
               <h2 id="home-intro-title">
-                {value.accent === "Organic Green" ? value.title.replace(/\s+và$/i, "") : <>{value.title} <em>{value.accent}</em></>}
+                {value.title} {value.accent && <em>{value.accent}</em>}
               </h2>
             </header>
             <div className="intro-album">
@@ -150,7 +152,7 @@ export function HomeJourneyContent({
           },
           {
             title: value.title2,
-            copy: value.description2.replace("Trong chuỗi Organic Green,", "Trong chuỗi liên kết,"),
+            copy: value.description2,
             photo: value.photo2,
             alt: value.alt2,
             href: "/cong-dong",
@@ -163,20 +165,20 @@ export function HomeJourneyContent({
             href: "/san-pham?danhmuc=thuc-an",
           },
           {
-            title: "Chế biến thực phẩm",
-            copy: "Winfood được giới thiệu là đơn vị phụ trách chế biến thực phẩm trong chuỗi liên kết.",
+            title: value.title4,
+            copy: value.description4,
             icon: Wheat,
             href: "/gioi-thieu",
           },
           {
-            title: "Men vi sinh Green Life BIO",
-            copy: "Green Life BIO được giới thiệu là đơn vị về men vi sinh trong chuỗi liên kết.",
+            title: value.title5,
+            copy: value.description5,
             icon: Leaf,
             href: "/gioi-thieu",
           },
           {
-            title: "Tư vấn thức ăn chăn nuôi",
-            copy: "Gửi mã sản phẩm hoặc cho biết vật nuôi và giai đoạn nuôi để được tư vấn.",
+            title: value.title6,
+            copy: value.description6,
             icon: Handshake,
             href: "#dang-ky-tu-van",
           },
@@ -204,7 +206,7 @@ export function HomeJourneyContent({
               </div>
               <div className="route-chapters">
                 <h2 id="home-journey-title">{value.title}</h2>
-                <p>Chuỗi liên kết các khâu sản xuất thức ăn, chăn nuôi, chế biến và phân phối.</p>
+                <p>{value.description}</p>
                 {slides.map((slide, index) => (
                   <button type="button" key={index} aria-pressed={index === active}
                     aria-controls="route-detail" onClick={() => setActive(index)}>

@@ -22,6 +22,8 @@ import { addLead, leadForAdmin, listProductCards, productForAdmin, updateProduct
 import { featuredFeed } from "@/lib/catalog";
 import { readLatestPublishedWebsiteArticles } from "@/lib/website-article-data";
 import { demoCreateWebsiteArticle } from "@/lib/website-article-local";
+import { saveSiteSection } from "@/app/site-content-actions";
+import { readSection } from "@/lib/site-content-data";
 import { partnerApplicationsForAdmin } from "@/lib/partner-applications";
 import { readWebsiteArticleForAdmin } from "@/lib/website-article-data";
 
@@ -69,6 +71,20 @@ afterEach(() => {
 });
 
 describe("Pre-handover Community & Admin UX flows", () => {
+  it("saves the current hero captions and all journey chapters, and rejects stale revisions", async () => {
+    await signInAdmin("quantri@example.test", password);
+    const original = await readSection("home-hero");
+    const hero = { ...original.values, scene1Title: "Dinh dưỡng", consultButton: "Trao đổi cùng Nam Thành" };
+    const saved = await saveSiteSection("home-hero", original.revision, form(hero));
+    expect(saved).toMatchObject({ values: hero, revision: original.revision + 1 });
+    expect((await readSection("home-hero")).values.scene1Title).toBe("Dinh dưỡng");
+    expect(await saveSiteSection("home-hero", original.revision, form(hero))).toHaveProperty("error");
+    const journey = await readSection("home-journey");
+    const chapters = { ...journey.values, title4: "Chế biến", description6: "Để lại thông tin để được tư vấn." };
+    expect(await saveSiteSection("home-journey", journey.revision, form(chapters)))
+      .toMatchObject({ values: chapters, revision: journey.revision + 1 });
+  });
+
   it("takes only the two newest published market posts, independently of knowledge posts and drafts", async () => {
     for (const [slug, category, date, published] of [
       ["market-earlier", "thong-tin-thi-truong", "2030-01-01", true],

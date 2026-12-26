@@ -6,7 +6,7 @@ import { ConsultationLink } from "./consultation-dialog";
 import { HomeHeroMotion } from "./home-hero-motion";
 import { harvestRenderer } from "./harvest-scene";
 
-const chapters = [
+const defaultChapters = [
   { name: "Thức ăn chăn nuôi", title: "Thức ăn", accent: "chăn nuôi sạch", line: "từ nhà máy đến trang trại", at: 0 },
   { name: "Nhà máy Nam Thành", title: "Nhà máy", accent: "Nam Thành", line: "Tiên phong từ năm 2004", at: .54 },
   { name: "Cùng nhà nông", title: "Đồng hành", accent: "cùng nhà nông", line: "Chọn thức ăn theo từng giai đoạn", at: 1 },
@@ -19,10 +19,13 @@ const ingredientPins = [
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const ease = (value: number) => value*value*(3-2*value);
 
-export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link2, editing, children }: {
+export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link2, editing, children, consultButton = "Tư vấn ngay", captions }: {
   videoUrl: string; poster: string; button1: string; link1: string; button2: string; link2: string;
   editing: boolean; children: ReactNode;
+  consultButton?: string;
+  captions?: { name: string; title: string; accent: string; line: string }[];
 }) {
+  const chapters = defaultChapters.map((chapter, index) => ({ ...chapter, ...captions?.[index] }));
   const story = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [chapter, setChapter] = useState(0);
@@ -297,9 +300,9 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
         </h1>
         <div className="harvest-actions">
           <a className="button harvest-find" href={link1 || "#chon-giai-phap"}>{button1 || "Tìm sản phẩm"} <ArrowUpRight size={19} /></a>
-          <ConsultationLink className="button harvest-consult">Tư vấn ngay</ConsultationLink>
+          <ConsultationLink className="button harvest-consult">{consultButton}</ConsultationLink>
         </div>
-        {link2 && button2 && <a className="harvest-about" href={link2}>{button2.replace(/Organic Green/gi, "Nam Thành")} <ArrowDown size={15} /></a>}
+        {link2 && button2 && <a className="harvest-about" href={link2}>{button2} <ArrowDown size={15} /></a>}
       </div>
       <nav className="harvest-steps" aria-label="Hành trình Nam Thành">
         {chapters.map(({ name }, index) => <button type="button" key={name} aria-current={chapter === index ? "step" : undefined}

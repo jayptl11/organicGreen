@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { createPortal } from "react-dom";
+import { Pencil, X } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { prepareSiteVideoUpload, saveSiteSection } from "@/app/site-content-actions";
 import { contentLimits, contentLink, editableSectionFields, siteSections, type SectionContent, type SectionKey, type SectionValues } from "@/lib/site-content";
 import { hasMp4Header, siteVideoMaxMb, siteVideoMime, validSiteVideoSize } from "@/lib/site-video";
@@ -17,19 +19,35 @@ const SiteEditing = createContext<Mode | null>(null);
 
 export function SiteEditor({ admin, children }: { admin: boolean; children: ReactNode }) {
   const search = useSearchParams();
+  const pathname = usePathname();
+  const [mounted, setMounted] = useState(false);
   const [enabled, setEnabled] = useState(() => admin && search.get("chinh-sua") === "1");
   const [active, setActive] = useState<SectionKey | null>(null);
   const [notice, setNotice] = useState("");
+  useEffect(() => { setMounted(true); }, []);
+  const sections: SectionKey[] = pathname === "/" ? ["home-hero", "home-intro", "home-journey", "home-cta"] :
+    pathname === "/gioi-thieu" ? ["about-hero", "about-story", "about-cta"] : ["contact-hero", "contact-details"];
+  function open(key: SectionKey) {
+    document.querySelector(`[data-site-section="${key}"]`)?.scrollIntoView({ block: "start", behavior: "instant" });
+    setNotice("");
+    setActive(key);
+  }
   if (!admin) return children;
 
-  return <SiteEditing.Provider value={{ enabled, active, open: (key) => { setNotice(""); setActive(key); },
+  return <SiteEditing.Provider value={{ enabled, active, open,
     close: (message = "") => { setActive(null); setNotice(message); } }}>
-    <aside className="site-edit-toolbar" data-editing={enabled} aria-label="Công cụ quản trị trang">
-      {enabled && !active && <Link className="button outline site-edit-return" href="/quan-tri/noi-dung">Về quản trị</Link>}
-      <span role="status">{notice || (enabled ? "Chọn khối cần sửa" : "")}</span>
+    {mounted && createPortal(<aside className="site-edit-toolbar" data-editing={enabled} data-panel-open={active !== null} aria-label="Công cụ quản trị trang">
+      <span className="site-edit-status" role="status">{notice || (enabled ? "Chọn phần nội dung cần chỉnh sửa" : "Bạn đang xem trang với quyền quản trị")}</span>
+      {enabled && <label className="site-edit-section-select"><span className="sr-only">Phần cần chỉnh sửa</span>
+        <select value={active ?? ""} disabled={active !== null} onChange={event => { if (event.target.value) open(event.target.value as SectionKey); }}>
+          <option value="">Chọn phần cần sửa</option>
+          {sections.map(key => <option key={key} value={key}>{siteSections[key].label}</option>)}
+        </select>
+      </label>}
+      <Link className="button outline site-edit-return" href="/quan-tri/noi-dung">Về quản trị</Link>
       <button type="button" className="button site-edit-toggle" aria-pressed={enabled} disabled={active !== null}
-        onClick={() => { setEnabled(!enabled); setNotice(""); }}>{enabled ? "Thoát chỉnh sửa" : "Chỉnh sửa trang"}</button>
-    </aside>
+        onClick={() => { setEnabled(!enabled); setNotice(""); }}><Pencil size={16} aria-hidden="true" />{enabled ? "Kết thúc" : "Chỉnh sửa trang"}</button>
+    </aside>, document.body)}
     {children}
   </SiteEditing.Provider>;
 }
@@ -76,10 +94,17 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
 
   useEffect(() => {
     const dialog = panel.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (!dialog) return;
+    if (previewOnly) dialog.close();
+    else if (!dialog.open) dialog.showModal();
+  }, [previewOnly]);
+
+  useEffect(() => {
     const urls = previewUrls.current;
     return () => { Object.values(urls).forEach((url) => URL.revokeObjectURL(url)); };
   }, []);
+
+  useEffect(() => { if (error) setPreviewOnly(false); }, [error]);
 
   function chooseMedia(name: string, video: boolean, file?: File) {
     if (!file) return;
@@ -146,10 +171,26 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
     if (!pending && (!isDirty || window.confirm("Hủy các thay đổi chưa lưu trong khối này?"))) close();
   }
   useEffect(() => {
-    if (!isDirty || pending) return;
+    if (!isDirty && !pending) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty, pending]);
+  useEffect(() => {
+    if (!isDirty && !pending) return;
+    const guard = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!link || link.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const destination = new URL(link.href, window.location.href);
+      if (destination.origin === location.origin && destination.pathname === location.pathname && destination.search === location.search) return;
+      if (pending || !window.confirm("Bạn có thay đổi chưa lưu. Rời trang và bỏ các thay đổi này?")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener("click", guard, true);
+    return () => document.removeEventListener("click", guard, true);
   }, [isDirty, pending]);
   const preview = { ...original, ...Object.fromEntries(fields.map(([name, field]) => {
     const value = draft[name] ?? "";
@@ -162,10 +203,10 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
     <dialog className="site-edit-panel" aria-modal="true" data-preview-only={previewOnly} aria-labelledby={heading} ref={panel}
       onCancel={event => { event.preventDefault(); cancel(); }}>
       <header>
-        <p>Chỉnh nội dung</p>
-        <h2 id={heading}>{siteSections[section].label}</h2>
+        <div><p>Chỉnh nội dung</p><h2 id={heading}>{siteSections[section].label}</h2></div>
+        <button type="button" className="site-edit-close" aria-label="Đóng bảng chỉnh sửa" disabled={pending} onClick={cancel}><X size={20} aria-hidden="true" /></button>
       </header>
-      <form className="site-edit-form" onSubmit={publish} aria-busy={pending}>
+      <form id={`${heading}-form`} className="site-edit-form" onSubmit={publish} aria-busy={pending}>
         <div className="site-edit-fields" hidden={previewOnly && !error}>
           {fields.map(([name, field]) => <label className="field" key={name}>{field.label}
             {field.kind === "image" ? <>
@@ -197,5 +238,10 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
         </div>
       </form>
     </dialog>
+    {previewOnly && createPortal(<aside className="site-edit-toolbar site-edit-preview-controls" aria-label="Xem trước thay đổi">
+      <span className="site-edit-status">Đang xem trước · Chưa lưu</span>
+      <button type="button" className="button outline" disabled={pending} onClick={() => setPreviewOnly(false)}>Tiếp tục sửa</button>
+      <button type="submit" form={`${heading}-form`} className="button" disabled={pending}>{pending ? "Đang lưu…" : "Lưu thay đổi"}</button>
+    </aside>, document.body)}
   </>;
 }
