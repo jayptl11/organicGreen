@@ -154,6 +154,7 @@ export function ProductForm({ product, listHref }: { product?: Product; listHref
     animal: product?.animal || "",
     stage: product?.stage || "",
     group_name: product?.group_name || "",
+    featured_rank: product?.featured_rank?.toString() ?? "",
     status: product?.status || "draft",
     summary: product?.summary || "",
   });
@@ -218,6 +219,12 @@ export function ProductForm({ product, listHref }: { product?: Product; listHref
         {Object.entries(animals).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
       <label className="field">Giai đoạn nuôi<input name="stage" value={values.stage} onChange={change} disabled={!values.animal} maxLength={80} /></label>
+      {values.category === "thuc-an" && values.animal ? <label className="field">
+        Sản phẩm nổi bật trên Trang chủ
+        <input type="number" name="featured_rank" min={1} max={999} step={1} value={values.featured_rank}
+          onChange={change} placeholder="Thứ tự ưu tiên" />
+        <small>Số nhỏ được ưu tiên trước trong nhóm vật nuôi, tối đa 3 sản phẩm. Để trống để chọn tự động.</small>
+      </label> : <input type="hidden" name="featured_rank" value="" />}
     </div>
     <label className="field">Mô tả ngắn<textarea name="summary" rows={2} value={values.summary} onChange={change} maxLength={600} /></label>
     <input type="hidden" name="details" value={serializedDetails} />
@@ -381,4 +388,24 @@ export function QuickLeadStatusForm({ lead }: { lead: Pick<Lead, "id" | "status"
     </select>
     {state.error && <span className="form-message error-message" role="alert">{state.error}</span>}
   </form>;
+}
+
+export function LeadNotesEditor({ lead }: { lead: Pick<Lead, "id" | "notes"> }) {
+  const [state, action, pending] = useActionState(updateLeadAction, {});
+  const saved = lead.notes ?? "";
+  const [notes, setNotes] = useState(saved);
+  const dirty = notes.trim() !== saved;
+  useAdminUnsavedChanges(pending || dirty);
+  return <details className="lead-notes-editor">
+    <summary>{saved ? "Sửa ghi chú" : "Thêm ghi chú"}</summary>
+    <form className="form" action={action}>
+      <input type="hidden" name="id" value={lead.id} />
+      <label className="field">Ghi chú nội bộ
+        <textarea name="notes" rows={3} maxLength={1000} value={notes} readOnly={pending}
+          onChange={event => setNotes(event.target.value)} placeholder="Ví dụ: Hẹn gọi lại khách chiều thứ Sáu" />
+      </label>
+      <ActionFeedback result={dirty && state.success ? {} : state} success="Đã lưu ghi chú." />
+      <button className="button outline" disabled={pending || !dirty}>{pending ? "Đang lưu…" : "Lưu ghi chú"}</button>
+    </form>
+  </details>;
 }

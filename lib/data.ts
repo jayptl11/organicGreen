@@ -25,10 +25,14 @@ export async function listProductCards(category: Category): Promise<ProductCardD
   if (localDemo()) return demoListProducts(true, category);
   const db = publicDatabase();
   if (!db) return [];
-  const { data, error } = await db.from("products").select("id,slug,code,name,category,animal,stage,group_name,image_url,images")
+  const fields = "id,slug,code,name,category,animal,stage,group_name,image_url,images";
+  const cards = (columns: string) => db.from("products").select(columns)
     .eq("category", category).eq("status", "published").is("deleted_at", null).order("code");
-  if (error) throw error;
-  return data as ProductCardData[];
+  let result = await cards(category === "thuc-an" ? fields + ",featured_rank" : fields);
+  // Keep the public catalogue available during the additive schema rollout.
+  if (result.error?.code === "42703" && result.error.message.includes("featured_rank")) result = await cards(fields);
+  if (result.error) throw result.error;
+  return result.data as unknown as ProductCardData[];
 }
 
 export async function publishedProduct(slug: string) {
@@ -131,7 +135,7 @@ export async function deleteProduct(id: string, updatedAt: string) {
   return Boolean(data);
 }
 
-export async function saveProduct(input: ProductInput, status: ProductStatus, existing: Product | null,
+export async function saveProduct(input: ProductInput & Pick<Product, "featured_rank">, status: ProductStatus, existing: Product | null,
   pictures: { previous: ProductImage | null; view: ProductImageView; file: File | null }[]) {
   const session = await requireAdmin();
   const prepared = await Promise.all(pictures.map(async ({ file, ...picture }) => ({
@@ -251,10 +255,10 @@ export async function leadForAdmin(id: string) {
   return data as Lead | null;
 }
 
-export async function changeLeadStatus(id: string, status: LeadStatus, notes?: string) {
+export async function updateLead(id: string, status?: LeadStatus, notes?: string) {
   const session = await requireAdmin();
   if (session.demo) return demoUpdateLead(id, status, notes);
-  const patch = notes !== undefined ? { status, notes } : { status };
+  const patch = { ...(status !== undefined && { status }), ...(notes !== undefined && { notes }) };
   const { error } = await session.db.from("leads").update(patch).eq("id", id).select("id").single();
   if (error) throw error;
 }

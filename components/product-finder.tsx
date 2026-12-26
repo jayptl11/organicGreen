@@ -3,78 +3,122 @@
 import { useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, SlidersHorizontal } from "lucide-react";
-import { animals, catalogUrl, type Animal } from "@/lib/catalog";
-import { HomeProductCarousel, type HomeProductPreview } from "./home-product-carousel";
+import { ArrowRight, Minus, Plus, Search, SlidersHorizontal, Leaf, Wheat, Waves } from "lucide-react";
+import { animals, catalogUrl, featuredFeed, type Animal, type ProductCardData } from "@/lib/catalog";
+import { FarmBanner } from "./farm-banner";
+import { farmHabitats } from "./farm-animals";
+import { FeaturedProductCard } from "./home-product-carousel";
 
-export type Facet = { animal: Animal | null; stage: string | null; group: string | null; preview?: HomeProductPreview };
+const sceneActions = {
+  heo: { label: "Gọi đàn lợn", icon: Leaf },
+  ga: { label: "Rải thóc", icon: Wheat },
+  "ngan-vit": { label: "Tạo gợn nước", icon: Waves },
+};
 
-const homeAnimalCards = [
-  { key: "heo", label: "Heo", image: "/assets/trang-trai.webp" },
-  { key: "ga", label: "Gà", image: "/assets/khu-um.webp" },
-  { key: "ngan-vit", label: "Ngan/vịt", image: "/assets/home/ngan-vit.webp" },
-] as const;
+export type Facet = { animal: Animal | null; stage: string | null; group: string | null };
 
 function CatalogFilterSelection({ value, children }: { value?: string; children: ReactNode }) {
-  return <span className="catalog-filter-select">
-    {children}
-    <span className="catalog-filter-selection" aria-hidden="true">{value || "Tất cả"}</span>
-  </span>;
+  return (
+    <span className="catalog-filter-select">
+      {children}
+      <span className="catalog-filter-selection" aria-hidden="true">
+        {value || "Tất cả"}
+      </span>
+    </span>
+  );
 }
 
-export function ProductFinder({ items }: { items: Facet[] }) {
-  const cards = homeAnimalCards.filter(({ key }) => items.some((item) => item.animal === key));
-  const [animal, setAnimal] = useState<string>(cards[0]?.key ?? "");
+function AnimalProducts({ animal, products }: { animal: Animal; products: ProductCardData[] }) {
   const [stage, setStage] = useState("");
-  const animalItems = items.filter((item) => !animal || item.animal === animal);
-  const stages = [...new Set(animalItems.flatMap((item) => item.stage ? [item.stage] : []))].sort();
-  const matches = animalItems.filter((item) => !stage || item.stage === stage);
-  const previews = matches.flatMap(({ preview }) => preview ? [preview] : []);
-  function chooseAnimal(value: string) {
-    setAnimal(value);
-    setStage("");
-  }
-  return <section id="chon-giai-phap" className="og-home-wrap og-home-section og-home-finder" aria-labelledby="home-finder-title">
-    <div className="og-home-section-head">
-      <div>
-        <h2 id="home-finder-title" data-home-reveal="heading">Bạn đang nuôi gì?</h2>
-        <p>Tra cứu thức ăn chăn nuôi theo vật nuôi và giai đoạn nuôi.</p>
-      </div>
-      <Link className="og-home-text-link" href="/san-pham">Xem danh mục thức ăn</Link>
+  const stages = [...new Set(products.flatMap(item => item.stage ? [item.stage] : []))].sort();
+  const selected = stages.includes(stage) ? stage : "";
+  const matches = products.filter(item => !selected || item.stage === selected);
+  const cards = featuredFeed(matches);
+  return <>
+    <div className="pasture-tools">
+      <h3>{selected || "Sản phẩm nổi bật"}</h3>
+      {stages.length > 0 && <label className="field">
+        <span className="og-home-visually-hidden">Giai đoạn nuôi</span>
+        <select name="giaidoan" value={selected} onChange={event => setStage(event.target.value)}>
+          <option value="">Tất cả giai đoạn</option>
+          {stages.map(value => <option key={value}>{value}</option>)}
+        </select>
+      </label>}
     </div>
-    {cards.length ? <div className="og-home-finder-studio">
-      <form className="og-home-finder-options" action="/san-pham">
-        <input type="hidden" name="danhmuc" value="thuc-an" />
-        <fieldset className="og-home-animals">
-          <legend className="og-home-visually-hidden">Vật nuôi</legend>
-          {cards.map((card) => <label className="og-home-animal" key={card.key} data-home-reveal="card">
-            <input type="radio" name="vatnuoi" value={card.key} checked={animal === card.key}
-              onChange={() => chooseAnimal(card.key)} />
-            <span className="og-home-animal-photo" data-animal={card.key}>
-              <img src={card.image} alt="" width={390} height={230} loading="lazy" />
-              <span><strong>{card.label}</strong><span className="og-home-animal-check" aria-hidden="true">✓</span></span>
-            </span>
-          </label>)}
-        </fieldset>
-        <div className="og-home-find-controls">
-          <label className="field">Giai đoạn nuôi
-            <select name="giaidoan" value={stage} onChange={(event) => setStage(event.target.value)}>
-              <option value="">Tất cả giai đoạn</option>
-              {stages.map((label) => <option value={label} key={label}>{label}</option>)}
-            </select>
-          </label>
-          <button className="button" type="submit">Xem sản phẩm</button>
-        </div>
-        <p className="og-home-finder-count" role="status">{matches.length} sản phẩm khớp bộ lọc</p>
-      </form>
-      <HomeProductCarousel key={`${animal}:${stage}`} products={previews} finder />
-    </div> : <Link className="button og-home-glass" href="/san-pham">Xem danh mục sản phẩm</Link>}
+    <div className="pasture-products" aria-live="polite">
+      {cards.map(product => <FeaturedProductCard key={product.id} product={product} />)}
+    </div>
+    <Link className="button pasture-more" href={catalogUrl({ danhmuc:"thuc-an", vatnuoi:animal, giaidoan:selected })}>
+      Xem {matches.length} sản phẩm <ArrowRight size={17} aria-hidden="true" />
+    </Link>
+  </>;
+}
+
+export function ProductFinder({ items }: { items: ProductCardData[] }) {
+  const [active, setActive] = useState<Animal | null>(null);
+  const groups = (Object.keys(animals) as Animal[]).map(animal => ({
+    animal, products: items.filter(item => item.animal === animal),
+  })).filter(group => group.products.length);
+
+  return <section id="chon-giai-phap" className="pastures og-home-section" aria-labelledby="home-finder-title">
+    <div className="og-home-wrap">
+      <div className="og-df-section-head">
+        <h2 id="home-finder-title">Giải pháp theo vật nuôi</h2>
+        <p>Chọn vật nuôi và giai đoạn chăm sóc để tìm thức ăn phù hợp cho đàn của bạn.</p>
+      </div>
+      <div className="pasture-list">
+        {groups.map(({animal,products}) => {
+          const habitat = animal === "heo" || animal === "ga" || animal === "ngan-vit" ? animal : null;
+          const expanded = active === animal;
+          const label = habitat ? farmHabitats[habitat].label : animals[animal];
+          const sceneAction = habitat ? sceneActions[habitat] : null;
+          return <div className="pasture" key={animal} data-animal={animal} data-open={expanded}>
+            <div className="pasture-cover">
+              <button type="button" className="pasture-banner" aria-expanded={expanded}
+                aria-controls={`pasture-${animal}`} onClick={event => {
+                  const button = event.currentTarget;
+                  setActive(expanded ? null : animal);
+                  if (!expanded) requestAnimationFrame(() => {
+                    const rect = button.getBoundingClientRect();
+                    if (rect.top < 0 || rect.bottom > innerHeight*.57 || (innerWidth < 781 && rect.top > 56)) {
+                      button.scrollIntoView({ block:"start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+                    }
+                  });
+                }}>
+                <img src={habitat ? farmHabitats[habitat].image : "/assets/home/toan-canh.webp"} alt="" loading="lazy" />
+                {habitat && <FarmBanner animal={habitat} expanded={expanded} />}
+                <span className="pasture-title">
+                  <span>Thức ăn cho</span>
+                  <strong>{label}</strong>
+                  <span>{products.length} sản phẩm</span>
+                </span>
+                <span className="pasture-toggle" aria-hidden="true">{expanded ? <Minus /> : <Plus />}</span>
+              </button>
+              {sceneAction && <button type="button" className="pasture-interact">
+                <sceneAction.icon size={14} aria-hidden="true" /> {sceneAction.label}
+              </button>}
+            </div>
+            <div className="pasture-panel" id={`pasture-${animal}`} hidden={!expanded}>
+              {expanded && <AnimalProducts animal={animal} products={products} />}
+            </div>
+          </div>;
+        })}
+      </div>
+      <div className="og-df-section-cta">
+        <Link className="og-home-text-link" href="/san-pham">Xem tất cả sản phẩm <ArrowRight size={17} aria-hidden="true" /></Link>
+      </div>
+    </div>
   </section>;
 }
 
 type CatalogSelection = { animal: string; stage: string; group: string };
 
-export function CatalogFilters({ items, category, selected, search }: {
+export function CatalogFilters({
+  items,
+  category,
+  selected,
+  search,
+}: {
   items: Facet[];
   category: string;
   selected: CatalogSelection;
@@ -92,9 +136,11 @@ export function CatalogFilters({ items, category, selected, search }: {
 
   const { animal, stage, group } = selection;
   const animalItems = items.filter((item) => !animal || item.animal === animal);
-  const stages = [...new Set(animalItems.flatMap((item) => item.stage ? [item.stage] : []))].sort();
+  const stages = [...new Set(animalItems.flatMap((item) => (item.stage ? [item.stage] : [])))].sort();
   const availableAnimals = new Set(items.map((item) => item.animal));
-  const groups = [...new Set(animalItems.flatMap((item) => item.group && (!stage || item.stage === stage) ? [item.group] : []))].sort();
+  const groups = [
+    ...new Set(animalItems.flatMap((item) => (item.group && (!stage || item.stage === stage) ? [item.group] : []))),
+  ].sort();
   const filterCount = [animal, stage, group].filter(Boolean).length;
 
   function applyFilters(next: CatalogSelection) {
@@ -106,57 +152,109 @@ export function CatalogFilters({ items, category, selected, search }: {
     });
   }
 
-  return <form action="/san-pham" className="catalog-filter catalog-filter-full" data-expanded={filtersOpen} aria-busy={isPending}
-    onSubmit={(event) => {
-      event.preventDefault();
-      applyFilters(selection);
-    }}>
-    <input type="hidden" name="danhmuc" value={category} />
-    <div className="catalog-search">
-      <label className="field">Tên hoặc mã
-        <input ref={searchInput} name="q" type="search" defaultValue={search} placeholder="Nhập tên hoặc mã" maxLength={160} />
-      </label>
-      <button className="catalog-search-submit" type="submit" aria-label="Tìm sản phẩm"><Search size={19} aria-hidden="true" /></button>
-    </div>
-    <button className="catalog-filter-toggle" type="button" aria-controls="catalog-filter-options" aria-expanded={filtersOpen}
-      onClick={() => setFiltersOpen(!filtersOpen)}>
-      <SlidersHorizontal size={17} aria-hidden="true" /> Bộ lọc{filterCount > 0 ? ` (${filterCount})` : ""}
-    </button>
-    <div id="catalog-filter-options" className="catalog-filter-options">
-    <label className="field">Vật nuôi
-      <CatalogFilterSelection value={animals[animal as Animal]}>
-        <select name="vatnuoi" value={animal} onChange={(event) => {
-          const value = event.target.value;
-          const keepGroup = items.some((item) => (!value || item.animal === value) && item.group === group);
-          applyFilters({ animal: value, stage: "", group: keepGroup ? group : "" });
-        }}>
-          <option value="">Tất cả</option>
-          {Object.entries(animals).filter(([value]) => value === animal || availableAnimals.has(value as Animal))
-            .map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-        </select>
-      </CatalogFilterSelection>
-    </label>
-    <label className="field">Giai đoạn nuôi
-      <CatalogFilterSelection value={stages.includes(stage) ? stage : undefined}>
-        <select name="giaidoan" value={stage} onChange={(event) => {
-          const value = event.target.value;
-          const keepGroup = animalItems.some((item) => (!value || item.stage === value) && item.group === group);
-          applyFilters({ animal, stage: value, group: keepGroup ? group : "" });
-        }}>
-          <option value="">Tất cả</option>
-          {stages.map((label) => <option value={label} key={label}>{label}</option>)}
-        </select>
-      </CatalogFilterSelection>
-    </label>
-    <label className="field">Nhóm sản phẩm
-      <CatalogFilterSelection value={groups.includes(group) ? group : undefined}>
-        <select name="nhom" value={group} onChange={(event) => applyFilters({ animal, stage, group: event.target.value })}>
-          <option value="">Tất cả</option>
-          {groups.map((label) => <option value={label} key={label}>{label}</option>)}
-        </select>
-      </CatalogFilterSelection>
-    </label>
-    </div>
-    <button className="button catalog-filter-submit" type="submit"><Search size={17} aria-hidden="true" /> Lọc sản phẩm</button>
-  </form>;
+  return (
+    <form
+      action="/san-pham"
+      className="catalog-filter catalog-filter-full"
+      data-expanded={filtersOpen}
+      aria-busy={isPending}
+      onSubmit={(event) => {
+        event.preventDefault();
+        applyFilters(selection);
+      }}
+    >
+      <input type="hidden" name="danhmuc" value={category} />
+      <div className="catalog-search">
+        <label className="field">
+          Tên hoặc mã
+          <input
+            ref={searchInput}
+            name="q"
+            type="search"
+            defaultValue={search}
+            placeholder="Nhập tên hoặc mã"
+            maxLength={160}
+          />
+        </label>
+        <button className="catalog-search-submit" type="submit" aria-label="Tìm sản phẩm">
+          <Search size={19} aria-hidden="true" />
+        </button>
+      </div>
+      <button
+        className="catalog-filter-toggle"
+        type="button"
+        aria-controls="catalog-filter-options"
+        aria-expanded={filtersOpen}
+        onClick={() => setFiltersOpen(!filtersOpen)}
+      >
+        <SlidersHorizontal size={17} aria-hidden="true" /> Bộ lọc{filterCount > 0 ? ` (${filterCount})` : ""}
+      </button>
+      <div id="catalog-filter-options" className="catalog-filter-options">
+        <label className="field">
+          Vật nuôi
+          <CatalogFilterSelection value={animals[animal as Animal]}>
+            <select
+              name="vatnuoi"
+              value={animal}
+              onChange={(event) => {
+                const value = event.target.value;
+                const keepGroup = items.some((item) => (!value || item.animal === value) && item.group === group);
+                applyFilters({ animal: value, stage: "", group: keepGroup ? group : "" });
+              }}
+            >
+              <option value="">Tất cả</option>
+              {Object.entries(animals)
+                .filter(([value]) => value === animal || availableAnimals.has(value as Animal))
+                .map(([value, label]) => (
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
+                ))}
+            </select>
+          </CatalogFilterSelection>
+        </label>
+        <label className="field">
+          Giai đoạn nuôi
+          <CatalogFilterSelection value={stages.includes(stage) ? stage : undefined}>
+            <select
+              name="giaidoan"
+              value={stage}
+              onChange={(event) => {
+                const value = event.target.value;
+                const keepGroup = animalItems.some((item) => (!value || item.stage === value) && item.group === group);
+                applyFilters({ animal, stage: value, group: keepGroup ? group : "" });
+              }}
+            >
+              <option value="">Tất cả</option>
+              {stages.map((label) => (
+                <option value={label} key={label}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </CatalogFilterSelection>
+        </label>
+        <label className="field">
+          Nhóm sản phẩm
+          <CatalogFilterSelection value={groups.includes(group) ? group : undefined}>
+            <select
+              name="nhom"
+              value={group}
+              onChange={(event) => applyFilters({ animal, stage, group: event.target.value })}
+            >
+              <option value="">Tất cả</option>
+              {groups.map((label) => (
+                <option value={label} key={label}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </CatalogFilterSelection>
+        </label>
+      </div>
+      <button className="button catalog-filter-submit" type="submit">
+        <Search size={17} aria-hidden="true" /> Lọc sản phẩm
+      </button>
+    </form>
+  );
 }

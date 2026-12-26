@@ -9,7 +9,7 @@ function openingVideo(url: string) {
   return window.matchMedia("(max-width: 700px)").matches ? "/assets/home/organic-green-30s-480p.mp4?v=1" : "/assets/home/organic-green-30s-720p.mp4?v=1";
 }
 
-export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster: string }) {
+export function HomeHeroMotion({ videoUrl, poster, active = true }: { videoUrl: string; poster: string; active?: boolean }) {
   const background = useRef<HTMLDivElement>(null);
   const posterImage = useRef<HTMLImageElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -106,7 +106,7 @@ export function HomeHeroMotion({ videoUrl, poster }: { videoUrl: string; poster:
     return () => window.clearTimeout(job);
   }, [visible, posterReady, source, videoUrl]);
 
-  const running = Boolean(source) && visible;
+  const running = Boolean(source) && visible && active;
 
   useEffect(() => {
     const element = video.current;

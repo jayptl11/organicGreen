@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RotateCcw } from "lucide-react";
-import { LeadEmailSettingsForm, QuickLeadStatusForm } from "@/components/admin-forms";
+import { LeadEmailSettingsForm, LeadNotesEditor, QuickLeadStatusForm } from "@/components/admin-forms";
 import { AdminFilterForm } from "@/components/admin-navigation";
 import { adminDetailHref } from "@/lib/admin-list-links";
 import { dateInVietnam, leadStatuses, param, type LeadStatus, type Query } from "@/lib/catalog";
@@ -44,7 +44,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <h1>Yêu cầu tư vấn</h1>
           <span className="admin-count-pill" role="status">{total} yêu cầu</span>
         </div>
-        <p className="dim">Theo dõi khách hàng để lại số điện thoại và cập nhật trạng thái chăm sóc.</p>
+        <p className="dim">Theo dõi yêu cầu, cập nhật trạng thái và ghi chú chăm sóc khách hàng.</p>
       </div>
     </div>
     <details className="admin-form-section">
@@ -81,6 +81,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <td role="cell" className="admin-mobile-primary">
             <Link className="inline-link" href={adminDetailHref("/quan-tri/yeu-cau/" + lead.id, leadsHref({status, q, page}))}><strong>{lead.name}</strong></Link>
             {lead.notes && <p className="dim moderation-excerpt">Ghi chú: {lead.notes.slice(0, 90)}{lead.notes.length > 90 ? "…" : ""}</p>}
+            <LeadNotesEditor lead={{ id: lead.id, notes: lead.notes }} />
           </td>
           <td role="cell" data-label="Gọi điện"><a className="inline-link" href={`tel:${lead.phone.replace(/[^\d+]/g, "")}`}>{lead.phone}</a></td>
           <td role="cell" data-label="Sản phẩm quan tâm">{lead.product_id ? <Link className="inline-link" href={`/quan-tri/san-pham/${lead.product_id}`}>{lead.product_label || "Xem sản phẩm"}</Link> : (lead.product_label || "—")}</td>

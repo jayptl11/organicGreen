@@ -46,11 +46,11 @@ export const siteSections = {
     video: field("Video mở đầu (MP4)", "/assets/home/organic-green-30s.mp4", "video"),
     poster: field("Ảnh đại diện video", "/assets/home/organic-green-35s-poster.webp", "image"),
     button1: field("Chữ trên nút Tìm sản phẩm", "Tìm sản phẩm"), link1: destination("#chon-giai-phap"),
-    button2: field("Chữ trên nút Về Organic Green", "Về Organic Green"), link2: destination("#gioi-thieu-trang-chu"),
+    button2: field("Chữ trên nút giới thiệu", "Về Nam Thành"), link2: destination("#gioi-thieu-trang-chu"),
   } },
   "home-intro": { label: "Giới thiệu và ảnh Trang chủ", fields: {
     eyebrow: field("Dòng chữ trên tiêu đề", "Giá trị vàng cho sức khỏe", "text", true),
-    title: field("Tiêu đề", "Nam Thành và", "heading"), accent: field("Chữ nhấn trong tiêu đề", "Organic Green", "heading", true),
+    title: field("Tiêu đề", "Nam Thành", "heading"), accent: field("Chữ nhấn trong tiêu đề", "", "heading", true),
     description: field("Đoạn giới thiệu", companyStory, "long"),
     button: field("Chữ trên liên kết", "Giới thiệu doanh nghiệp"), link: destination("/gioi-thieu"),
     photo1: field("Ảnh nhà máy", companyPhoto, "image"), alt1: field("Mô tả ảnh nhà máy", companyPhotoAlt),
@@ -62,7 +62,7 @@ export const siteSections = {
     title: field("Tiêu đề", "Từ nhà máy đến trang trại", "heading"),
     title1: field("Tên chặng 1", "Nhà máy Nam Thành"), description1: field("Nội dung chặng 1", "Nam Thành bắt đầu sản xuất thức ăn cho gia súc, gia cầm từ năm 2004 và đưa sản phẩm trực tiếp từ nhà máy đến người chăn nuôi.", "long"),
     photo1: field("Ảnh chặng 1", companyPhoto, "image"), alt1: field("Mô tả ảnh chặng 1", companyPhotoAlt),
-    title2: field("Tên chặng 2", "Trang trại liên kết"), description2: field("Nội dung chặng 2", "Trong chuỗi Organic Green, trang trại kết nối khâu sản xuất thức ăn với khâu chế biến và phân phối thực phẩm.", "long"),
+    title2: field("Tên chặng 2", "Trang trại liên kết"), description2: field("Nội dung chặng 2", "Trong chuỗi liên kết, trang trại kết nối khâu sản xuất thức ăn với khâu chế biến và phân phối thực phẩm.", "long"),
     photo2: field("Ảnh chặng 2", farmOwnersPhoto, "image"), alt2: field("Mô tả ảnh chặng 2", farmOwnersPhotoAlt),
     title3: field("Tên chặng 3", "Thức ăn theo giai đoạn"), description3: field("Nội dung chặng 3", "Chọn thức ăn cho heo, gà và ngan/vịt theo từng giai đoạn nuôi.", "long"),
     photo3: field("Ảnh chặng 3", "/assets/khu-um.webp", "image"), alt3: field("Mô tả ảnh chặng 3", "Gà con tại khu úm trong trang trại"),
@@ -85,7 +85,7 @@ export const siteSections = {
     zalo: field("Liên kết Zalo", legacyContacts.zalo, "https", true), messenger: field("Liên kết Messenger", legacyContacts.messenger, "https", true),
     footerCompany: field("Tên công ty ở chân trang", "Công ty TNHH Sản xuất và Thương mại Nam Thành"),
     footerAddress: field("Địa chỉ ở chân trang", "Cụm công nghiệp Quất Động, xã Thượng Phúc, TP. Hà Nội", "text", true),
-    footerPhone: field("Số điện thoại ở chân trang", "0329288316", "phone", true),
+    footerPhone: field("Số điện thoại tư vấn trên Trang chủ và chân trang", "0329 288 316", "phone", true),
   } },
 } satisfies Record<string, { label: string; fields: Record<string, Field> }>;
 
@@ -115,5 +115,7 @@ export function contactDisplay(values: SectionValues<"contact-details">) {
     return /^\+?\d{8,15}$/.test(digits) ? `tel:${digits}` : null;
   }
   const emailHref = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(values.email) ? `mailto:${values.email}` : null;
-  return { ...values, phoneHref: tel(values.phone), backupPhoneHref: tel(values.backupPhone), footerPhoneHref: tel(values.footerPhone), emailHref };
+  const footerPhoneHref = tel(values.footerPhone);
+  const footerPhone = footerPhoneHref === "tel:0329288316" ? "0329 288 316" : values.footerPhone;
+  return { ...values, footerPhone, phoneHref: tel(values.phone), backupPhoneHref: tel(values.backupPhone), footerPhoneHref, emailHref };
 }

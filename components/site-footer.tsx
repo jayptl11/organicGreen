@@ -9,10 +9,10 @@ export async function SiteFooter() {
   return <footer className="footer">
     <div className="wrap footer-main">
       <div className="footer-brand">
-        <Link className="footer-logo" href="/" aria-label="Nam Thành, trang chủ">
+        <Link className="footer-logo" href="/" aria-label={`${footerCompany}, trang chủ`}>
           <img className="footer-logo-nt" src="/assets/home/nt-vina-outro.webp" alt="" width={280} height={170} loading="lazy" />
+          <span className="footer-company-name">{footerCompany}</span>
         </Link>
-        <p className="footer-company-name" title={footerCompany}>{footerCompany}</p>
         {footerAddress && <p>{footerAddress}</p>}
       </div>
 
@@ -21,7 +21,7 @@ export async function SiteFooter() {
         <ul className="footer-links">
           <li><Link href="/gioi-thieu">Giới thiệu</Link></li>
           <li><Link href="/san-pham">Sản phẩm</Link></li>
-          <li><Link href="/kien-thuc">Kiến thức và tin tức</Link></li>
+          <li><Link href="/kien-thuc">Kiến thức chăn nuôi</Link></li>
           <li><Link href="/cong-dong">Cộng đồng</Link></li>
           <li><Link href="/lien-he">Liên hệ</Link></li>
           <li><Link href="/tai-ve">Tải về</Link></li>
@@ -33,7 +33,7 @@ export async function SiteFooter() {
         {footerPhoneHref ? <a className="footer-phone" href={footerPhoneHref}>{footerPhone}</a> :
           <p>Gửi mã sản phẩm hoặc cho biết vật nuôi và giai đoạn nuôi.</p>}
         {emailHref && <p className="footer-email"><a href={emailHref}>{email}</a></p>}
-        <ConsultationLink className="button footer-cta">Nhận tư vấn <span aria-hidden="true">↗</span></ConsultationLink>
+        <ConsultationLink className="button outline footer-cta">Nhận tư vấn <span aria-hidden="true">↗</span></ConsultationLink>
         {(zalo || messenger) && <div className="footer-social">
           {zalo && <a href={zalo} target="_blank" rel="noopener noreferrer">Zalo</a>}
           {messenger && <a href={messenger} target="_blank" rel="noopener noreferrer">Messenger</a>}

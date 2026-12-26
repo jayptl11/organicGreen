@@ -32,6 +32,7 @@ export type ProductInput = {
 };
 
 export type Product = ProductInput & {
+  featured_rank?: number | null;
   id: string;
   slug: string;
   image_url: string | null;
@@ -41,7 +42,12 @@ export type Product = ProductInput & {
   deleted_at?: string | null;
 };
 
-export type ProductCardData = Pick<Product, "id" | "slug" | "code" | "name" | "category" | "animal" | "stage" | "group_name" | "image_url" | "images">;
+export type ProductCardData = Pick<Product, "id" | "slug" | "code" | "name" | "category" | "animal" | "stage" | "group_name" | "image_url" | "images" | "featured_rank">;
+
+export function featuredFeed(products: ProductCardData[]) {
+  return [...products].sort((a, b) => (a.featured_rank ?? 1000) - (b.featured_rank ?? 1000)
+    || a.code.localeCompare(b.code, "vi", { numeric: true })).slice(0, 3);
+}
 
 export type LeadInput = {
   name: string;

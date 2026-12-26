@@ -8,8 +8,8 @@ import { revalidatePath, updateTag } from "next/cache";
 import { changeAdminPassword, completeAdminPasswordReset, requestAdminPasswordReset, requireAdmin, safeAdminNext, signInAdmin, signOutAdmin } from "@/lib/auth";
 import { leadStatuses, productStatuses, labelFor, type LeadStatus, type ProductImageView, type ProductStatus } from "@/lib/catalog";
 import {
-  addLead, changeLeadStatus, deleteProduct, productForAdmin, publishAllDraftProducts, publishedProduct,
-  saveProduct, updateProductStatus, uuid,
+  addLead, deleteProduct, productForAdmin, publishAllDraftProducts, publishedProduct,
+  saveProduct, updateLead, updateProductStatus, uuid,
 } from "@/lib/data";
 import { notifyLeadByEmail } from "@/lib/lead-notify";
 import { isLeadEmail, saveLeadEmailRecipient } from "@/lib/lead-email-settings";
@@ -168,6 +168,12 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
     summary: field(form, "summary"), details: field(form, "details"),
   });
   if (issues.length) return { error: issues.join(" ") };
+  const priority = field(form, "featured_rank");
+  if (priority && (!/^[1-9]\d{0,2}$/.test(priority) || product.category !== "thuc-an" || !product.animal)) {
+    return { error: "Chọn vật nuôi và nhập thứ tự nổi bật từ 1 đến 999." };
+  }
+  const featured = priority ? { featured_rank: Number(priority) } :
+    existing?.featured_rank && form.has("featured_rank") ? { featured_rank: null } : {};
   try {
     const previous = productImages(existing);
     const slots: unknown = JSON.parse(field(form, "image_slots") || "null");
@@ -184,9 +190,10 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
     if (pictures.reduce((bytes, picture) => bytes + (picture.file?.size ?? 0), 0) > productImagesMaxUpload) {
       return { error: "Tổng dung lượng ảnh mới mỗi lần lưu tối đa 3 MB." };
     }
-    await saveProduct(product, status as ProductStatus, existing, pictures);
+    await saveProduct({ ...product, ...featured }, status as ProductStatus, existing, pictures);
   } catch (error) {
     const detail = error as { code?: string; message?: string };
+    if (detail.message?.includes("featured_rank")) return { error: "Cần cập nhật cơ sở dữ liệu để lưu thứ tự nổi bật." };
     if (detail.code === "23505" || detail.message?.includes("UNIQUE constraint failed")) {
       return { error: "Mã sản phẩm đã tồn tại." };
     }
@@ -277,18 +284,18 @@ export async function deleteProductAction(_state: ActionResult, form: FormData):
 export async function updateLeadAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
   await requireAdmin();
   const id = field(form, "id");
-  const status = field(form, "status");
-  const hasNotes = form.has("notes");
-  const notes = hasNotes ? field(form, "notes") : undefined;
-  if (!uuid.test(id) || !Object.hasOwn(leadStatuses, status)) return { error: "Yêu cầu hoặc trạng thái không hợp lệ." };
+  const status = form.has("status") ? field(form, "status") : undefined;
+  const notes = form.has("notes") ? field(form, "notes") : undefined;
+  if (!uuid.test(id) || (status !== undefined && !Object.hasOwn(leadStatuses, status)) ||
+      (status === undefined && notes === undefined)) return { error: "Yêu cầu hoặc nội dung cập nhật không hợp lệ." };
   if (notes !== undefined && notes.length > 1000) return { error: "Ghi chú nội bộ tối đa 1.000 ký tự." };
   try {
-    await changeLeadStatus(id, status as LeadStatus, notes);
-    revalidatePath("/quan-tri");
+    await updateLead(id, status as LeadStatus | undefined, notes);
+    if (status) revalidatePath("/quan-tri");
     revalidatePath("/quan-tri/yeu-cau");
     revalidatePath(`/quan-tri/yeu-cau/${id}`);
     return { success: true };
   } catch {
-    return { error: "Chưa cập nhật được trạng thái. Vui lòng thử lại." };
+    return { error: "Chưa lưu được cập nhật. Vui lòng thử lại." };
   }
 }

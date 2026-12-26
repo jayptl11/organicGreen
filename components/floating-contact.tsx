@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { MessageCircle, Phone, X } from "lucide-react";
+import { ArrowUp, MessageCircle, Phone, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AISupportChat } from "./ai-support-chat";
 import type { ChatPhone } from "@/lib/ai-config";
@@ -16,6 +16,7 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
   const phoneHref = phones[0]?.href;
   const publicPage = !pathname.startsWith("/quan-tri");
   const [open, setOpen] = useState(false);
+  const [showTop, setShowTop] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const restoreLauncherFocus = useRef(false);
@@ -32,9 +33,22 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
     }
   }, [open, publicPage]);
 
+  useEffect(() => {
+    if (!publicPage) return;
+    const onScroll = () => setShowTop(window.scrollY > 380);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [publicPage]);
+
   function closeChat(restoreFocus = true) {
     restoreLauncherFocus.current = restoreFocus;
     setOpen(false);
+  }
+
+  function scrollTop() {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
   }
 
   if (!publicPage || !(chatEnabled || zalo || messenger || phoneHref)) return null;
@@ -45,19 +59,31 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
       closeChat();
     }
   }}>
-    {chatEnabled && <button ref={launcher} className="floating-contact-button floating-chat" type="button"
-      aria-label={open ? "Đóng chat hỗ trợ" : "Mở chat hỗ trợ"}
-      title={open ? "Đóng chat hỗ trợ" : "Chat hỗ trợ"} aria-expanded={open} aria-controls="floating-support-chat"
-      onClick={() => open ? closeChat() : setOpen(true)}>
-      {open ? <X size={22} aria-hidden="true" /> : <MessageCircle size={22} aria-hidden="true" />}
+    <div className="floating-contact-stack">
+      {chatEnabled && <button ref={launcher} className="floating-contact-button floating-chat" type="button"
+        aria-label={open ? "Đóng chat hỗ trợ" : "Mở chat hỗ trợ"}
+        title={open ? "Đóng chat hỗ trợ" : "Chat hỗ trợ"} aria-expanded={open} aria-controls="floating-support-chat"
+        onClick={() => open ? closeChat() : setOpen(true)}>
+        {open ? <X size={22} aria-hidden="true" /> : <MessageCircle size={22} aria-hidden="true" />}
+      </button>}
+      {zalo && <a className="floating-contact-button floating-zalo" href={zalo} target="_blank" rel="noopener noreferrer"
+        aria-label="Nhắn Zalo" title="Nhắn Zalo"><span className="floating-zalo-mark" aria-hidden="true">Zalo</span></a>}
+      {messenger && <a className="floating-contact-button floating-messenger" href={messenger} target="_blank" rel="noopener noreferrer"
+        aria-label="Nhắn Messenger" title="Nhắn Messenger"><img src="/assets/messenger.svg" alt="" width={28} height={28} /></a>}
+      {phoneHref && <a className="floating-contact-button floating-phone" href={phoneHref} aria-label="Gọi tư vấn" title="Gọi tư vấn">
+        <Phone size={20} aria-hidden="true" />
+      </a>}
+    </div>
+
+    {showTop && <button
+      type="button"
+      className="floating-contact-button floating-back-top"
+      aria-label="Lên đầu trang"
+      title="Lên đầu trang"
+      onClick={scrollTop}
+    >
+      <ArrowUp size={20} aria-hidden="true" />
     </button>}
-    {zalo && <a className="floating-contact-button floating-zalo" href={zalo} target="_blank" rel="noopener noreferrer"
-      aria-label="Nhắn Zalo" title="Nhắn Zalo"><span className="floating-zalo-mark" aria-hidden="true">Zalo</span></a>}
-    {messenger && <a className="floating-contact-button floating-messenger" href={messenger} target="_blank" rel="noopener noreferrer"
-      aria-label="Nhắn Messenger" title="Nhắn Messenger"><img src="/assets/messenger.svg" alt="" width={28} height={28} /></a>}
-    {phoneHref && <a className="floating-contact-button floating-phone" href={phoneHref} aria-label="Gọi tư vấn" title="Gọi tư vấn">
-      <Phone size={20} aria-hidden="true" />
-    </a>}
 
     {chatEnabled && <section id="floating-support-chat" className="floating-chat-panel" role="dialog" aria-labelledby="floating-chat-title" hidden={!open}>
       <div className="floating-chat-header">

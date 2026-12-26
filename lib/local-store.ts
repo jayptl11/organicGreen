@@ -38,6 +38,7 @@ export function store() {
       db.exec("alter table products add column images text not null default '[]'");
     }
     if (!productColumns.includes("deleted_at")) db.exec("alter table products add column deleted_at text");
+    if (!productColumns.includes("featured_rank")) db.exec("alter table products add column featured_rank integer");
     const leadColumns = db.prepare("pragma table_info(leads)").all().map((column) => column.name);
     if (!leadColumns.includes("notes")) db.exec("alter table leads add column notes text not null default ''");
     if (!db.prepare("select done from demo_initialized where done = 2").get()) {
@@ -102,21 +103,22 @@ export function demoProduct(key: "id" | "slug", value: string, publishedOnly = f
   return row ? demoProductRow(row) : null;
 }
 
-export function demoSaveProduct(input: ProductInput & { status: ProductStatus; image_url: string | null; images?: ProductImage[] },
-  existing?: Pick<Product, "id" | "updated_at">) {
+export function demoSaveProduct(input: ProductInput & { status: ProductStatus; image_url: string | null; images?: ProductImage[]; featured_rank?: number | null },
+  existing?: Pick<Product, "id" | "updated_at" | "featured_rank">) {
   const values: SQLInputValue[] = [
     input.name, input.category, input.animal, input.stage, input.group_name,
     input.summary, input.details, input.image_url, JSON.stringify(input.images ?? []), input.status, new Date().toISOString(),
+    input.featured_rank === undefined ? existing?.featured_rank ?? null : input.featured_rank,
   ];
   if (existing) {
     const result = store().prepare(`update products set name = ?, category = ?, animal = ?, stage = ?, group_name = ?,
-      summary = ?, details = ?, image_url = ?, images = ?, status = ?, updated_at = ? where id = ? and updated_at = ? and deleted_at is null`)
+      summary = ?, details = ?, image_url = ?, images = ?, status = ?, updated_at = ?, featured_rank = ? where id = ? and updated_at = ? and deleted_at is null`)
       .run(...values, existing.id, existing.updated_at);
     if (!result.changes) throw new Error("Ảnh hoặc thông tin đã thay đổi. Tải lại trang trước khi lưu.");
   } else {
     store().prepare(`insert into products
-      (name, category, animal, stage, group_name, summary, details, image_url, images, status, updated_at, id, code, slug)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, randomUUID(), input.code, productSlug(input.code));
+      (name, category, animal, stage, group_name, summary, details, image_url, images, status, updated_at, featured_rank, id, code, slug)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, randomUUID(), input.code, productSlug(input.code));
   }
 }
 
@@ -195,9 +197,8 @@ export function demoPublishAllDraftProducts() {
   return Number(result.changes);
 }
 
-export function demoUpdateLead(id: string, status: LeadStatus, notes?: string) {
-  const result = notes !== undefined
-    ? store().prepare("update leads set status = ?, notes = ? where id = ?").run(status, notes, id)
-    : store().prepare("update leads set status = ? where id = ?").run(status, id);
+export function demoUpdateLead(id: string, status?: LeadStatus, notes?: string) {
+  const result = store().prepare("update leads set status = coalesce(?, status), notes = coalesce(?, notes) where id = ?")
+    .run(status ?? null, notes ?? null, id);
   if (!result.changes) throw new Error("Lead not found.");
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { publishAllDraftProductsAction, saveLeadEmailRecipientAction, updateLeadAction } from "@/app/actions";
+import { publishAllDraftProductsAction, saveLeadEmailRecipientAction, saveProductAction, updateLeadAction } from "@/app/actions";
 import { GET as getAdminCounts } from "@/app/api/admin/counts/route";
 import { GET as getCommunityAccount } from "@/app/api/community/account/route";
 import {
@@ -18,7 +18,8 @@ import { partnerSession, signInPartner, signOutPartner } from "@/lib/community-a
 import { communityFeed, communityMediaAuthor, communityPostForAdmin, partnerPost } from "@/lib/community-data";
 import { demoPartnerEmail } from "@/lib/community-local";
 import { partnerProfile } from "@/lib/community-profile";
-import { addLead, leadForAdmin } from "@/lib/data";
+import { addLead, leadForAdmin, listProductCards, productForAdmin, updateProductStatus } from "@/lib/data";
+import { featuredFeed } from "@/lib/catalog";
 import { partnerApplicationsForAdmin } from "@/lib/partner-applications";
 import { readWebsiteArticleForAdmin } from "@/lib/website-article-data";
 
@@ -76,6 +77,23 @@ describe("Pre-handover Community & Admin UX flows", () => {
     expect(await readLeadEmailRecipients()).toEqual(["staff@example.test"]);
     await expect(saveLeadEmailRecipientAction({}, form({ recipient: "" }))).resolves.toHaveProperty("success", true);
     expect(await readLeadEmailRecipients()).toEqual([]);
+  });
+
+  it("surfaces new featured feed in its animal group and replaces hidden products", async () => {
+    await signInAdmin("quantri@example.test", password);
+    const fields = { code: "ZZTEST1", name: "Cám dùng thử", category: "thuc-an", animal: "heo",
+      stage: "Tập ăn", status: "published", image_slots: "[]" };
+    await expect(saveProductAction({}, form({ ...fields, featured_rank: "0" }))).resolves.toHaveProperty("error");
+    await expect(saveProductAction({}, form({ ...fields, featured_rank: "1" }))).rejects.toThrow("REDIRECT:");
+    const feed = async () => (await listProductCards("thuc-an")).filter(item => item.animal === "heo");
+    const selected = featuredFeed(await feed());
+    expect(selected).toHaveLength(3);
+    expect(selected[0]).toMatchObject({code: fields.code, featured_rank: 1});
+    const item = await productForAdmin(selected[0].id);
+    expect(await updateProductStatus(item!.id, "hidden", item!.updated_at)).toBe(true);
+    const updated = featuredFeed(await feed());
+    expect(updated).toHaveLength(3);
+    expect(updated.some(product => product.code === fields.code)).toBe(false);
   });
 
   it("uses the existing admin session in Community without creating a partner session", async () => {
@@ -292,6 +310,14 @@ describe("Pre-handover Community & Admin UX flows", () => {
     const savedLead = await leadForAdmin(lead.id);
     expect(savedLead?.status).toBe("contacted");
     expect(savedLead?.notes).toBe("Đã gọi tư vấn cám 1101S");
+
+    await expect(updateLeadAction({}, form({ id: lead.id, notes: "Hẹn gọi lại thứ Sáu" }))).resolves.toEqual({ success: true });
+    expect(await leadForAdmin(lead.id)).toMatchObject({ status: "contacted", notes: "Hẹn gọi lại thứ Sáu" });
+    await expect(updateLeadAction({}, form({ id: lead.id, notes: "a".repeat(1001) }))).resolves.toHaveProperty("error");
+    await expect(updateLeadAction({}, form({ id: lead.id, status: "won" }))).resolves.toEqual({ success: true });
+    expect(await leadForAdmin(lead.id)).toMatchObject({ status: "won", notes: "Hẹn gọi lại thứ Sáu" });
+    await expect(updateLeadAction({}, form({ id: lead.id, notes: "" }))).resolves.toEqual({ success: true });
+    expect(await leadForAdmin(lead.id)).toMatchObject({ status: "won", notes: "" });
   });
 
   it("reports an inline body error for an empty article and still allows saving it as a draft", async () => {
