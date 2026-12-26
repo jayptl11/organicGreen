@@ -49,7 +49,7 @@ const quickUtilities = [
   },
   {
     href: "/lien-he",
-    label: "Chỉ đường tới nhà máy",
+    label: "Địa chỉ nhà máy",
     note: "CCN Quất Động, Thượng Phúc, Hà Nội",
     icon: MapPin,
   },

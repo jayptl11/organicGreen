@@ -11,6 +11,7 @@ import type { ChatConsultationProduct, ChatPhone, ChatRecommendation, ChatSource
 import { clearTabChat, readTabChat, saveTabChat, type ChatDisplayMessage } from "@/lib/chat-tab-storage";
 import type { ChatHistoryDetail, ChatHistoryPage } from "@/lib/chat-history";
 import { dateInVietnam } from "@/lib/catalog";
+import { registrationPhonePattern } from "@/lib/community-registration";
 
 type ConsultationDraft = { submission: string; product?: ChatConsultationProduct; message: string };
 
@@ -50,7 +51,7 @@ function ChatConsultation({ draft, onClose }: { draft: ConsultationDraft; onClos
     <label className="trap" aria-hidden="true">Website công ty<input name="company_site" tabIndex={-1} autoComplete="off" /></label>
     <div className="ai-chat-consult-fields">
       <label>Họ tên<input name="name" required autoComplete="name" placeholder="Nhập họ tên" maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
-      <label>Số điện thoại<input name="phone" type="tel" required autoComplete="tel" placeholder="Nhập số điện thoại" maxLength={25} value={phone} onChange={event => setPhone(event.target.value)} /></label>
+        <label>Số điện thoại<input name="phone" type="tel" required autoComplete="tel" pattern={registrationPhonePattern} title="Nhập số điện thoại Việt Nam hợp lệ" placeholder="Nhập số điện thoại" maxLength={25} value={phone} onChange={event => setPhone(event.target.value)} /></label>
       <label><span>Lời nhắn <small>(không bắt buộc)</small></span><textarea name="message" rows={2} placeholder="Ví dụ: Tư vấn thức ăn cho gà con" maxLength={1000} value={message} onChange={event => setMessage(event.target.value)} /></label>
     </div>
     {result.error && <span className="ai-chat-consult-error" role="alert">{result.error}</span>}

@@ -41,6 +41,32 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
     return () => window.removeEventListener("scroll", onScroll);
   }, [publicPage]);
 
+  useEffect(() => {
+    if (!publicPage) return;
+    let frame = 0;
+    const keepFieldVisible = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const field = document.activeElement;
+        if (!matchMedia("(max-width: 700px)").matches ||
+          !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) ||
+          field.closest('dialog, [role="dialog"]')) return;
+        const rect = field.getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const top = viewport?.offsetTop ?? 0;
+        const bottom = top + (viewport?.height ?? innerHeight) - 88;
+        if (rect.bottom > bottom || rect.top < top + 88) field.scrollIntoView({ block: "center", behavior: "instant" });
+      });
+    };
+    document.addEventListener("focusin", keepFieldVisible);
+    window.visualViewport?.addEventListener("resize", keepFieldVisible);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("focusin", keepFieldVisible);
+      window.visualViewport?.removeEventListener("resize", keepFieldVisible);
+    };
+  }, [publicPage]);
+
   function closeChat(restoreFocus = true) {
     restoreLauncherFocus.current = restoreFocus;
     setOpen(false);

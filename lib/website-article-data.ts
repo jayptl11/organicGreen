@@ -26,6 +26,22 @@ export function readPublishedWebsiteArticles(category: WebsiteCategory, page: nu
   return localDemo() ? listPublished(category, page) : cachedList(category, page);
 }
 
+async function latestPublished(category: WebsiteCategory): Promise<WebsiteArticleCard[]> {
+  if (localDemo()) return demoWebsiteArticles({ category, status: "published", offset: 0, limit: 2, publicList: true }).rows;
+  const db = publicDatabase();
+  if (!db) return [];
+  const { data, error } = await db.from("website_articles").select(cardFields)
+    .eq("category", category).eq("status", "published")
+    .order("published_at", { ascending: false, nullsFirst: false }).order("id").limit(2);
+  if (error) throw error;
+  return data as WebsiteArticleCard[];
+}
+
+const cachedLatest = unstable_cache(latestPublished, ["og-website-article-latest"], { tags: [websiteArticlesTag], revalidate: 60 });
+export function readLatestPublishedWebsiteArticles(category: WebsiteCategory) {
+  return localDemo() ? latestPublished(category) : cachedLatest(category);
+}
+
 const missing = new Error("Article not found");
 const cachedArticle = unstable_cache(async (slug: string) => {
   const db = publicDatabase();

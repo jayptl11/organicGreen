@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { requestConsultation } from "@/app/actions";
 import { ActionFeedback } from "./action-feedback";
+import { registrationPhonePattern } from "@/lib/community-registration";
 
 export function ConsultForm({ product, slug, submission, demo, inDialog = false, initialName = "", initialPhone = "" }: {
   product: string; slug: string; submission: string; demo: boolean; inDialog?: boolean; initialName?: string; initialPhone?: string;
@@ -27,7 +28,7 @@ export function ConsultForm({ product, slug, submission, demo, inDialog = false,
     <label className="field">Họ và tên<input name="name" autoComplete="name" required maxLength={80}
       value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên của bạn" /></label>
     <label className="field">Số điện thoại<input name="phone" type="tel" autoComplete="tel" required maxLength={25}
-      pattern={String.raw`[\s\x28\x29.\x2D]*\+?(?:[\s\x28\x29.\x2D]*[0-9]){8,15}[\s\x28\x29.\x2D]*`}
+      pattern={registrationPhonePattern} title="Nhập số điện thoại Việt Nam hợp lệ"
       value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Số để liên hệ" /></label>
     <label className="field">{slug ? "Sản phẩm quan tâm" : "Sản phẩm quan tâm (không bắt buộc)"}<input name="product_label" readOnly={Boolean(slug)} maxLength={220}
       value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ví dụ 1101S" /></label>

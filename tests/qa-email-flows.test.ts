@@ -36,6 +36,22 @@ afterEach(() => {
 });
 
 describe("QA consultation email", () => {
+  it.each(["12345678", "1234567890", "091234567", "+84 0912 345 678", "0123456789"])("rejects invalid consultation number %s before saving", async phone => {
+    const data = lead();
+    data.set("phone", phone);
+    expect(await requestConsultation({}, data)).toEqual({ error: "Nhập số điện thoại Việt Nam hợp lệ." });
+    expect(addLead).not.toHaveBeenCalled();
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it.each([["0329 288 316", "+84329288316"], ["+84 329 288 316", "+84329288316"], ["024 3752 2782", "+842437522782"]])("normalizes valid consultation number %s", async (phone, saved) => {
+    const data = lead();
+    data.set("phone", phone);
+    vi.mocked(addLead).mockResolvedValue(true);
+    expect(await requestConsultation({}, data)).toEqual({ success: true });
+    expect(addLead).toHaveBeenCalledWith(expect.objectContaining({ phone: saved }), expect.any(String));
+  });
+
   it("schedules one email after recording a new consultation", async () => {
     vi.stubEnv("RESEND_API_KEY", "qa-resend-fixture");
     vi.stubEnv("OG_LEAD_NOTIFY_EMAIL", "qa@example.test");

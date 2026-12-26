@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Building2, ChevronRight } from "lucide-react";
 import { HomeDivider, HomeParallax, HomeReveal } from "./home-effects";
 import { ConsultationLink } from "./consultation-dialog";
+import { articleCategoryUrl } from "@/lib/article-categories";
 
 export type HomeNewsItem = {
   id: string;
@@ -12,8 +13,8 @@ export type HomeNewsItem = {
   excerpt?: string;
   image?: string | null;
   categoryLabel: string;
-  day?: string;
-  month?: string;
+  dateLabel?: string;
+  dateTime?: string;
 };
 
 export function HomeParallaxBanner() {
@@ -64,7 +65,7 @@ export function HomeNewsSection({ items }: { items: HomeNewsItem[] }) {
                 <div>
                   <div className="journal-meta">
                     {item.categoryLabel}
-                    {item.day && item.month && <span>{item.day} {item.month}</span>}
+                    {item.dateLabel && <time dateTime={item.dateTime}>{item.dateLabel}</time>}
                   </div>
                   <h3>{item.title}</h3>
                   {index === 0 && item.excerpt && <p>{item.excerpt}</p>}
@@ -74,11 +75,12 @@ export function HomeNewsSection({ items }: { items: HomeNewsItem[] }) {
           ))}
         </div>
 
-        <HomeReveal variant="fadeUp" className="og-df-section-cta">
-          <Link className="button og-df-pill og-df-pill-primary og-df-reveal-icon" href="/kien-thuc">
-            <span>Xem thêm bài viết</span>
-            <ChevronRight size={18} className="og-df-btn-icon" aria-hidden="true" />
+        <HomeReveal variant="fadeUp" className="og-df-section-cta home-news-links">
+          <Link className="button og-df-pill og-df-pill-primary" href={articleCategoryUrl("thong-tin-thi-truong")}>
+            Xem tin thị trường <ChevronRight size={18} aria-hidden="true" />
           </Link>
+          <Link className="button og-df-pill outline" href={articleCategoryUrl("kien-thuc")}>Xem kiến thức chăn nuôi</Link>
+          <Link className="button og-df-pill outline" href="/cong-dong">Xem Cộng đồng</Link>
         </HomeReveal>
       </div>
     </section>

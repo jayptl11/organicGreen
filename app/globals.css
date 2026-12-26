@@ -331,12 +331,23 @@ select option { background: var(--paper); color: var(--forest); }
   border-color: var(--forest);
 }
 @media (max-width: 700px) {
+  html:has(.floating-contact) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.floating-contact) { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.floating-contact) :is(input, textarea, select, button, a) { scroll-margin-bottom: 88px; }
   .floating-contact {
+    --floating-size: 44px;
     --floating-right: calc(12px + env(safe-area-inset-right, 0px));
-    --floating-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    gap: 8px;
+    --floating-bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+    right: 0;
+    left: 0;
+    bottom: 0;
+    min-height: calc(76px + env(safe-area-inset-bottom, 0px));
+    padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    justify-content: center;
+    background: #fcfff9;
+    border-top: 1px solid #dce5d5;
   }
-  .floating-contact-stack { gap: 6px; }
+  .floating-contact-stack { flex-direction: row; justify-content: center; gap: clamp(16px, 6vw, 30px); }
   .floating-contact .floating-back-top { display: none; }
 }
 .floating-contact[data-chat-open="true"] { z-index: 11; }
@@ -493,13 +504,6 @@ select option { background: var(--paper); color: var(--forest); }
 .ai-review-result > p { margin-top: 5px; overflow-wrap: anywhere; }
 
 @media (max-width: 700px) {
-  .floating-contact {
-    --floating-size: 42px;
-    --floating-right: calc(10px + env(safe-area-inset-right, 0px));
-    --floating-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    gap: 6px;
-  }
-  .floating-contact[data-chat-open="true"] .floating-contact-button { display: none; }
   .floating-chat-panel {
     left: max(10px, env(safe-area-inset-left, 0px));
     right: max(10px, env(safe-area-inset-right, 0px));
@@ -508,7 +512,7 @@ select option { background: var(--paper); color: var(--forest); }
     max-height: calc(100dvh - var(--floating-bottom) - max(12px, env(safe-area-inset-top, 0px)));
   }
   .floating-contact-close { width: 44px; height: 44px; }
-  .footer-bottom { padding-inline-end: 0; padding-bottom: 72px; }
+  .footer-bottom { padding-inline-end: 0; padding-bottom: 24px; }
 }
 
 @media (max-height: 350px) {

@@ -23,14 +23,14 @@ import { readPublicProductCards } from "@/lib/public-product-cache";
 import { contactDisplay, type SectionContent } from "@/lib/site-content";
 import { readSection } from "@/lib/site-content-data";
 import { websiteArticlePath, websiteCategories } from "@/lib/website-article";
-import { readPublishedWebsiteArticles } from "@/lib/website-article-data";
+import { readLatestPublishedWebsiteArticles } from "@/lib/website-article-data";
 import "./home.css";
 
-function parseBadgeDate(iso?: string | null): { day?: string; month?: string } {
+function parseBadgeDate(iso?: string | null): { dateLabel?: string; dateTime?: string } {
   if (!iso) return {};
   const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return {};
-  return { day: match[3], month: `Th${Number(match[2])}` };
+  return { dateLabel: `${match[3]}/${match[2]}/${match[1]}`, dateTime: match[0] };
 }
 
 function HomePartnerInvitation() {
@@ -105,14 +105,12 @@ async function HomeProductSections({ journey, cards }: { journey: SectionContent
 
 async function HomeNewsFeed() {
   const [knowledge, market, communityPosts] = await Promise.all([
-    readPublishedWebsiteArticles("kien-thuc", 1).catch(() => ({ rows: [], count: 0 })),
-    readPublishedWebsiteArticles("thong-tin-thi-truong", 1).catch(() => ({ rows: [], count: 0 })),
+    readLatestPublishedWebsiteArticles("kien-thuc").catch(() => []),
+    readLatestPublishedWebsiteArticles("thong-tin-thi-truong").catch(() => []),
     readPublicCommunityJournal().catch(() => []),
   ]);
 
-  const articleItems: HomeNewsItem[] = [...knowledge.rows, ...market.rows]
-    .sort((a, b) => (b.published_at || "").localeCompare(a.published_at || ""))
-    .slice(0, 6)
+  const articleItems: HomeNewsItem[] = [...market, ...knowledge]
     .map((article) => ({
       id: `art-${article.id}`,
       href: websiteArticlePath(article.slug),
@@ -142,7 +140,7 @@ async function HomeNewsFeed() {
     };
   });
 
-  const combinedNews = [...articleItems.slice(0, 5), ...journalItems].slice(0, 6);
+  const combinedNews = [...articleItems, ...journalItems];
 
   return <HomeNewsSection items={combinedNews} />;
 }

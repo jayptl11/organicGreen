@@ -127,6 +127,7 @@
   justify-content: center;
   margin-top: clamp(24px, 3vw, 38px);
 }
+.home-news-links { flex-wrap: wrap; gap: 12px; }
 
 /* ===== Bevel Pill Buttons with Reveal Icon ===== */
 .og-home .og-df-pill {
@@ -549,7 +550,7 @@
   .harvest-kicker { font-size: .63rem; gap: 7px; }
   .harvest-kicker-logo { height: 22px; }
   body:has(.harvest[data-past-hero]) .floating-contact-stack { flex-direction: row; }
-  body:has(.harvest[data-past-hero]) .floating-contact .floating-contact-button { --floating-size: 43px; }
+  body:has(.harvest[data-past-hero]) .floating-contact .floating-contact-button { --floating-size: 44px; }
   .harvest-night { background: radial-gradient(ellipse 70% 42% at 50% 66%, #a38937, #28523a 46%, #0a3025 96%); }
 }
 @media (max-width: 390px) and (max-height: 710px) {
@@ -680,13 +681,13 @@
   background-size: 420px 420px;
   background-repeat: repeat;
   background-attachment: fixed;
-  opacity: var(--pattern-opacity, .42);
+  opacity: var(--pattern-opacity, .18);
 }
 
 /* Three interactive habitats, one open product shelf. */
 .pastures {
   background: #fcfaf2;
-  --pattern-opacity: .42;
+  --pattern-opacity: .18;
   scroll-margin-top: 12px;
 }
 .pastures::before {
@@ -980,7 +981,7 @@ button.pasture-pack:active { cursor: grabbing; }
 /* Journal cover and reading list */
 .og-df-news {
   background: #f6f8f1;
-  --pattern-opacity: .28;
+  --pattern-opacity: .14;
   border-top: 1px solid #dfe8d8;
 }
 .farm-journal {
@@ -1423,7 +1424,7 @@ button.pasture-pack:active { cursor: grabbing; }
 /* ===== Section 8: Ecosystem Marquee ===== */
 .og-df-ecosystem {
   background: #fcfaf2;
-  --pattern-opacity: .38;
+  --pattern-opacity: .16;
   overflow: hidden;
 }
 .og-df-marquee {
@@ -1474,7 +1475,7 @@ button.pasture-pack:active { cursor: grabbing; }
 .og-home-partner {
   padding-top: 0;
   background: #fcfaf2;
-  --pattern-opacity: .38;
+  --pattern-opacity: .16;
 }
 .og-home-partner-panel {
   display: grid;

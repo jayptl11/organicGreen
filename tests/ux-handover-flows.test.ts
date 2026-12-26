@@ -20,6 +20,8 @@ import { demoPartnerEmail } from "@/lib/community-local";
 import { partnerProfile } from "@/lib/community-profile";
 import { addLead, leadForAdmin, listProductCards, productForAdmin, updateProductStatus } from "@/lib/data";
 import { featuredFeed } from "@/lib/catalog";
+import { readLatestPublishedWebsiteArticles } from "@/lib/website-article-data";
+import { demoCreateWebsiteArticle } from "@/lib/website-article-local";
 import { partnerApplicationsForAdmin } from "@/lib/partner-applications";
 import { readWebsiteArticleForAdmin } from "@/lib/website-article-data";
 
@@ -67,6 +69,20 @@ afterEach(() => {
 });
 
 describe("Pre-handover Community & Admin UX flows", () => {
+  it("takes only the two newest published market posts, independently of knowledge posts and drafts", async () => {
+    for (const [slug, category, date, published] of [
+      ["market-earlier", "thong-tin-thi-truong", "2030-01-01", true],
+      ["market-latest", "thong-tin-thi-truong", "2030-01-03", true],
+      ["market-middle", "thong-tin-thi-truong", "2030-01-02", true],
+      ["market-draft", "thong-tin-thi-truong", "2030-01-04", false],
+      ["knowledge-latest", "kien-thuc", "2030-01-05", true],
+    ] as const) {
+      demoCreateWebsiteArticle(randomUUID(), slug, { title: slug, category, excerpt: "", body: "<p>Nội dung thử.</p>", image: null }, date, published);
+    }
+    expect((await readLatestPublishedWebsiteArticles("thong-tin-thi-truong")).map(post => post.slug))
+      .toEqual(["market-latest", "market-middle"]);
+  });
+
   it("allows only admins to set or turn off consultation email notifications", async () => {
     vi.stubEnv("OG_LEAD_NOTIFY_EMAIL", "fallback@example.test");
     await signInPartner(demoPartnerEmail, password);

@@ -16,20 +16,21 @@ import { isLeadEmail, saveLeadEmailRecipient } from "@/lib/lead-email-settings";
 import { publicProductTag } from "@/lib/public-product-cache";
 import { acceptPublicForm } from "@/lib/public-form-limit";
 import { field, parseProduct } from "@/lib/validation";
+import { registrationPhone } from "@/lib/community-registration";
 import { productImageLimit, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
 
 export type ActionResult = { error?: string; success?: boolean; message?: string };
 
 export async function requestConsultation(_state: ActionResult, form: FormData): Promise<ActionResult> {
   const name = field(form, "name");
-  const phone = field(form, "phone").replace(/[\s().-]/g, "");
+  const phone = registrationPhone(field(form, "phone"));
   const label = field(form, "product_label");
   const message = field(form, "message");
   const slug = field(form, "product_slug");
   const submission = field(form, "submission");
   if (field(form, "company_site") || !uuid.test(submission)) return { error: "Vui lòng tải lại trang và thử lại." };
   if (!name || name.length > 80) return { error: "Nhập họ tên từ 1 đến 80 ký tự." };
-  if (!/^\+?\d{8,15}$/.test(phone)) return { error: "Nhập số điện thoại hợp lệ." };
+  if (!phone) return { error: "Nhập số điện thoại Việt Nam hợp lệ." };
   if (label.length > 220 || message.length > 1000 || slug.length > 160) return { error: "Thông tin vượt quá độ dài cho phép." };
   try {
     if (!await acceptPublicForm("consultation")) return { error: "Bạn đã gửi nhiều yêu cầu. Vui lòng thử lại sau ít phút." };

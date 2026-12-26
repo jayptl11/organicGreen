@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { CheckCircle2, ChevronRight } from "lucide-react";
 import { requestConsultation } from "@/app/actions";
 import { ActionFeedback } from "./action-feedback";
+import { registrationPhonePattern } from "@/lib/community-registration";
 
 export function HomeConsultForm({
   submission,
@@ -66,7 +67,8 @@ export function HomeConsultForm({
             autoComplete="tel"
             required
             maxLength={25}
-            pattern={String.raw`[\s\x28\x29.\x2D]*\+?(?:[\s\x28\x29.\x2D]*[0-9]){8,15}[\s\x28\x29.\x2D]*`}
+            pattern={registrationPhonePattern}
+            title="Nhập số điện thoại Việt Nam hợp lệ"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Số điện thoại *"
