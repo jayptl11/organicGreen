@@ -52,7 +52,7 @@ export default async function ProductPage({ params }: Props) {
 
   const packVisual = hasGallery
     ? <ProductPackGallery key={product.id} images={images} code={product.code} />
-    : <ProductPicture item={{ code: product.code, image_url: product.image_url, images }} />;
+    : <ProductPicture item={{ code: product.code, category: product.category, image_url: product.image_url, images }} />;
 
   return <div className="og-public og-product">
     <div className="og-public-wrap og-public-section og-product-overview">

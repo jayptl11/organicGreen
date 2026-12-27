@@ -9,6 +9,9 @@ export const animals = {
 } as const;
 
 export const productStatuses = { draft: "Nháp", published: "Công khai", hidden: "Ẩn" } as const;
+export const productCodePattern = /^[A-Z0-9][A-Z0-9 +_.-]{0,39}$/;
+export const productCodeRuleHint =
+  "Dùng chữ không dấu A–Z, số, khoảng trắng hoặc + _ . - với độ dài 1–40 ký tự. Bắt đầu bằng chữ hoặc số.";
 export const leadStatuses = {
   new: "Mới", contacted: "Đã liên hệ", won: "Đã chốt", lost: "Không chốt",
 } as const;

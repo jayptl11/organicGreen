@@ -1,6 +1,6 @@
 "use server";
 
-import { adminListReturn } from "@/lib/admin-list-links";
+import { productSaveReturnUrl } from "@/lib/admin-list-links";
 
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -17,7 +17,7 @@ import { publicProductTag } from "@/lib/public-product-cache";
 import { acceptPublicForm } from "@/lib/public-form-limit";
 import { field, parseProduct } from "@/lib/validation";
 import { registrationPhone } from "@/lib/community-registration";
-import { productImageLimit, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
+import { normalizeProductImageView, productImageLimit, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
 
 export type ActionResult = { error?: string; success?: boolean; message?: string };
 
@@ -185,8 +185,11 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
         throw new Error("Ảnh sản phẩm không hợp lệ. Tải lại trang rồi thử lại.");
       }
       const upload = form.get(`product_image_${index}`);
-      return { previous: slot.previous === null ? null : previous[slot.previous], view: slot.view as ProductImageView,
-        file: upload instanceof File && upload.size > 0 ? upload : null };
+      return {
+        previous: slot.previous === null ? null : previous[slot.previous],
+        view: normalizeProductImageView(product.category, slot.view as ProductImageView),
+        file: upload instanceof File && upload.size > 0 ? upload : null,
+      };
     });
     if (pictures.reduce((bytes, picture) => bytes + (picture.file?.size ?? 0), 0) > productImagesMaxUpload) {
       return { error: "Tổng dung lượng ảnh mới mỗi lần lưu tối đa 3 MB." };
@@ -204,10 +207,11 @@ export async function saveProductAction(_state: ActionResult, form: FormData): P
   updateTag(publicProductTag);
   revalidatePath("/quan-tri");
   revalidatePath("/quan-tri/san-pham");
-  const list = adminListReturn(field(form, "ve"), "/quan-tri/san-pham");
-  const query = new URL(list, "https://organicgreen.invalid").searchParams;
-  query.set("da-luu", "1");
-  redirect(`/quan-tri/san-pham?${query}`);
+  revalidatePath("/");
+  revalidatePath("/san-pham");
+  revalidatePath("/san-pham/[slug]", "page");
+  revalidatePath("/sitemap.xml");
+  redirect(productSaveReturnUrl(field(form, "ve"), status as ProductStatus, product.code));
 }
 
 export async function toggleProductStatusAction(_state: ActionResult, form: FormData): Promise<ActionResult> {
@@ -239,12 +243,15 @@ export async function publishAllDraftProductsAction(_state: ActionResult): Promi
   await requireAdmin();
   try {
     const count = await publishAllDraftProducts();
-    updateTag(publicProductTag);
-    revalidatePath("/quan-tri");
-    revalidatePath("/quan-tri/san-pham");
-    revalidatePath("/");
-    revalidatePath("/san-pham");
-    revalidatePath("/sitemap.xml");
+    if (count > 0) {
+      updateTag(publicProductTag);
+      revalidatePath("/quan-tri");
+      revalidatePath("/quan-tri/san-pham");
+      revalidatePath("/");
+      revalidatePath("/san-pham");
+      revalidatePath("/san-pham/[slug]", "page");
+      revalidatePath("/sitemap.xml");
+    }
     return { success: true, message: count > 0 ? `Đã bật công khai ${count} sản phẩm nháp.` : "Không còn sản phẩm nháp nào." };
   } catch {
     return { error: "Chưa xuất bản được danh sách nháp. Vui lòng thử lại." };

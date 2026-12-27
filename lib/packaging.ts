@@ -1,4 +1,4 @@
-import type { Product, ProductImage } from "./catalog";
+import type { Category, Product, ProductImage, ProductImageView } from "./catalog";
 
 type Artwork = {
   width: number;
@@ -35,14 +35,26 @@ export const productImageMaxBytes = 2 * 1024 * 1024;
 export const productImagesMaxUpload = 3 * 1024 * 1024;
 export const productImageViews = { photo: "Ảnh thường", front: "Mặt trước bao", back: "Mặt sau bao" } as const;
 
-export function productImages(item?: Pick<Product, "image_url" | "images"> | null): ProductImage[] {
+export function supportsPackagingViews(category: Category) {
+  return category === "thuc-an";
+}
+
+export function normalizeProductImageView(category: Category, view: ProductImageView): ProductImageView {
+  return supportsPackagingViews(category) ? view : "photo";
+}
+
+export function productImages(item?: (Pick<Product, "image_url" | "images"> & Partial<Pick<Product, "category">>) | null): ProductImage[] {
+  const normalize = (list: ProductImage[]) =>
+    item?.category && !supportsPackagingViews(item.category)
+      ? list.map((image) => (image.view === "photo" ? image : { ...image, view: "photo" as const }))
+      : list;
   if (item?.images?.length) {
     const front = item.images.find(image => image.view === "front") ?? item.images.find(image => image.view !== "back");
-    return item.images.filter(image => image.view !== "back" || !front || image.url !== front.url ||
-      (front.crop === "front" && image.crop === "back" && Boolean(packagingArtwork(image.url))));
+    return normalize(item.images.filter(image => image.view !== "back" || !front || image.url !== front.url ||
+      (front.crop === "front" && image.crop === "back" && Boolean(packagingArtwork(image.url)))));
   }
   if (!item?.image_url) return [];
   const url = item.image_url === "/assets/1101s.png" ? "/assets/packaging/1101s.webp" : item.image_url;
-  if (packagingArtwork(url)) return [{ url, view: "front", crop: "front" }, { url, view: "back", crop: "back" }];
+  if (packagingArtwork(url)) return normalize([{ url, view: "front", crop: "front" }, { url, view: "back", crop: "back" }]);
   return [{ url, view: "photo" }];
 }

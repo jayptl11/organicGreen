@@ -7,11 +7,14 @@ import {
   changeAdminPasswordAction, completeAdminResetAction, login, publishAllDraftProductsAction,
   requestAdminResetAction, saveLeadEmailRecipientAction, saveProductAction, updateLeadAction,
 } from "@/app/actions";
-import { animals, categories, leadStatuses, productStatuses, type Category, type Lead, type LeadStatus, type Product, type ProductImage, type ProductImageView } from "@/lib/catalog";
-import { productImageLimit, productImageMaxBytes, productImages, productImagesMaxUpload, productImageViews } from "@/lib/packaging";
+import { animals, categories, leadStatuses, productCodeRuleHint, productStatuses, type Category, type Lead, type LeadStatus, type Product, type ProductImage, type ProductImageView, type ProductStatus } from "@/lib/catalog";
+import { normalizeProductImageView, productImageLimit, productImageMaxBytes, productImages, productImagesMaxUpload, productImageViews, supportsPackagingViews } from "@/lib/packaging";
+import { formatImageBytes, prepareProductImage } from "@/lib/product-image-upload";
+import { applySplitSlotMerge, planSplitSlotMerge, type SplitMergeSlot } from "@/lib/product-sheet-split";
 import { formatProductDetails, parseProductDetails, productDetailLabels, type ProductDetailFields } from "@/lib/product-details";
 import { ActionFeedback } from "./action-feedback";
 import { ProductImageDisplay } from "./product-packaging";
+import { loadSheetSource, ProductSheetSplitterDialog, type LoadedSheetSource } from "./product-sheet-splitter";
 
 function AdminPasswordInput({
   label, name, autoComplete, minLength, maxLength = 256, value, onChange,
@@ -120,7 +123,7 @@ export function AdminChangePasswordForm() {
   </form>;
 }
 
-type ImageSlot = { id: number; previous: number | null; view: ProductImageView; file: File | null };
+type ImageSlot = SplitMergeSlot;
 
 function ImageSlotPreview({ file, previous, view, code }: { file: File | null; previous?: ProductImage; view: ProductImageView; code: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -141,36 +144,81 @@ function ImageSlotPreview({ file, previous, view, code }: { file: File | null; p
 }
 
 export function ProductForm({ product, listHref }: { product?: Product; listHref?: string }) {
+  const isEdit = Boolean(product);
   const [state, action, pending] = useActionState(saveProductAction, {});
   const [originals] = useState(() => productImages(product));
+  const initialCategory = (product?.category || "thuc-an") as Category;
   const [slots, setSlots] = useState<ImageSlot[]>(() => Array.from({ length: Math.max(originals.length, 2) }, (_, index) => ({
-    id: index, previous: index < originals.length ? index : null, view: originals[index]?.view ?? "photo", file: null,
+    id: index,
+    previous: index < originals.length ? index : null,
+    view: normalizeProductImageView(initialCategory, originals[index]?.view ?? "photo"),
+    file: null,
+    processing: false,
+    error: "",
   })));
   const nextSlot = useRef(Math.max(originals.length, 2));
+  const slotJobs = useRef(new Map<number, number>());
+  const nextJob = useRef(1);
+  const sheetInputRef = useRef<HTMLInputElement>(null);
+  const sheetLoadJob = useRef(0);
+  const [sheetSource, setSheetSource] = useState<LoadedSheetSource | null>(null);
+  const sheetSourceRef = useRef<LoadedSheetSource | null>(null);
+  sheetSourceRef.current = sheetSource;
+  const [loadingSheet, setLoadingSheet] = useState(false);
+  const [exportingSheet, setExportingSheet] = useState(false);
+  const [sheetError, setSheetError] = useState("");
+  const [imagesOpen, setImagesOpen] = useState(!product);
+  const [submitIntent, setSubmitIntent] = useState<ProductStatus | null>(null);
   const [values, setValues] = useState({
     code: product?.code || "",
     name: product?.name || "",
-    category: (product?.category || "thuc-an") as Category,
+    category: initialCategory,
     animal: product?.animal || "",
     stage: product?.stage || "",
     group_name: product?.group_name || "",
     featured_rank: product?.featured_rank?.toString() ?? "",
-    status: product?.status || "draft",
+    status: (product?.status || "draft") as ProductStatus,
     summary: product?.summary || "",
   });
   const [initialDetails] = useState(() => parseProductDetails(product?.details, product?.category).fields);
   const [detailFields, setDetailFields] = useState<ProductDetailFields>(initialDetails);
   const [dirty, setDirty] = useState(false);
   const detailLabels = productDetailLabels(values.category);
+  const canUsePackagingViews = supportsPackagingViews(values.category);
   const unchangedDetails = values.category === product?.category &&
     Object.keys(initialDetails).every((key) => detailFields[key as keyof ProductDetailFields] === initialDetails[key as keyof ProductDetailFields]);
   const serializedDetails = unchangedDetails ? product?.details ?? "" : formatProductDetails(detailFields, values.category);
   const detailsTooLong = serializedDetails.length > 8000;
-  useAdminUnsavedChanges(dirty || pending);
+  const processingImages = slots.some((slot) => slot.processing) || loadingSheet || exportingSheet;
+  const hasSlotError = slots.some((slot) => Boolean(slot.error));
+  const selectedImageCount = slots.filter((slot) => slot.file || slot.previous !== null).length;
+  const splitSlotPlan = planSplitSlotMerge(slots);
+  useAdminUnsavedChanges(dirty || pending || processingImages || sheetSource !== null);
+
+  useEffect(() => {
+    const jobs = slotJobs.current;
+    return () => {
+      jobs.clear();
+      sheetLoadJob.current++;
+      sheetSourceRef.current?.close();
+    };
+  }, []);
+
   const change = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setDirty(true);
     setValues((current) => ({ ...current, [name]: value, ...(name === "animal" && !value ? { stage: "" } : {}) }));
+    if (name === "category" && !supportsPackagingViews(value as Category)) {
+      sheetLoadJob.current++;
+      setLoadingSheet(false);
+      setExportingSheet(false);
+      setSheetError("");
+      setSheetSource((previous) => {
+        previous?.close();
+        return null;
+      });
+      setSlots((current) => current.map((slot) => slot.view === "photo" ? slot : { ...slot, view: "photo" }));
+    }
   };
   const changeDetail = (key: keyof ProductDetailFields) => (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const { value } = e.target;
@@ -182,31 +230,157 @@ export function ProductForm({ product, listHref }: { product?: Product; listHref
   const oversized = slots.findIndex((slot) => (slot.file?.size ?? 0) > productImageMaxBytes);
   const imageError = oversized >= 0 ? `Ảnh ${oversized + 1} tối đa 2 MB.` :
     volume > productImagesMaxUpload ? "Tổng dung lượng ảnh mới mỗi lần lưu tối đa 3 MB." : "";
+  const hasServerImageError = Boolean(state.error && /ảnh/i.test(state.error));
+  const saveDisabled = pending || processingImages || sheetSource !== null || hasSlotError || !!imageError || detailsTooLong;
 
   useEffect(() => {
-    if (state.error) setDirty(true);
+    if (state.error) {
+      setDirty(true);
+      setSubmitIntent(null);
+    }
   }, [state]);
 
+  useEffect(() => {
+    if (imageError || hasSlotError || hasServerImageError || sheetError) setImagesOpen(true);
+  }, [imageError, hasSlotError, hasServerImageError, sheetError]);
+
+  async function handleSheetFilePick(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const picked = input.files?.[0] ?? null;
+    input.value = "";
+    if (!picked || !canUsePackagingViews) return;
+    const plan = planSplitSlotMerge(slots);
+    if (!plan.ok) {
+      setSheetError(plan.error);
+      return;
+    }
+    const jobId = ++sheetLoadJob.current;
+    setLoadingSheet(true);
+    setSheetError("");
+    try {
+      const loaded = await loadSheetSource(picked);
+      if (sheetLoadJob.current !== jobId) {
+        loaded.close();
+        return;
+      }
+      setSheetSource((previous) => {
+        previous?.close();
+        return loaded;
+      });
+    } catch (error) {
+      if (sheetLoadJob.current !== jobId) return;
+      setSheetError(error instanceof Error && error.message ? error.message : "Không đọc được ảnh thiết kế hai mặt. Vui lòng thử ảnh khác.");
+    } finally {
+      if (sheetLoadJob.current === jobId) setLoadingSheet(false);
+    }
+  }
+
+  function handleCancelSplit() {
+    setExportingSheet(false);
+    setSheetSource((previous) => {
+      previous?.close();
+      return null;
+    });
+  }
+
+  function handleApplySplit(files: { front: File; back: File }) {
+    const plan = planSplitSlotMerge(slots);
+    if (!plan.ok) {
+      setSheetError(plan.error);
+      return false;
+    }
+    for (const id of plan.replacedSlotIds) {
+      slotJobs.current.set(id, nextJob.current++);
+    }
+    setSlots((current) => {
+      const latest = planSplitSlotMerge(current);
+      if (!latest.ok) return current;
+      return applySplitSlotMerge(current, latest, files, () => nextSlot.current++);
+    });
+    setDirty(true);
+    setSheetError("");
+    setExportingSheet(false);
+    setSheetSource((previous) => {
+      previous?.close();
+      return null;
+    });
+    return true;
+  }
+
+  async function handleSlotFileChange(slotId: number, event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const picked = input.files?.[0] ?? null;
+    if (!picked) {
+      slotJobs.current.set(slotId, nextJob.current++);
+      setSlots((current) => current.map((entry) => entry.id === slotId ? { ...entry, processing: false } : entry));
+      return;
+    }
+    const jobId = nextJob.current++;
+    slotJobs.current.set(slotId, jobId);
+    setSlots((current) => current.map((entry) => entry.id === slotId ? { ...entry, processing: true, error: "" } : entry));
+    try {
+      const prepared = await prepareProductImage(picked);
+      if (slotJobs.current.get(slotId) !== jobId) return;
+      setDirty(true);
+      setSlots((current) => current.map((entry) => entry.id === slotId
+        ? { ...entry, file: prepared.file, processing: false, error: "" }
+        : entry));
+    } catch (error) {
+      if (slotJobs.current.get(slotId) !== jobId) return;
+      input.value = "";
+      const message = error instanceof Error && error.message
+        ? error.message
+        : "Ảnh bị lỗi hoặc không nén được. Ảnh trước đó vẫn được giữ nguyên.";
+      setSlots((current) => current.map((entry) => entry.id === slotId
+        ? { ...entry, processing: false, error: message }
+        : entry));
+    }
+  }
+
   function submit(form: FormData) {
-    if (imageError || detailsTooLong) return;
+    if (processingImages || sheetSource !== null || hasSlotError || imageError || detailsTooLong) return;
     setDirty(false);
+    if (!isEdit) {
+      const intent = form.get("save_status");
+      const targetStatus: ProductStatus = intent === "published" ? "published" : "draft";
+      setSubmitIntent(targetStatus);
+      form.set("status", targetStatus);
+      form.delete("save_status");
+    }
     form.set("details", serializedDetails);
     const selected = slots.filter((slot) => slot.file || slot.previous !== null);
-    form.set("image_slots", JSON.stringify(selected.map(({ previous, view }) => ({ previous, view }))));
+    form.set("image_slots", JSON.stringify(selected.map(({ previous, view }) => ({
+      previous,
+      view: normalizeProductImageView(values.category, view),
+    }))));
     selected.forEach(({ file }, index) => { if (file) form.set(`product_image_${index}`, file); });
     action(form);
   }
 
-  return <form className="form admin-form admin-product-form" action={submit}>
+  return <>
+  <form className="form admin-form admin-product-form" action={submit}>
     {product && <><input type="hidden" name="id" value={product.id} /><input type="hidden" name="updated_at" value={product.updated_at} /></>}
     {listHref && <input type="hidden" name="ve" value={listHref} />}
     <div className="fields-grid">
       <label className="field">Mã sản phẩm<input name="code" value={values.code} onChange={change} readOnly={!!product} required maxLength={40} />
-        {product && <small>Mã sản phẩm được cố định để giữ nguyên đường dẫn trên website.</small>}
+        {product
+          ? <small>Mã sản phẩm được cố định để giữ nguyên đường dẫn trên website.</small>
+          : <small>{productCodeRuleHint}</small>}
       </label>
-      <label className="field">Trạng thái<select name="status" value={values.status} onChange={change}>
+      {product ? <label className="field">Trạng thái<select name="status" value={values.status} onChange={change}>
         {Object.entries(productStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
+      </select><small>Hiện tại trên hệ thống: <strong>{productStatuses[product.status]}</strong>.</small></label>
+        : <div className="field">
+          <span>Trạng thái mặc định</span>
+          <div className="admin-product-status-note">
+            <span className="admin-status-badge admin-status-draft">
+              <span className="admin-status-dot" aria-hidden="true" />
+              {productStatuses.draft}
+            </span>
+          </div>
+          <small>Dùng “Lưu nháp” để kiểm tra trước, hoặc “Lưu và công khai” để đăng ngay lên website.</small>
+          <input type="hidden" name="status" value="draft" />
+        </div>}
     </div>
     <label className="field">Tên sản phẩm<input name="name" value={values.name} onChange={change} required maxLength={160} /></label>
     <div className="fields-grid">
@@ -261,63 +435,141 @@ export function ProductForm({ product, listHref }: { product?: Product; listHref
       {detailsTooLong && <p className="form-message error-message" role="alert">Tổng nội dung chi tiết tối đa 8.000 ký tự (hiện tại {serializedDetails.length}).</p>}
     </fieldset>
     </details>
-    <details className="admin-form-section">
-    <summary>Ảnh sản phẩm <small>{imageError ? "Cần kiểm tra ảnh" : `${slots.filter(slot => slot.file || slot.previous !== null).length} ảnh`}</small></summary>
+    <details className="admin-form-section" open={imagesOpen} onToggle={(event) => setImagesOpen(event.currentTarget.open)}>
+    <summary>Ảnh sản phẩm <small>{processingImages ? "Đang xử lý ảnh…" : imageError || hasSlotError || sheetError ? "Cần kiểm tra ảnh" : `${selectedImageCount} ảnh`}</small></summary>
     <fieldset className="product-images-editor" aria-label="Ảnh sản phẩm" disabled={pending}>
-      <p className="dim">Tải từng mặt bao hoặc từng góc chụp vào một ô. Ảnh đầu tiên có nội dung là ảnh đại diện trong danh mục.</p>
-      <p className="dim">Tối đa 6 ảnh PNG, JPEG hoặc WebP. Mỗi ảnh tối đa 2 MB, tổng ảnh mới mỗi lần lưu tối đa 3 MB.</p>
+      <p className="dim">Tải từng ảnh vào từng ô. Ảnh đầu tiên có nội dung là ảnh đại diện trong danh mục.</p>
+      <p className="dim">Nhận ảnh PNG, JPEG hoặc WebP gốc tối đa 20 MB (chưa hỗ trợ trực tiếp PSD, CDR, HEIC). Ảnh lớn sẽ tự thu gọn về WebP (tối đa 480 KB/ảnh, tổng tối đa 3 MB cho 6 ảnh) và giữ nền trong suốt.</p>
+      <p className="dim">
+        {canUsePackagingViews
+          ? "Ảnh chụp thật hoặc ảnh đã dựng bao sẵn dùng “Ảnh thường”. Chỉ chọn “Mặt trước bao” / “Mặt sau bao” cho file thiết kế nhãn phẳng một mặt."
+          : "Danh mục này dùng “Ảnh thường” để giữ đúng hình dáng và màu sắc gốc của sản phẩm."}
+      </p>
+      {canUsePackagingViews && <div className="product-sheet-split-bar">
+        <input
+          ref={sheetInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          aria-label="Chọn ảnh thiết kế hai mặt bao"
+          className="skip-visual"
+          tabIndex={-1}
+          onChange={(event) => { void handleSheetFilePick(event); }}
+        />
+        <button
+          type="button"
+          className="button outline"
+          disabled={pending || loadingSheet || exportingSheet}
+          onClick={() => {
+            if (!splitSlotPlan.ok) {
+              setSheetError(splitSlotPlan.error);
+              return;
+            }
+            setSheetError("");
+            sheetInputRef.current?.click();
+          }}
+        >
+          {loadingSheet ? "Đang mở ảnh hai mặt…" : "Tách ảnh hai mặt bao"}
+        </button>
+        <small className="dim">Dùng khi bạn có 1 file thiết kế gồm cả mặt trước và mặt sau nằm cùng nhau.</small>
+        {sheetError && <div className="product-sheet-split-error">
+          <p className="form-message error-message" role="alert">{sheetError}</p>
+          <button type="button" className="link-button" onClick={() => setSheetError("")}>Đóng thông báo</button>
+        </div>}
+      </div>}
       <div className="product-image-slots">
-        {slots.map((slot, index) => <section className="product-image-slot" key={slot.id}>
-          <div className="product-image-slot-heading">
-            <strong>Ảnh {index + 1}</strong>
-            {coverId === slot.id && <span>Ảnh đại diện</span>}
-          </div>
-          <ImageSlotPreview file={slot.file} previous={slot.previous === null ? undefined : originals[slot.previous]} view={slot.view} code={values.code} />
-          <label className="field">Tải ảnh {index + 1}
-            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => {
-              const file = event.currentTarget.files?.[0] ?? null;
-              setDirty(true);
-              setSlots((current) => current.map((entry) => entry.id === slot.id ? { ...entry, file } : entry));
-            }} />
-          </label>
-          {slot.file && <small>{slot.file.name}</small>}
-          <label className="field">Hiển thị ảnh {index + 1}
-            <select value={slot.view} onChange={(event) => {
-              const view = event.currentTarget.value as ProductImageView;
-              setDirty(true);
-              setSlots((current) => current.map((entry) => entry.id === slot.id ? { ...entry, view } : entry));
-            }}>
-              {Object.entries(productImageViews).map(([view, label]) => <option key={view} value={view}>{label}</option>)}
-            </select>
-            <small>Chọn “Mặt trước / Mặt sau bao” nếu ảnh chụp riêng một mặt bao bì.</small>
-          </label>
-          <div className="product-image-slot-actions">
-            {(slot.file || slot.previous !== null) && coverId !== slot.id &&
+        {slots.map((slot, index) => {
+          const effectiveView = normalizeProductImageView(values.category, slot.view);
+          return <section className="product-image-slot" key={slot.id}>
+            <div className="product-image-slot-heading">
+              <strong>Ảnh {index + 1}</strong>
+              {coverId === slot.id && <span>Ảnh đại diện</span>}
+            </div>
+            <ImageSlotPreview file={slot.file} previous={slot.previous === null ? undefined : originals[slot.previous]} view={effectiveView} code={values.code} />
+            <label className="field">Tải ảnh {index + 1}
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => {
+                void handleSlotFileChange(slot.id, event);
+              }} />
+            </label>
+            {slot.processing && <small className="product-image-slot-status" role="status">Đang xử lý ảnh…</small>}
+            {!slot.processing && slot.file && <small>{slot.file.name} ({formatImageBytes(slot.file.size)})</small>}
+            {slot.error && <div className="product-image-slot-error">
+              <p className="form-message error-message" role="alert">{slot.error}</p>
               <button type="button" className="link-button" onClick={() => {
+                setSlots((current) => current.map((entry) => entry.id === slot.id ? { ...entry, error: "" } : entry));
+              }}>
+                {slot.file || slot.previous !== null ? "Giữ ảnh đang có" : "Bỏ qua ảnh lỗi"}
+              </button>
+            </div>}
+            {canUsePackagingViews ? <label className="field">Hiển thị ảnh {index + 1}
+              <select value={effectiveView} onChange={(event) => {
+                const view = event.currentTarget.value as ProductImageView;
                 setDirty(true);
-                setSlots((current) => [slot, ...current.filter(({ id }) => id !== slot.id)]);
-              }}>Đặt làm ảnh đại diện</button>}
-            <button type="button" className="link-button" onClick={() => {
-              if ((slot.file || slot.previous !== null) && !window.confirm(`Gỡ Ảnh ${index + 1} khỏi sản phẩm?`)) return;
-              setDirty(true);
-              setSlots((current) => current.filter(({ id }) => id !== slot.id));
-            }}>Gỡ ô ảnh {index + 1}</button>
-          </div>
-        </section>)}
+                setSlots((current) => current.map((entry) => entry.id === slot.id ? { ...entry, view } : entry));
+              }}>
+                {Object.entries(productImageViews).map(([view, label]) => <option key={view} value={view}>{label}</option>)}
+              </select>
+              <small>Ảnh chụp thật/ảnh dựng bao sẵn dùng “Ảnh thường”; thiết kế nhãn phẳng một mặt mới chọn “Mặt trước” hoặc “Mặt sau”.</small>
+            </label> : <small className="dim">Hiển thị: Ảnh thường</small>}
+            <div className="product-image-slot-actions">
+              {(slot.file || slot.previous !== null) && coverId !== slot.id &&
+                <button type="button" className="link-button" onClick={() => {
+                  setDirty(true);
+                  setSlots((current) => {
+                    const target = current.find(({ id }) => id === slot.id);
+                    return target ? [target, ...current.filter(({ id }) => id !== slot.id)] : current;
+                  });
+                }}>Đặt làm ảnh đại diện</button>}
+              <button type="button" className="link-button" onClick={() => {
+                if ((slot.file || slot.previous !== null || slot.processing) && !window.confirm(`Gỡ Ảnh ${index + 1} khỏi sản phẩm?`)) return;
+                slotJobs.current.delete(slot.id);
+                setSheetError("");
+                setDirty(true);
+                setSlots((current) => current.filter(({ id }) => id !== slot.id));
+              }}>Gỡ ô ảnh {index + 1}</button>
+            </div>
+          </section>;
+        })}
       </div>
       {slots.length < productImageLimit && <button type="button" className="button outline product-image-add" onClick={() => {
         const id = nextSlot.current++;
         setDirty(true);
-        setSlots((current) => [...current, { id, previous: null, view: "photo", file: null }]);
+        setSlots((current) => [...current, { id, previous: null, view: "photo", file: null, processing: false, error: "" }]);
       }}>Thêm ảnh</button>}
       {imageError && <p className="form-message error-message" role="alert">{imageError}</p>}
     </fieldset>
     </details>
     <div className="admin-product-save">
       <ActionFeedback result={state} />
-      <button className="button" disabled={pending || !!imageError || detailsTooLong}>{pending ? "Đang lưu…" : "Lưu sản phẩm"}</button>
+      {processingImages && <p className="dim admin-product-save-status" role="status">Đang xử lý ảnh…</p>}
+      {!processingImages && hasSlotError && !state.error && <p className="form-message error-message" role="alert">Cần xử lý ảnh bị lỗi trước khi lưu.</p>}
+      {isEdit ? <>
+        <span className={`admin-status-badge admin-status-${values.status}`}>
+          <span className="admin-status-dot" aria-hidden="true" />
+          {productStatuses[values.status]}
+        </span>
+        <button type="submit" className="button" disabled={saveDisabled}>{pending ? "Đang lưu…" : "Lưu thay đổi"}</button>
+      </> : <div className="admin-product-save-actions">
+        <button type="submit" name="save_status" value="draft" className="button outline" disabled={saveDisabled}
+          onClick={() => setSubmitIntent("draft")}>
+          {pending && submitIntent !== "published" ? "Đang lưu nháp…" : "Lưu nháp"}
+        </button>
+        <button type="submit" name="save_status" value="published" className="button" disabled={saveDisabled}
+          onClick={() => setSubmitIntent("published")}>
+          {pending && submitIntent === "published" ? "Đang lưu và công khai…" : "Lưu và công khai"}
+        </button>
+      </div>}
     </div>
-  </form>;
+  </form>
+  {sheetSource && canUsePackagingViews && (
+    <ProductSheetSplitterDialog
+      source={sheetSource}
+      slotPlan={splitSlotPlan}
+      onCancel={handleCancelSplit}
+      onApply={handleApplySplit}
+      onBusyChange={setExportingSheet}
+    />
+  )}
+  </>;
 }
 
 export function PublishAllDraftsButton({ count }: { count: number }) {

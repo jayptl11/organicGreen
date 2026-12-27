@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
+import { unlink } from "node:fs/promises";
+import { revalidatePath, updateTag } from "next/cache";
 import { publishAllDraftProductsAction, saveLeadEmailRecipientAction, saveProductAction, updateLeadAction } from "@/app/actions";
 import { GET as getAdminCounts } from "@/app/api/admin/counts/route";
 import { GET as getCommunityAccount } from "@/app/api/community/account/route";
@@ -20,6 +22,8 @@ import { demoPartnerEmail } from "@/lib/community-local";
 import { partnerProfile } from "@/lib/community-profile";
 import { addLead, leadForAdmin, listProductCards, productForAdmin, updateProductStatus } from "@/lib/data";
 import { featuredFeed } from "@/lib/catalog";
+import { demoUploadPath } from "@/lib/local-store";
+import { publicProductTag } from "@/lib/public-product-cache";
 import { readLatestPublishedWebsiteArticles } from "@/lib/website-article-data";
 import { demoCreateWebsiteArticle } from "@/lib/website-article-local";
 import { saveSiteSection } from "@/app/site-content-actions";
@@ -126,6 +130,213 @@ describe("Pre-handover Community & Admin UX flows", () => {
     const updated = featuredFeed(await feed());
     expect(updated).toHaveLength(3);
     expect(updated.some(product => product.code === fields.code)).toBe(false);
+  });
+
+  it("revalidates public product routes and sitemap on save while preserving admin auth, overwrite guard and return link", async () => {
+    vi.mocked(updateTag).mockClear();
+    vi.mocked(revalidatePath).mockClear();
+
+    const baseFields = {
+      code: "ZZCACHE1",
+      name: "Cám kiểm tra cache công khai",
+      category: "thuc-an",
+      animal: "heo",
+      stage: "Tập ăn",
+      status: "published",
+      image_slots: "[]",
+      ve: "/quan-tri/san-pham?danhmuc=thuc-an",
+    };
+
+    await expect(saveProductAction({}, form(baseFields))).rejects.toThrow("REDIRECT:/quan-tri/dang-nhap");
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+
+    await signInAdmin("quantri@example.test", password);
+
+    await expect(saveProductAction({}, form({ ...baseFields, name: "" }))).resolves.toHaveProperty("error");
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+
+    await expect(saveProductAction({}, form(baseFields)))
+      .rejects.toThrow("REDIRECT:/quan-tri/san-pham?danhmuc=thuc-an&da-luu=1");
+
+    expect(updateTag).toHaveBeenCalledWith(publicProductTag);
+    expect(revalidatePath).toHaveBeenCalledWith("/quan-tri");
+    expect(revalidatePath).toHaveBeenCalledWith("/quan-tri/san-pham");
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/san-pham");
+    expect(revalidatePath).toHaveBeenCalledWith("/san-pham/[slug]", "page");
+    expect(revalidatePath).toHaveBeenCalledWith("/sitemap.xml");
+
+    const created = (await listProductCards("thuc-an")).find(item => item.code === "ZZCACHE1");
+    expect(created).toBeTruthy();
+    const saved = await productForAdmin(created!.id);
+    expect(saved).toBeTruthy();
+
+    vi.mocked(updateTag).mockClear();
+    vi.mocked(revalidatePath).mockClear();
+
+    await expect(saveProductAction({}, form({
+      ...baseFields,
+      id: saved!.id,
+      updated_at: "2020-01-01T00:00:00.000Z",
+      name: "Bản ghi đè cũ",
+    }))).resolves.toHaveProperty("error");
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+
+    await expect(saveProductAction({}, form({
+      ...baseFields,
+      id: saved!.id,
+      updated_at: saved!.updated_at,
+      name: "Cám kiểm tra cache công khai bản 2",
+    }))).rejects.toThrow("REDIRECT:/quan-tri/san-pham?danhmuc=thuc-an&da-luu=1");
+
+    expect(updateTag).toHaveBeenCalledWith(publicProductTag);
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/san-pham");
+    expect(revalidatePath).toHaveBeenCalledWith("/san-pham/[slug]", "page");
+    expect(revalidatePath).toHaveBeenCalledWith("/sitemap.xml");
+    expect((await productForAdmin(saved!.id))?.name).toBe("Cám kiểm tra cache công khai bản 2");
+  });
+
+  it("revalidates product detail page when bulk-publishing drafts and skips cache invalidation when no drafts exist", async () => {
+    vi.mocked(updateTag).mockClear();
+    vi.mocked(revalidatePath).mockClear();
+
+    await expect(publishAllDraftProductsAction({})).rejects.toThrow("REDIRECT:/quan-tri/dang-nhap");
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+
+    await signInAdmin("quantri@example.test", password);
+
+    await expect(publishAllDraftProductsAction({})).resolves.toEqual({
+      success: true,
+      message: "Không còn sản phẩm nháp nào.",
+    });
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+
+    await expect(saveProductAction({}, form({
+      code: "ZZDRAFT1",
+      name: "Cám nháp chờ công khai hàng loạt",
+      category: "thuc-an",
+      animal: "heo",
+      stage: "Tập ăn",
+      status: "draft",
+      image_slots: "[]",
+    }))).rejects.toThrow("REDIRECT:/quan-tri/san-pham?da-luu=1");
+
+    vi.mocked(updateTag).mockClear();
+    vi.mocked(revalidatePath).mockClear();
+
+    await expect(publishAllDraftProductsAction({})).resolves.toEqual({
+      success: true,
+      message: "Đã bật công khai 1 sản phẩm nháp.",
+    });
+    expect(updateTag).toHaveBeenCalledWith(publicProductTag);
+    expect(revalidatePath).toHaveBeenCalledWith("/quan-tri");
+    expect(revalidatePath).toHaveBeenCalledWith("/quan-tri/san-pham");
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/san-pham");
+    expect(revalidatePath).toHaveBeenCalledWith("/san-pham/[slug]", "page");
+    expect(revalidatePath).toHaveBeenCalledWith("/sitemap.xml");
+    expect((await listProductCards("thuc-an")).some(item => item.code === "ZZDRAFT1")).toBe(true);
+
+    vi.mocked(updateTag).mockClear();
+    vi.mocked(revalidatePath).mockClear();
+
+    await expect(publishAllDraftProductsAction({})).resolves.toEqual({
+      success: true,
+      message: "Không còn sản phẩm nháp nào.",
+    });
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("normalizes image views to photo for non-feed categories on server while keeping feed bag views and server file checks", async () => {
+    await signInAdmin("quantri@example.test", password);
+    const tinyPng = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+      0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
+      0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d, 0xb0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
+      0x44, 0xae, 0x42, 0x60, 0x82,
+    ]);
+    const uploadedPaths: string[] = [];
+
+    try {
+      const fakeForm = form({
+        code: "ZZIMGFAIL",
+        name: "Ảnh giả mạo",
+        category: "thu-y",
+        status: "draft",
+        image_slots: JSON.stringify([{ previous: null, view: "photo" }]),
+      });
+      fakeForm.set("product_image_0", new File(["not-a-png"], "fake.png", { type: "image/png" }));
+      await expect(saveProductAction({}, fakeForm)).resolves.toEqual({ error: "Chọn ảnh PNG, JPEG hoặc WebP." });
+
+      const vetForm = form({
+        code: "ZZVET1",
+        name: "Thuốc thú y thử nghiệm",
+        category: "thu-y",
+        status: "published",
+        image_slots: JSON.stringify([{ previous: null, view: "front" }]),
+      });
+      vetForm.set("product_image_0", new File([tinyPng], "thuoc.png", { type: "image/png" }));
+      await expect(saveProductAction({}, vetForm)).rejects.toThrow("REDIRECT:/quan-tri/san-pham?da-luu=1");
+
+      const vetCard = (await listProductCards("thu-y")).find(item => item.code === "ZZVET1");
+      expect(vetCard).toBeTruthy();
+      const vetProduct = await productForAdmin(vetCard!.id);
+      expect(vetProduct?.images).toHaveLength(1);
+      expect(vetProduct?.images?.[0]?.view).toBe("photo");
+      if (vetProduct?.images?.[0]?.url.startsWith("/anh-san-pham/")) {
+        uploadedPaths.push(demoUploadPath(vetProduct.images[0].url.slice("/anh-san-pham/".length)));
+      }
+
+      const feedForm = form({
+        code: "ZZFEEDBAG1",
+        name: "Cám bao hai mặt thử nghiệm",
+        category: "thuc-an",
+        animal: "heo",
+        stage: "Tập ăn",
+        status: "published",
+        image_slots: JSON.stringify([{ previous: null, view: "front" }, { previous: null, view: "back" }]),
+      });
+      feedForm.set("product_image_0", new File([tinyPng], "mat-truoc.png", { type: "image/png" }));
+      feedForm.set("product_image_1", new File([tinyPng], "mat-sau.png", { type: "image/png" }));
+      await expect(saveProductAction({}, feedForm)).rejects.toThrow("REDIRECT:/quan-tri/san-pham?da-luu=1");
+
+      const feedCard = (await listProductCards("thuc-an")).find(item => item.code === "ZZFEEDBAG1");
+      expect(feedCard).toBeTruthy();
+      const feedProduct = await productForAdmin(feedCard!.id);
+      expect(feedProduct?.images?.map(image => image.view)).toEqual(["front", "back"]);
+      for (const img of feedProduct?.images ?? []) {
+        if (img.url.startsWith("/anh-san-pham/")) {
+          uploadedPaths.push(demoUploadPath(img.url.slice("/anh-san-pham/".length)));
+        }
+      }
+
+      const switchToTech = form({
+        id: feedProduct!.id,
+        updated_at: feedProduct!.updated_at,
+        code: feedProduct!.code,
+        name: feedProduct!.name,
+        category: "cong-nghe",
+        animal: "",
+        stage: "",
+        status: "published",
+        image_slots: JSON.stringify([{ previous: 0, view: "front" }, { previous: 1, view: "back" }]),
+      });
+      await expect(saveProductAction({}, switchToTech)).rejects.toThrow("REDIRECT:/quan-tri/san-pham?da-luu=1");
+
+      const converted = await productForAdmin(feedProduct!.id);
+      expect(converted?.category).toBe("cong-nghe");
+      expect(converted?.images?.map(image => image.view)).toEqual(["photo", "photo"]);
+    } finally {
+      await Promise.allSettled(uploadedPaths.map(filePath => unlink(filePath)));
+    }
   });
 
   it("uses the existing admin session in Community without creating a partner session", async () => {

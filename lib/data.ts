@@ -1,16 +1,105 @@
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import { dupeKey, type Category, type Lead, type LeadInput, type LeadStatus, type Product, type ProductCardData, type ProductImage, type ProductImageView, type ProductInput, type ProductStatus } from "./catalog";
-import { localDemo } from "./config";
+import { localDemo, supabaseConnection } from "./config";
 import { requireAdmin } from "./auth";
 import { serviceDatabase, publicDatabase } from "./supabase";
 import {
   demoAddLead, demoDeleteProduct, demoImportProducts, demoLead, demoLeads, demoListProducts, demoProduct,
-  demoPublishAllDraftProducts, demoSaveProduct, demoUpdateLead, demoUpdateProductStatus, demoUploadPath,
+  demoPublishAllDraftProducts, demoReferencedProductImageUrls, demoSaveProduct, demoUpdateLead,
+  demoUpdateProductStatus, demoUploadPath,
 } from "./local-store";
+import {
+  cleanupOrphanedProductImageFiles, findReferencedManagedFilesByUrl, managedProductImageUrl, originFromUrl,
+  productImageBucket, unusedManagedProductImageFiles, type ProductImageCleanupTarget, type ProductImageRefRow,
+} from "./product-image-cleanup";
 import { imageFile, productSlug } from "./validation";
 
-const bucket = "product-images";
+const bucket = productImageBucket;
+
+type AdminSession = Awaited<ReturnType<typeof requireAdmin>>;
+
+function productImageCleanupTarget(session: AdminSession): ProductImageCleanupTarget {
+  if (session.demo) return { mode: "demo" };
+  return { mode: "supabase", supabaseOrigin: originFromUrl(supabaseConnection()?.url) };
+}
+
+async function findReferencedManagedFiles(
+  session: AdminSession,
+  files: readonly string[],
+  target: ProductImageCleanupTarget,
+): Promise<ReadonlySet<string>> {
+  if (session.demo) {
+    const referenced = new Set<string>();
+    const pairs: { file: string; url: string }[] = [];
+    for (const file of files) {
+      const url = managedProductImageUrl(file, target);
+      if (!url) referenced.add(file);
+      else pairs.push({ file, url });
+    }
+    const hits = demoReferencedProductImageUrls(pairs.map(({ url }) => url));
+    for (const { file, url } of pairs) {
+      if (hits.has(url)) referenced.add(file);
+    }
+    return referenced;
+  }
+  return findReferencedManagedFilesByUrl(files, target, {
+    async hasCoverReference(url) {
+      const { data, error } = await session.db
+        .from("products")
+        .select("id")
+        .eq("image_url", url)
+        .limit(1);
+      if (error) throw error;
+      return Boolean(data?.length);
+    },
+    async hasGalleryReference(url) {
+      const { data, error } = await session.db
+        .from("products")
+        .select("id")
+        .contains("images", JSON.stringify([{ url }]))
+        .limit(1);
+      if (error) throw error;
+      return Boolean(data?.length);
+    },
+  });
+}
+
+async function removeManagedProductImageFiles(session: AdminSession, files: string[]) {
+  if (!files.length) return;
+  if (session.demo) {
+    const results = await Promise.allSettled(files.map((filename) => unlink(demoUploadPath(filename))));
+    const failures = results
+      .filter((entry): entry is PromiseRejectedResult => entry.status === "rejected")
+      .map((entry) => entry.reason)
+      .filter((reason) => (reason as NodeJS.ErrnoException | null)?.code !== "ENOENT");
+    if (failures.length) throw failures[0];
+    return;
+  }
+  const { error } = await session.db.storage.from(bucket).remove(files);
+  if (error) throw error;
+}
+
+async function cleanupOrphanedManagedFiles(session: AdminSession, candidates: readonly string[]) {
+  if (!candidates.length) return;
+  const target = productImageCleanupTarget(session);
+  await cleanupOrphanedProductImageFiles({
+    candidates,
+    findReferencedFiles: (files) => findReferencedManagedFiles(session, files, target),
+    removeFiles: (files) => removeManagedProductImageFiles(session, files),
+  });
+}
+
+async function cleanupUnusedProductImages(
+  session: AdminSession,
+  previous: ProductImageRefRow | null,
+  next: ProductImageRefRow | null,
+) {
+  const target = productImageCleanupTarget(session);
+  const candidates = unusedManagedProductImageFiles(previous, next, target);
+  if (!candidates.length) return;
+  await cleanupOrphanedManagedFiles(session, candidates);
+}
 
 export async function listProducts() {
   if (localDemo()) return demoListProducts(true);
@@ -128,11 +217,20 @@ export async function productForAdmin(id: string) {
 
 export async function deleteProduct(id: string, updatedAt: string) {
   const session = await requireAdmin();
-  if (session.demo) return demoDeleteProduct(id, updatedAt);
-  const { data, error } = await session.db.from("products").delete().eq("id", id).eq("updated_at", updatedAt)
-    .is("deleted_at", null).select("id").maybeSingle();
-  if (error) throw error;
-  return Boolean(data);
+  let deleted: ProductImageRefRow | null = null;
+  if (session.demo) {
+    const existing = demoProduct("id", id);
+    if (!demoDeleteProduct(id, updatedAt)) return false;
+    if (existing && existing.updated_at === updatedAt) deleted = existing;
+  } else {
+    const { data, error } = await session.db.from("products").delete().eq("id", id).eq("updated_at", updatedAt)
+      .is("deleted_at", null).select("id,image_url,images").maybeSingle();
+    if (error) throw error;
+    if (!data) return false;
+    deleted = data;
+  }
+  await cleanupUnusedProductImages(session, deleted, null);
+  return true;
 }
 
 export async function saveProduct(input: ProductInput & Pick<Product, "featured_rank">, status: ProductStatus, existing: Product | null,
@@ -144,6 +242,7 @@ export async function saveProduct(input: ProductInput & Pick<Product, "featured_
   const uploaded: string[] = [];
   const images: ProductImage[] = [];
   const storage = session.demo ? null : session.db.storage.from(bucket);
+  const nextImageRefs: ProductImageRefRow = { image_url: null, images };
   try {
     for (const { upload, previous, view } of prepared) {
       if (!upload) {
@@ -163,7 +262,8 @@ export async function saveProduct(input: ProductInput & Pick<Product, "featured_
       uploaded.push(filename);
     }
 
-    const changes = { ...input, status, image_url: images[0]?.url ?? null, images };
+    nextImageRefs.image_url = images[0]?.url ?? null;
+    const changes = { ...input, status, image_url: nextImageRefs.image_url, images };
     if (session.demo) demoSaveProduct(changes, existing ?? undefined);
     else if (existing) {
       const { error, data } = await session.db.from("products").update({
@@ -177,10 +277,13 @@ export async function saveProduct(input: ProductInput & Pick<Product, "featured_
     }
   } catch (error) {
     if (uploaded.length) {
-      if (storage) await storage.remove(uploaded).catch(() => {});
-      else await Promise.allSettled(uploaded.map((filename) => unlink(demoUploadPath(filename))));
+      await cleanupOrphanedManagedFiles(session, uploaded);
     }
     throw error;
+  }
+
+  if (existing) {
+    await cleanupUnusedProductImages(session, existing, nextImageRefs);
   }
 }
 

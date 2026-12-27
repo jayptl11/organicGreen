@@ -6,7 +6,7 @@ import { motion, useReducedMotion } from "motion/react";
 import type { Product, ProductImage } from "@/lib/catalog";
 import { packagingArtwork, productImages } from "@/lib/packaging";
 
-type Pack = Pick<Product, "code" | "image_url" | "images">;
+type Pack = Pick<Product, "code" | "image_url" | "images"> & Partial<Pick<Product, "category">>;
 const sides = { front: "Mặt trước", back: "Mặt sau" } as const;
 
 function canResize(url: string) {
@@ -29,7 +29,7 @@ export function ProductImageDisplay({ image, code, lazy = false, thumbnail = fal
   const sized = thumbnail && canResize(image.url) ? getImageProps({ src: image.url, alt, loading, width: print?.width ?? 480,
     height: print?.height ?? 480, sizes: print ? "(max-width: 700px) 68vw, 540px" : "(max-width: 700px) 42vw, 320px" }).props : null;
   const source = { src: sized?.src ?? image.url, srcSet: sized?.srcSet, sizes: sized?.sizes, alt, loading, decoding: "async" as const };
-  if (!print && image.view === "photo") return <img {...source} />;
+  if (!print && image.view === "photo") return <img {...source} className="og-product-photo" data-image-view="photo" />;
 
   const start = print?.edges[image.crop === "back" ? 2 : 0] ?? 0;
   const end = print?.edges[image.crop === "back" ? 3 : 1] ?? 1;

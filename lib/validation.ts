@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { animals, categories, type Animal, type Category, type ProductInput } from "./catalog";
+import { animals, categories, productCodePattern, type Animal, type Category, type ProductInput } from "./catalog";
 
 export function field(data: FormData, key: string) {
   const value = data.get(key);
@@ -21,7 +21,9 @@ export function productSlug(code: string) {
 export function parseProduct(raw: Record<keyof ProductInput, string>) {
   const code = codeKey(raw.code);
   const issues: string[] = [];
-  if (!/^[A-Z0-9][A-Z0-9 +_.-]{0,39}$/.test(code)) issues.push("Mã phải dài 1–40 ký tự và bắt đầu bằng chữ hoặc số.");
+  if (!productCodePattern.test(code)) {
+    issues.push("Mã sản phẩm chỉ dùng chữ không dấu A–Z, số, khoảng trắng hoặc + _ . -, dài 1–40 ký tự và bắt đầu bằng chữ hoặc số.");
+  }
   if (!raw.name || raw.name.length > 160) issues.push("Tên sản phẩm phải dài 1–160 ký tự.");
   if (!Object.hasOwn(categories, raw.category)) issues.push("Danh mục không hợp lệ.");
   if (raw.animal && !Object.hasOwn(animals, raw.animal)) issues.push("Mã vật nuôi không hợp lệ.");

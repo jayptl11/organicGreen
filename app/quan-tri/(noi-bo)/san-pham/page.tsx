@@ -4,7 +4,7 @@ import { Package, Plus, RotateCcw } from "lucide-react";
 import { PublishAllDraftsButton } from "@/components/admin-forms";
 import { AdminProductActions } from "@/components/admin-product-actions";
 import { AdminFilterForm } from "@/components/admin-navigation";
-import { adminDetailHref } from "@/lib/admin-list-links";
+import { adminDetailHref, productSaveNotice } from "@/lib/admin-list-links";
 import { categories, param, productStatuses, type Query } from "@/lib/catalog";
 import { productsCountForAdmin, productsForAdmin } from "@/lib/data";
 
@@ -27,6 +27,13 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
   const filters = { danhmuc: category, trangthai: status, q: search, trang: page > 1 ? String(page) : "" };
   const hasFilters = Boolean(category || status || search);
   const totalPages = totalCount !== null ? Math.max(1, Math.ceil(totalCount / pageSize)) : null;
+  const saveNotice = productSaveNotice({
+    saved: param(query, "da-luu"),
+    savedStatus: param(query, "trang-thai-luu"),
+    savedCode: param(query, "ma-luu"),
+    visibleCodes: products.map((product) => product.code),
+    hasFilters,
+  });
 
   function pageUrl(number: number) {
     const params = new URLSearchParams(Object.entries({ ...filters, trang: number > 1 ? String(number) : "" }).filter(([, value]) => value));
@@ -47,7 +54,15 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
         <Link className="button" href={adminDetailHref("/quan-tri/san-pham/them", pageUrl(page))}><Plus size={16} strokeWidth={2.2} aria-hidden="true" /> Thêm sản phẩm</Link>
       </div>
     </div>
-    {param(query, "da-luu") && <p className="form-message success-message" role="status">Đã lưu sản phẩm.</p>}
+    {saveNotice && (
+      <p className="form-message success-message" role="status">
+        {saveNotice.message}
+        {saveNotice.hiddenReason && <> {saveNotice.hiddenReason}</>}
+        {saveNotice.findHref && saveNotice.findLabel && (
+          <>{" "}<Link className="inline-link" href={saveNotice.findHref}>{saveNotice.findLabel}</Link></>
+        )}
+      </p>
+    )}
     {outcome === "da-xoa" && <p className="form-message success-message" role="status">Đã xóa sản phẩm.</p>}
     <AdminFilterForm key={pageUrl(1)} className="catalog-filter admin-filter" action="/quan-tri/san-pham">
       <label className="field">Danh mục<select name="danhmuc" defaultValue={category}>

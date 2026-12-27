@@ -103,6 +103,24 @@ export function demoProduct(key: "id" | "slug", value: string, publishedOnly = f
   return row ? demoProductRow(row) : null;
 }
 
+export function demoReferencedProductImageUrls(urls: readonly string[]): Set<string> {
+  const referenced = new Set<string>();
+  if (!urls.length) return referenced;
+  const check = store().prepare(`
+    select 1 from products
+    where image_url = ?
+       or exists (
+         select 1 from json_each(case when json_valid(images) and json_type(images) = 'array' then images else '[]' end)
+         where json_extract(value, '$.url') = ?
+       )
+    limit 1
+  `);
+  for (const url of urls) {
+    if (check.get(url, url)) referenced.add(url);
+  }
+  return referenced;
+}
+
 export function demoSaveProduct(input: ProductInput & { status: ProductStatus; image_url: string | null; images?: ProductImage[]; featured_rank?: number | null },
   existing?: Pick<Product, "id" | "updated_at" | "featured_rank">) {
   const values: SQLInputValue[] = [
