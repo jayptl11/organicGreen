@@ -8,7 +8,7 @@ type Field = EditableField | FixedDestination;
 const field = (label: string, value: string, kind: ContentKind = "text", optional = false): EditableField => ({ label, value, kind, optional });
 const destination = (value: string): FixedDestination => ({ value, kind: "destination" });
 
-const companyStory = "Nam Thành bắt đầu sản xuất thức ăn cho gia súc, gia cầm năm 2004 và cung cấp trực tiếp từ nhà máy đến người chăn nuôi. Năm 2017, Organic Green phát triển mô hình chuỗi liên kết từ sản xuất thức ăn và chăn nuôi đến chế biến, kinh doanh thực phẩm và men vi sinh.";
+const companyStory = "Năm 2004, Nam Thành bắt đầu sản xuất thức ăn cho gia súc, gia cầm. Đến năm 2017, chuỗi Organic Green ra đời, kết nối các khâu sản xuất thức ăn, chăn nuôi, chế biến và phân phối thực phẩm.";
 const companyPhoto = "/assets/nam-thanh/gioi-thieu-nam-thanh.webp";
 const companyPhotoAlt = "Tòa nhà Công ty TNHH Sản xuất và Thương mại Nam Thành";
 const farmOwnersPhoto = "/assets/nam-thanh/381d5867b857241e.webp";
@@ -45,10 +45,10 @@ export const siteSections = {
   "home-hero": { label: "Mở đầu Trang chủ", fields: {
     scene1Name: field("Tên chặng đầu", "Thức ăn chăn nuôi"),
     scene1Title: field("Cảnh 1 — Tiêu đề", "Thức ăn", "heading"), scene1Accent: field("Cảnh 1 — Chữ nhấn", "chăn nuôi sạch", "heading"), scene1Line: field("Cảnh 1 — Dòng mô tả", "từ nhà máy đến trang trại"),
-    scene2Name: field("Tên chặng thứ hai", "Nhà máy Nam Thành"),
-    scene2Title: field("Cảnh 2 — Tiêu đề", "Nhà máy", "heading"), scene2Accent: field("Cảnh 2 — Chữ nhấn", "Nam Thành", "heading"), scene2Line: field("Cảnh 2 — Dòng mô tả", "Tiên phong từ năm 2004"),
+    scene2Name: field("Tên chặng thứ hai", "Sản phẩm"),
+    scene2Title: field("Cảnh 2 — Tiêu đề", "Bạn đang", "heading"), scene2Accent: field("Cảnh 2 — Chữ nhấn", "nuôi con gì?", "heading"), scene2Line: field("Cảnh 2 — Dòng mô tả", "Chọn một bao để xem sản phẩm"),
     scene3Name: field("Tên chặng thứ ba", "Cùng nhà nông"),
-    scene3Title: field("Cảnh 3 — Tiêu đề", "Đồng hành", "heading"), scene3Accent: field("Cảnh 3 — Chữ nhấn", "cùng nhà nông", "heading"), scene3Line: field("Cảnh 3 — Dòng mô tả", "Chọn thức ăn theo từng giai đoạn"),
+    scene3Title: field("Cảnh 3 — Tiêu đề", "Đồng hành", "heading"), scene3Accent: field("Cảnh 3 — Chữ nhấn", "cùng nhà nông", "heading"), scene3Line: field("Cảnh 3 — Dòng mô tả", "Một ngày ở trang trại"),
     video: field("Video mở đầu (MP4)", "/assets/home/organic-green-30s.mp4", "video"),
     poster: field("Ảnh đại diện video", "/assets/home/organic-green-35s-poster.webp", "image"),
     button1: field("Chữ trên nút Tìm sản phẩm", "Tìm sản phẩm"), link1: destination("#chon-giai-phap"),
@@ -64,18 +64,28 @@ export const siteSections = {
     photo2: field("Ảnh trang trại", "/assets/trang-trai.webp", "image"), alt2: field("Mô tả ảnh trang trại", "Người chăn nuôi kiểm tra máng ăn tại trại heo"),
     photo3: field("Ảnh khu úm", "/assets/khu-um.webp", "image"), alt3: field("Mô tả ảnh khu úm", "Đàn gà con bên máng ăn trong khu úm"),
   } },
-  "home-journey": { label: "Từ nhà máy đến trang trại", fields: {
-    title: field("Tiêu đề", "Từ nhà máy đến trang trại", "heading"),
-    description: field("Đoạn mô tả hành trình", "Chuỗi liên kết các khâu sản xuất thức ăn, chăn nuôi, chế biến và phân phối.", "long"),
-    title1: field("Tên chặng 1", "Nhà máy Nam Thành"), description1: field("Nội dung chặng 1", "Nam Thành bắt đầu sản xuất thức ăn cho gia súc, gia cầm từ năm 2004 và đưa sản phẩm trực tiếp từ nhà máy đến người chăn nuôi.", "long"),
-    photo1: field("Ảnh chặng 1", companyPhoto, "image"), alt1: field("Mô tả ảnh chặng 1", companyPhotoAlt),
-    title2: field("Tên chặng 2", "Trang trại liên kết"), description2: field("Nội dung chặng 2", "Trong chuỗi liên kết, trang trại kết nối khâu sản xuất thức ăn với khâu chế biến và phân phối thực phẩm.", "long"),
+  "home-journey": { label: "Ba bộ ảnh tự chuyển", fields: {
+    title1: field("Tên chặng 1", "Nhà máy Nam Thành"), description1: field("Nội dung chặng 1", "Tại cụm công nghiệp Quất Động, Hà Nội, Nam Thành sản xuất và đóng bao thức ăn chăn nuôi để cung cấp trực tiếp cho các chủ trại.", "long"),
+    photo1: field("Ảnh chặng 1", "/assets/nam-thanh/e710b4dd8c9f7c7b.webp", "image"), alt1: field("Mô tả ảnh chặng 1", "Thức ăn dạng viên sau khi sản xuất"),
+    factoryLine: field("Ảnh dây chuyền", "/assets/nha-may.webp", "image"),
+    factoryLineAlt: field("Mô tả ảnh dây chuyền", "Công nhân vận hành thiết bị đóng bao thức ăn"),
+    factoryWorkshop: field("Ảnh xưởng", "/assets/nam-thanh/70f2ac9d20ed6519.webp", "image"),
+    factoryWorkshopAlt: field("Mô tả ảnh xưởng", "Khu vực sản xuất và đóng bao trong xưởng"),
+    order1: field("Thứ tự ảnh nhà máy", "213"),
+    title2: field("Tên chặng 2", "Trang trại liên kết"), description2: field("Nội dung chặng 2", "Từ khâu úm gà con đến chăm sóc đàn lợn sau cai sữa, mỗi lứa nuôi lại có nhu cầu dinh dưỡng riêng.", "long"),
     photo2: field("Ảnh chặng 2", farmOwnersPhoto, "image"), alt2: field("Mô tả ảnh chặng 2", farmOwnersPhotoAlt),
-    title3: field("Tên chặng 3", "Thức ăn theo giai đoạn"), description3: field("Nội dung chặng 3", "Chọn thức ăn cho heo, gà và ngan/vịt theo từng giai đoạn nuôi.", "long"),
-    photo3: field("Ảnh chặng 3", "/assets/khu-um.webp", "image"), alt3: field("Mô tả ảnh chặng 3", "Gà con tại khu úm trong trang trại"),
-    title4: field("Tên chặng 4", "Chế biến thực phẩm"), description4: field("Nội dung chặng 4", "Winfood được giới thiệu là đơn vị phụ trách chế biến thực phẩm trong chuỗi liên kết.", "long"),
-    title5: field("Tên chặng 5", "Men vi sinh Green Life BIO"), description5: field("Nội dung chặng 5", "Green Life BIO được giới thiệu là đơn vị về men vi sinh trong chuỗi liên kết.", "long"),
-    title6: field("Tên chặng 6", "Tư vấn thức ăn chăn nuôi"), description6: field("Nội dung chặng 6", "Gửi mã sản phẩm hoặc cho biết vật nuôi và giai đoạn nuôi để được tư vấn.", "long"),
+    farmView: field("Ảnh toàn cảnh trại", "/assets/home/toan-canh.webp", "image"),
+    farmViewAlt: field("Mô tả ảnh toàn cảnh trại", "Toàn cảnh khu trang trại nhìn từ trên cao"),
+    farmFlock: field("Ảnh đàn vật nuôi", "/assets/nam-thanh/6564c14bfb3f6cba.webp", "image"),
+    farmFlockAlt: field("Mô tả ảnh đàn vật nuôi", "Người chăn nuôi chăm sóc đàn gà tại trại"),
+    order2: field("Thứ tự ảnh trang trại", "231"),
+    title3: field("Tên chặng 3", "Thức ăn theo giai đoạn"), description3: field("Nội dung chặng 3", "Chọn vật nuôi, sau đó chọn giai đoạn để xem các sản phẩm phù hợp.", "long"),
+    feedPig: field("Ảnh lợn", "/assets/pasture/heo.webp", "image"),
+    feedPigAlt: field("Mô tả ảnh lợn", "Đàn lợn trong khu chăn nuôi"),
+    feedDuck: field("Ảnh vịt", "/assets/pasture/ngan-vit.webp", "image"),
+    feedDuckAlt: field("Mô tả ảnh vịt", "Đàn vịt bên mặt nước"),
+    order3: field("Thứ tự vật nuôi", "123"),
+    photo3: field("Ảnh gà", "/assets/pasture/ga.webp", "image"), alt3: field("Mô tả ảnh chặng 3", "Đàn gà trong sân trại"),
   } },
   "home-cta": { label: "Tư vấn trên Trang chủ", fields: {
     title: field("Tiêu đề", "Tư vấn thức ăn chăn nuôi", "heading"),
@@ -102,6 +112,32 @@ export const siteSections = {
 export type SectionKey = keyof typeof siteSections;
 export type SectionValues<K extends SectionKey = SectionKey> = { [P in keyof (typeof siteSections)[K]["fields"]]: string };
 export type SectionContent<K extends SectionKey = SectionKey> = { values: SectionValues<K>; revision: number };
+
+export const journeyGalleries = [
+  { id: "nha-may", title: "title1", copy: "description1", order: "order1", photos: [
+    { src: "photo1", alt: "alt1", label: "Thành phẩm" },
+    { src: "factoryLine", alt: "factoryLineAlt", label: "Dây chuyền" },
+    { src: "factoryWorkshop", alt: "factoryWorkshopAlt", label: "Xưởng sản xuất" },
+  ] },
+  { id: "trang-trai", title: "title2", copy: "description2", order: "order2", photos: [
+    { src: "photo2", alt: "alt2", label: "Đoàn tham quan" },
+    { src: "farmView", alt: "farmViewAlt", label: "Toàn cảnh trại" },
+    { src: "farmFlock", alt: "farmFlockAlt", label: "Chăm sóc đàn" },
+  ] },
+  { id: "thuc-an", title: "title3", copy: "description3", order: "order3", photos: [
+    { src: "feedPig", alt: "feedPigAlt", label: "Lợn", animal: "heo", code: "1101S" },
+    { src: "photo3", alt: "alt3", label: "Gà", animal: "ga", code: "WIN54" },
+    { src: "feedDuck", alt: "feedDuckAlt", label: "Vịt", animal: "ngan-vit", code: "WIN74S" },
+  ] },
+] as const;
+
+export function validGalleryOrder(value: string) {
+  return value.length === 3 && [...value].sort().join("") === "123";
+}
+
+export function orderedPhotos<T>(photos: readonly T[], order: string) {
+  return [...(validGalleryOrder(order) ? order : "123")].map(slot => photos[Number(slot) - 1]);
+}
 export const contentLimits: Record<ContentKind, number> = { text: 260, heading: 100, long: 2000, image: 800, https: 800, video: 800, phone: 30, year: 4 };
 
 export function sectionFields(key: SectionKey) {

@@ -75,7 +75,7 @@ afterEach(() => {
 });
 
 describe("Pre-handover Community & Admin UX flows", () => {
-  it("saves the current hero captions and all journey chapters, and rejects stale revisions", async () => {
+  it("saves hero captions and gallery order, and rejects stale revisions or duplicate slots", async () => {
     await signInAdmin("quantri@example.test", password);
     const original = await readSection("home-hero");
     const hero = { ...original.values, scene1Title: "Dinh dưỡng", consultButton: "Trao đổi cùng Nam Thành" };
@@ -84,7 +84,8 @@ describe("Pre-handover Community & Admin UX flows", () => {
     expect((await readSection("home-hero")).values.scene1Title).toBe("Dinh dưỡng");
     expect(await saveSiteSection("home-hero", original.revision, form(hero))).toHaveProperty("error");
     const journey = await readSection("home-journey");
-    const chapters = { ...journey.values, title4: "Chế biến", description6: "Để lại thông tin để được tư vấn." };
+    const chapters = { ...journey.values, title2: "Trang trại liên kết", order3: "321" };
+    expect(await saveSiteSection("home-journey", journey.revision, form({ ...chapters, order3: "113" }))).toHaveProperty("error");
     expect(await saveSiteSection("home-journey", journey.revision, form(chapters)))
       .toMatchObject({ values: chapters, revision: journey.revision + 1 });
   });

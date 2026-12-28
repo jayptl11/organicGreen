@@ -83,7 +83,7 @@ export function HomeConsultForm({
           maxLength={220}
           value={productLabel}
           onChange={(e) => setProductLabel(e.target.value)}
-          placeholder="Vật nuôi hoặc mã sản phẩm (VD: Heo 1101S, Gà WIN54)"
+          placeholder="Vật nuôi hoặc mã sản phẩm"
         />
       </label>
 

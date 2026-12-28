@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { Pencil, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, X } from "lucide-react";
+import { journeyGalleries } from "@/lib/site-content";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { prepareSiteVideoUpload, saveSiteSection } from "@/app/site-content-actions";
 import { contentLimits, contentLink, editableSectionFields, siteSections, type SectionContent, type SectionKey, type SectionValues } from "@/lib/site-content";
@@ -84,7 +85,10 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
   const [uploads, setUploads] = useState<Record<string, File>>({});
   const [error, setError] = useState("");
   const [previewOnly, setPreviewOnly] = useState(false);
+  const [albumIndex, setAlbumIndex] = useState(0);
+  const album = section === "home-journey" ? journeyGalleries[albumIndex] : null;
   const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
   const [pending, startTransition] = useTransition();
   const previewUrls = useRef<Record<string, string>>({});
   const uploadedVideo = useRef<{ file: File; filename: string } | null>(null);
@@ -95,9 +99,12 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
   useEffect(() => {
     const dialog = panel.current;
     if (!dialog) return;
-    if (previewOnly) dialog.close();
+    if (previewOnly) {
+      dialog.close();
+      if (album) document.getElementById(album.id)?.scrollIntoView({ block: "center", behavior: "instant" });
+    }
     else if (!dialog.open) dialog.showModal();
-  }, [previewOnly]);
+  }, [previewOnly, album]);
 
   useEffect(() => {
     const urls = previewUrls.current;
@@ -122,8 +129,43 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
     setDraft((current) => ({ ...current, [name]: url }));
   }
 
+  async function chooseGalleryImage(name: string, file?: File) {
+    if (!file || processingPhoto) return;
+    setProcessingPhoto(true);
+    try {
+      const { prepareProductImage } = await import("@/lib/product-image-upload");
+      const prepared = await prepareProductImage(file, { targetBytes: 330 * 1024 });
+      chooseMedia(name, false, prepared.file);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Chưa xử lý được ảnh. Vui lòng thử lại.");
+    } finally {
+      setProcessingPhoto(false);
+    }
+  }
+
+  function moveImage(position: number, offset: number) {
+    if (!album) return;
+    const order = [...draft[album.order]];
+    const [moved] = order.splice(position, 1);
+    order.splice(position + offset, 0, moved);
+    setDraft({ ...draft, [album.order]: order.join("") });
+  }
+
+  function validateAlbums() {
+    if (!album) return true;
+    const incomplete = journeyGalleries.findIndex(group =>
+      !draft[group.title].trim() || !draft[group.copy].trim() ||
+      group.photos.some(photo => !draft[photo.alt].trim()));
+    if (incomplete < 0) return true;
+    setAlbumIndex(incomplete);
+    setError("Vui lòng điền đủ tiêu đề, nội dung và mô tả ảnh của phần này.");
+    setPreviewOnly(false);
+    return false;
+  }
+
   function publish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (processingPhoto || !validateAlbums()) return;
     const imageBytes = fields.reduce((sum, [name, field]) => sum + (field.kind === "image" ? uploads[name]?.size ?? 0 : 0), 0);
     if (imageBytes > 3 * 1024 * 1024) {
       setError("Tổng ảnh mới mỗi lần cập nhật tối đa 3 MB.");
@@ -168,7 +210,7 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
   const original: Record<string, string> = content.values;
   const isDirty = Object.keys(uploads).length > 0 || fields.some(([name]) => (draft[name] ?? "") !== (original[name] ?? ""));
   function cancel() {
-    if (!pending && (!isDirty || window.confirm("Hủy các thay đổi chưa lưu trong khối này?"))) close();
+    if (!pending && !processingPhoto && (!isDirty || window.confirm("Hủy các thay đổi chưa lưu trong khối này?"))) close();
   }
   useEffect(() => {
     if (!isDirty && !pending) return;
@@ -207,8 +249,50 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
         <button type="button" className="site-edit-close" aria-label="Đóng bảng chỉnh sửa" disabled={pending} onClick={cancel}><X size={20} aria-hidden="true" /></button>
       </header>
       <form id={`${heading}-form`} className="site-edit-form" onSubmit={publish} aria-busy={pending}>
-        <div className="site-edit-fields" hidden={previewOnly && !error}>
-          {fields.map(([name, field]) => <label className="field" key={name}>{field.label}
+        {album && <div className="gallery-editor-nav" role="group" aria-label="Chọn bộ ảnh">
+          {journeyGalleries.map((group, i) => <button key={group.id} type="button" aria-pressed={albumIndex === i}
+            disabled={pending} onClick={() => { setAlbumIndex(i); setError(""); }}>
+            {["Nhà máy", "Trang trại", "Thức ăn"][i]}
+          </button>)}
+        </div>}
+        <div className="site-edit-fields" key={album?.id} hidden={previewOnly && !error}>
+          {album ? <>
+            <label className="field">Tiêu đề
+              <input value={draft[album.title]} required disabled={pending} maxLength={contentLimits.text}
+                onChange={event => setDraft({ ...draft, [album.title]: event.target.value })} />
+            </label>
+            <label className="field">Nội dung
+              <textarea rows={3} value={draft[album.copy]} required disabled={pending} maxLength={contentLimits.long}
+                onChange={event => setDraft({ ...draft, [album.copy]: event.target.value })} />
+            </label>
+            <small>Ảnh đầu tiên hiện trước. Dùng mũi tên để đổi thứ tự. Chọn ảnh PNG, JPEG hoặc WebP tối đa 20 MB.</small>
+            {[...draft[album.order]].map((id, position) => {
+              const photo = album.photos[Number(id) - 1];
+              return <div className="gallery-editor-photo" key={photo.src}>
+                <img src={draft[photo.src]} alt={draft[photo.alt]} />
+                <div className="gallery-editor-info">
+                  <strong>{position + 1}. {photo.label}</strong>
+                  <label className="gallery-editor-upload">Thay ảnh
+                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending || processingPhoto}
+                      aria-label={`Thay ảnh ${photo.label}`} onChange={event => {
+                        void chooseGalleryImage(photo.src, event.target.files?.[0]);
+                        event.target.value = "";
+                      }} />
+                  </label>
+                </div>
+                <div className="gallery-editor-move">
+                  <button type="button" aria-label={`Đưa ảnh ${photo.label} lên`} disabled={pending || position === 0}
+                    onClick={() => moveImage(position, -1)}><ArrowUp size={18} /></button>
+                  <button type="button" aria-label={`Đưa ảnh ${photo.label} xuống`} disabled={pending || position === 2}
+                    onClick={() => moveImage(position, 1)}><ArrowDown size={18} /></button>
+                </div>
+                <label className="field">Mô tả ảnh
+                  <input value={draft[photo.alt]} required disabled={pending} maxLength={contentLimits.text}
+                    onChange={event => setDraft({ ...draft, [photo.alt]: event.target.value })} />
+                </label>
+              </div>;
+            })}
+          </> : fields.map(([name, field]) => <label className="field" key={name}>{field.label}
             {field.kind === "image" ? <>
               {draft[name] && <img className="site-edit-thumbnail" src={draft[name]} alt="" />}
               <input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={(event) => chooseMedia(name, false, event.currentTarget.files?.[0])} />
@@ -228,12 +312,12 @@ function SectionDraft<K extends SectionKey>({ section, content, children, close,
         </div>
         {error && <p className="form-message error-message" role="alert">{error}</p>}
         <div className="site-edit-actions">
-          <button type="button" className="button outline" disabled={pending} onClick={cancel}>Hủy</button>
-          <button type="button" className="button outline" disabled={pending} onClick={() => setPreviewOnly(!previewOnly)}>
+          <button type="button" className="button outline" disabled={pending || processingPhoto} onClick={cancel}>Hủy</button>
+          <button type="button" className="button outline" disabled={pending || processingPhoto} onClick={() => { if (validateAlbums()) { setError(""); setPreviewOnly(!previewOnly); } }}>
             {previewOnly ? "Tiếp tục sửa" : "Xem trước"}
           </button>
-          <button type="submit" className="button" disabled={pending}>
-            {uploadingVideo ? "Đang tải video…" : pending ? "Đang cập nhật…" : "Cập nhật trang"}
+          <button type="submit" className="button" disabled={pending || processingPhoto}>
+            {processingPhoto ? "Đang xử lý ảnh…" : uploadingVideo ? "Đang tải video…" : pending ? "Đang cập nhật…" : "Cập nhật trang"}
           </button>
         </div>
       </form>

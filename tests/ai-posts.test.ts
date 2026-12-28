@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
+import { renderToReadableStream } from "react-dom/server";
+import AIPostAdminPage from "@/app/quan-tri/(noi-bo)/bai-viet-ai/page";
 import { generateCommunityImage, loadProviderModels, connectionError } from "@/lib/ai-connection-provider";
 import { fluxModel, openRouterBaseURL } from "@/lib/ai-connections";
 import { isDailyPostDue, overlappingAIPostSchedules, parseAIPostRecurrence, scheduleMatchesDate, vietnamDate,
@@ -28,6 +30,8 @@ vi.mock("@/lib/ai-post-store", () => ({
   claimAIPostRun: vi.fn(), finishAIPostRun: vi.fn(), listAIPostRuns: vi.fn(), readAIPostSettings: vi.fn(), updateAIPostRun: vi.fn(),
 }));
 vi.mock("@/lib/ai-provider", async original => ({ ...await original<typeof import("@/lib/ai-provider")>(), askAI: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ requireAdmin: vi.fn() }));
+vi.mock("@/components/ai-post-settings", () => ({ AIPostRetry: () => null }));
 
 const cloud = { provider: "cloudflare" as const, base_url: "", account_id: "a".repeat(32) };
 const router = { provider: "compatible" as const, base_url: openRouterBaseURL, account_id: "" };
@@ -136,12 +140,80 @@ describe("daily Community publication", () => {
     fixture();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ result: { image: (await photo()).toString("base64") } })));
     await expect(runAIPost(job.run_date, true)).resolves.toBe("published");
-    const textSave = vi.mocked(updateAIPostRun).mock.calls[0][1];
+    expect(askAI).toHaveBeenCalledTimes(1);
+    expect(updateAIPostRun).toHaveBeenNthCalledWith(1, job, { subject: config.subjects[0] });
+    expect(vi.mocked(updateAIPostRun).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(askAI).mock.invocationCallOrder[0]);
+    const textSave = vi.mocked(updateAIPostRun).mock.calls[1][1];
     expect(textSave.draft).toMatchObject({ title: modelReply.title });
-    expect(vi.mocked(updateAIPostRun).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(fetch).mock.invocationCallOrder[0]);
+    expect(vi.mocked(updateAIPostRun).mock.invocationCallOrder[1]).toBeLessThan(vi.mocked(fetch).mock.invocationCallOrder[0]);
     expect(finishAIPostRun).toHaveBeenCalledWith(job, config.revision, expect.objectContaining({
       images: ["cover.jpg"], ai_generated: true, title: modelReply.title,
     }));
+  });
+
+  it("rewrites once with the same sources and the specific validation failure, then publishes once", async () => {
+    fixture();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T01:00:00Z"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ result: { image: (await photo()).toString("base64") } })));
+    vi.mocked(askAI).mockResolvedValueOnce(JSON.stringify({ ...modelReply, body: modelReply.body + " Có 54 loại." }));
+    await expect(runAIPost()).resolves.toBe("published");
+    expect(askAI).toHaveBeenCalledTimes(2);
+    const [initial, revised] = vi.mocked(askAI).mock.calls.map(([, , input]) => JSON.parse(input.messages[0].content));
+    expect(revised).toMatchObject({ subject: initial.subject, sources: initial.sources,
+      repair: { reason: expect.stringContaining("54"), previousDraft: expect.stringContaining("54 loại") } });
+    expect(uploadGeneratedCommunityImage).toHaveBeenCalledTimes(1);
+    expect(finishAIPostRun).toHaveBeenCalledTimes(1);
+    expect(finishAIPostRun).toHaveBeenCalledWith(job, config.revision, expect.objectContaining({ body: modelReply.body }));
+  });
+
+  it("keeps the subject and reports both failures without saving, illustrating or publishing a rejected draft", async () => {
+    fixture();
+    vi.mocked(askAI)
+      .mockResolvedValueOnce(JSON.stringify({ ...modelReply, evidence: [] }))
+      .mockResolvedValueOnce(JSON.stringify({ ...modelReply, evidence: [{ id: "1", quote: "Đoạn này không nằm trong nguồn." }] }));
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("error");
+    expect(askAI).toHaveBeenCalledTimes(2);
+    expect(updateAIPostRun).toHaveBeenNthCalledWith(1, job, { subject: config.subjects[0] });
+    expect(updateAIPostRun).toHaveBeenLastCalledWith(job, { state: "error",
+      error: expect.stringMatching(/Bản đầu: .*chưa dẫn đoạn trích.*\nLần viết lại: .*không khớp nguyên văn nguồn số 1/) });
+    expect(vi.mocked(updateAIPostRun).mock.calls.some(([, patch]) => patch.draft)).toBe(false);
+    expect(readAIConnection).not.toHaveBeenCalled();
+    expect(finishAIPostRun).not.toHaveBeenCalled();
+    const run = { ...job, updated_at: "2026-12-14T01:00:00Z" };
+    for (const [, patch] of vi.mocked(updateAIPostRun).mock.calls) Object.assign(run, patch);
+    vi.mocked(listAIPostRuns).mockResolvedValue([run]);
+    const page = await AIPostAdminPage({ searchParams: Promise.resolve({ muc: "nhat-ky" }) });
+    const html = await new Response(await renderToReadableStream(page)).text();
+    expect(html).toContain(`<td>${config.subjects[0]}</td>`);
+    expect(html).toContain("<p>Bản đầu: Bản nháp chưa dẫn đoạn trích");
+    expect(html).toContain("<p>Lần viết lại: Trích dẫn thứ 1 không khớp nguyên văn nguồn số 1.</p>");
+  });
+
+  it("reports a timeout during repair without a third request", async () => {
+    fixture();
+    vi.mocked(askAI).mockResolvedValueOnce(JSON.stringify({ ...modelReply, evidence: [] }))
+      .mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("error");
+    expect(updateAIPostRun).toHaveBeenLastCalledWith(job, { state: "error", error: expect.stringContaining("Lần viết lại: Nhà cung cấp AI phản hồi quá chậm.") });
+    expect(askAI).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not spend a rewrite on an initial provider or JSON failure", async () => {
+    fixture();
+    vi.mocked(askAI).mockRejectedValueOnce(new Error("provider")).mockResolvedValueOnce("{");
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("error");
+    expect(askAI).toHaveBeenCalledTimes(1);
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("error");
+    expect(askAI).toHaveBeenCalledTimes(2);
+    expect(finishAIPostRun).not.toHaveBeenCalled();
+  });
+
+  it("does not write after losing ownership while recording the subject", async () => {
+    fixture();
+    vi.mocked(updateAIPostRun).mockResolvedValueOnce(false);
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("stale");
+    expect(askAI).not.toHaveBeenCalled();
   });
 
   it("does not create anything when another runner already claimed the schedule", async () => {
@@ -156,7 +228,7 @@ describe("daily Community publication", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ errors: [{ code: 3036 }] }, { status: 429 }))
       .mockResolvedValueOnce(Response.json({ result: { image: (await photo()).toString("base64") } })));
     await expect(runAIPost(job.run_date, true)).resolves.toBe("error");
-    const draft = vi.mocked(updateAIPostRun).mock.calls[0][1].draft;
+    const draft = vi.mocked(updateAIPostRun).mock.calls.find(([, patch]) => patch.draft)?.[1].draft;
     expect(draft).toBeDefined();
     expect(updateAIPostRun).toHaveBeenLastCalledWith(job, { state: "error", error: expect.stringContaining("hết Neurons") });
     vi.mocked(claimAIPostRun).mockResolvedValue({ ...job, draft: draft! });
@@ -230,6 +302,6 @@ it("rotates subjects and rejects unattributed claims and quotes that are not in 
   expect(nextPostSubject(["A", "B", "C"], ["B", "A"])).toBe("C");
   expect(nextPostSubject(["A", "B"], ["B", "A"])).toBe("A");
   expect(parseWritingDraft(JSON.stringify(modelReply), [source]).sources).toEqual([source.title]);
-  expect(() => parseWritingDraft(JSON.stringify({ ...modelReply, body: modelReply.body + " Tăng trọng 30%." }), [source])).toThrow("AI_POST_EVIDENCE");
-  expect(() => parseWritingDraft(JSON.stringify({ ...modelReply, evidence: [{ id: "1", quote: "Nguồn tự tạo về thức ăn." }] }), [source])).toThrow("AI_POST_EVIDENCE");
+  expect(() => parseWritingDraft(JSON.stringify({ ...modelReply, body: modelReply.body + " Tăng trọng 30%." }), [source])).toThrow("tăng trọng");
+  expect(() => parseWritingDraft(JSON.stringify({ ...modelReply, evidence: [{ id: "1", quote: "Nguồn tự tạo về thức ăn." }] }), [source])).toThrow("không khớp nguyên văn");
 });

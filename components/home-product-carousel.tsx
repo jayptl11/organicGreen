@@ -2,27 +2,12 @@
 
 import Link from "next/link";
 import { ChevronRight, Rotate3D } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { Product } from "@/lib/catalog";
 import { productImages } from "@/lib/packaging";
 import { ProductImageDisplay } from "./product-packaging";
 
 export type HomeProductPreview = Pick<Product, "code" | "name" | "slug" | "image_url" | "images" | "group_name">;
-const rotationDuration = 4000;
-
-export function useProductCycle(count: number, advancing: boolean, duration = rotationDuration) {
-  const [position, setPosition] = useState(0);
-  const index = count ? position % count : 0;
-  useEffect(() => {
-    if (!advancing || count < 2) return;
-    const timer = window.setTimeout(() => setPosition((current) => (current + 1) % count), duration);
-    return () => window.clearTimeout(timer);
-  }, [advancing, count, duration, index]);
-  function move(offset: number) {
-    if (count > 1) setPosition((current) => (current + offset + count) % count);
-  }
-  return { index, move };
-}
 
 export function FeaturedProductCard({ product }: { product: HomeProductPreview }) {
   const images = productImages(product);

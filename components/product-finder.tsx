@@ -3,17 +3,9 @@
 import { useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Minus, Plus, Search, SlidersHorizontal, Leaf, Wheat, Waves } from "lucide-react";
+import { ArrowRight, Search, SlidersHorizontal } from "lucide-react";
 import { animals, catalogUrl, featuredFeed, type Animal, type ProductCardData } from "@/lib/catalog";
-import { FarmBanner } from "./farm-banner";
-import { farmHabitats } from "./farm-animals";
 import { FeaturedProductCard } from "./home-product-carousel";
-
-const sceneActions = {
-  heo: { label: "Gọi đàn lợn", icon: Leaf },
-  ga: { label: "Rải thóc", icon: Wheat },
-  "ngan-vit": { label: "Tạo gợn nước", icon: Waves },
-};
 
 export type Facet = { animal: Animal | null; stage: string | null; group: string | null };
 
@@ -28,7 +20,7 @@ function CatalogFilterSelection({ value, children }: { value?: string; children:
   );
 }
 
-function AnimalProducts({ animal, products }: { animal: Animal; products: ProductCardData[] }) {
+export function AnimalProducts({ animal, products }: { animal: Animal; products: ProductCardData[] }) {
   const [stage, setStage] = useState("");
   const stages = [...new Set(products.flatMap(item => item.stage ? [item.stage] : []))].sort();
   const selected = stages.includes(stage) ? stage : "";
@@ -36,7 +28,7 @@ function AnimalProducts({ animal, products }: { animal: Animal; products: Produc
   const cards = featuredFeed(matches);
   return <>
     <div className="pasture-tools">
-      <h3>{selected || "Sản phẩm nổi bật"}</h3>
+      <h3>{animal === "heo" ? "Thức ăn cho lợn" : animal === "ngan-vit" ? "Thức ăn cho ngan, vịt" : "Thức ăn cho " + animals[animal].toLowerCase()}</h3>
       {stages.length > 0 && <label className="field">
         <span className="og-home-visually-hidden">Giai đoạn nuôi</span>
         <select name="giaidoan" value={selected} onChange={event => setStage(event.target.value)}>
@@ -52,63 +44,6 @@ function AnimalProducts({ animal, products }: { animal: Animal; products: Produc
       Xem {matches.length} sản phẩm <ArrowRight size={17} aria-hidden="true" />
     </Link>
   </>;
-}
-
-export function ProductFinder({ items }: { items: ProductCardData[] }) {
-  const [active, setActive] = useState<Animal | null>(null);
-  const groups = (Object.keys(animals) as Animal[]).map(animal => ({
-    animal, products: items.filter(item => item.animal === animal),
-  })).filter(group => group.products.length);
-
-  return <section id="chon-giai-phap" className="pastures og-home-section" aria-labelledby="home-finder-title">
-    <div className="og-home-wrap">
-      <div className="og-df-section-head">
-        <h2 id="home-finder-title">Giải pháp theo vật nuôi</h2>
-        <p>Chọn vật nuôi và giai đoạn chăm sóc để tìm thức ăn phù hợp cho đàn của bạn.</p>
-      </div>
-      <div className="pasture-list">
-        {groups.map(({animal,products}) => {
-          const habitat = animal === "heo" || animal === "ga" || animal === "ngan-vit" ? animal : null;
-          const expanded = active === animal;
-          const label = habitat ? farmHabitats[habitat].label : animals[animal];
-          const sceneAction = habitat ? sceneActions[habitat] : null;
-          return <div className="pasture" key={animal} data-animal={animal} data-open={expanded}>
-            <div className="pasture-cover">
-              <button type="button" className="pasture-banner" aria-expanded={expanded}
-                aria-controls={`pasture-${animal}`} onClick={event => {
-                  const button = event.currentTarget;
-                  setActive(expanded ? null : animal);
-                  if (!expanded) requestAnimationFrame(() => {
-                    const rect = button.getBoundingClientRect();
-                    if (rect.top < 0 || rect.bottom > innerHeight*.57 || (innerWidth < 781 && rect.top > 56)) {
-                      button.scrollIntoView({ block:"start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-                    }
-                  });
-                }}>
-                <img src={habitat ? farmHabitats[habitat].image : "/assets/home/toan-canh.webp"} alt="" loading="lazy" />
-                {habitat && <FarmBanner animal={habitat} expanded={expanded} />}
-                <span className="pasture-title">
-                  <span>Thức ăn cho</span>
-                  <strong>{label}</strong>
-                  <span>{products.length} sản phẩm</span>
-                </span>
-                <span className="pasture-toggle" aria-hidden="true">{expanded ? <Minus /> : <Plus />}</span>
-              </button>
-              {sceneAction && <button type="button" className="pasture-interact">
-                <sceneAction.icon size={14} aria-hidden="true" /> {sceneAction.label}
-              </button>}
-            </div>
-            <div className="pasture-panel" id={`pasture-${animal}`} hidden={!expanded}>
-              {expanded && <AnimalProducts animal={animal} products={products} />}
-            </div>
-          </div>;
-        })}
-      </div>
-      <div className="og-df-section-cta">
-        <Link className="og-home-text-link" href="/san-pham">Xem tất cả sản phẩm <ArrowRight size={17} aria-hidden="true" /></Link>
-      </div>
-    </div>
-  </section>;
 }
 
 type CatalogSelection = { animal: string; stage: string; group: string };

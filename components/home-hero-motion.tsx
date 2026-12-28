@@ -121,7 +121,7 @@ export function HomeHeroMotion({ videoUrl, poster, active = true }: { videoUrl: 
   }, [running]);
 
   return <div className="og-home-hero-media" ref={background} aria-hidden="true">
-    <Image ref={posterImage} src={poster || "/assets/home/toan-canh.webp"} alt="" fill sizes="100vw" preload
+    <Image ref={posterImage} src={poster || "/assets/home/toan-canh.webp"} alt="" fill sizes="100vw" loading="eager" fetchPriority="low"
       unoptimized={!poster.startsWith("/assets/")} onLoad={() => setPosterReady(true)} onError={() => setPosterReady(true)} />
     <video ref={video} src={source} autoPlay={running} muted loop playsInline preload={running ? "auto" : "none"}
       data-ready={hasFrame && !unavailable} onPlaying={() => setHasFrame(true)}

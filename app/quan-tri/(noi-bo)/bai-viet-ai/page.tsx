@@ -22,8 +22,8 @@ async function RunRow({ run, activeSlots }: { run: AIPostRun; activeSlots: strin
   const label = post?.approved && !post.hidden ? "Đã đăng" : post?.hidden ? "Đã ẩn" : expired ? "Lượt chạy gián đoạn" : labels[run.state];
   const slot = run.slot_id ?? mainAIPostSlot;
   return <tr>
-    <td>{dateInVietnam(run.updated_at)}{run.scheduled_time && <p className="dim">Lịch {run.scheduled_time}</p>}</td><td>{run.subject || "—"}</td>
-    <td>{label}{run.error && <p>{run.error}</p>}{run.draft && run.state === "error" && <small>Đã lưu phần chữ</small>}</td>
+    <td>{dateInVietnam(run.updated_at)}{run.scheduled_time && <p className="dim">Lịch {run.scheduled_time}</p>}</td><td>{run.subject || (run.state === "error" ? "Chưa ghi nhận chủ đề" : "—")}</td>
+    <td>{label}{run.error?.split("\n").map((line, i) => <p key={i}>{line}</p>)}{run.draft && run.state === "error" && <small>Đã lưu phần chữ</small>}</td>
     <td>{post ? <Link className="inline-link" href={`/quan-tri/kiem-duyet/${run.post_id}`}>Mở bài</Link> :
       (run.state === "error" || expired) && (activeSlots.includes(slot) ? <AIPostRetry date={run.run_date} slot={slot} /> :
         <span className="dim">Lịch đã tắt hoặc đã gỡ</span>)}</td>

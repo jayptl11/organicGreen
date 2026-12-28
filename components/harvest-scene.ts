@@ -3,6 +3,8 @@
 const vertex = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 uv;
+layout(location = 1) in vec3 kernelShape;
+layout(location = 2) in vec3 kernelNormal;
 uniform float time, spin, burst, progress, aspect, bleed, columns, rows;
 uniform int part;
 out vec3 normal, position;
@@ -124,14 +126,10 @@ void main() {
     angle += .14*sin(3.*t) + .024*(seed-.5);
     float wave = max(0., 1. - abs(mod(time*.88 - t*1.4 + seed*.21, 5.) - 2.) * 2.);
     float lift = wave*wave*(.045+.16*seed)*(1.-release);
-    float phi = (uv.y-.5)*3.1415926;
-    float theta = uv.x*tau;
-    vec3 unit = vec3(cos(theta)*cos(phi),sin(phi),sin(theta)*cos(phi));
-    vec3 shape = sign(unit)*pow(abs(unit),vec3(.64));
     vec3 size = vec3(radius*3.32/columns,.86/rows,.051);
     size *= .97+.075*hash(id+34.);
-    vec3 n = normalize(sign(unit)*pow(abs(unit),vec3(1.36))/size);
-    vec3 grain = shape*size;
+    vec3 n = normalize(kernelNormal/size);
+    vec3 grain = kernelShape*size;
     grain.yz = rot(.07*sin(id) + .55*smoothstep(.9,1.,t)) * grain.yz;
     vec3 onEar = grain + vec3(0.,-.72 + 1.61*t + .005*sin(id),radius + lift);
     onEar.xz = rot(angle) * onEar.xz;
@@ -166,7 +164,7 @@ void main() {
       p.xy += .15 * sin(progress*6.28) * vec2(0.2,1.);
       p.xy *= 1. + .48 * sin(3.14*flight);
     }
-    tex = shape.xy;
+    tex = kernelShape.xy;
   } else if (part == 1) {
     vec3 leaf = husk(uv,id);
     vec3 du = husk(uv+vec2(.002,0.),id)-leaf;
@@ -294,11 +292,20 @@ export function harvestRenderer(canvas: HTMLCanvasElement, compact: boolean) {
   gl.uniform1f(uniform("columns"), columns);
   gl.uniform1f(uniform("rows"), rows);
 
-  function grid(xCount: number, yCount: number) {
+  function grid(xCount: number, yCount: number, kernel = false) {
     const vertices = [], indices = [];
     for (let y = 0; y <= yCount; y++) {
       for (let x = 0; x <= xCount; x++) {
-        vertices.push(x/xCount, y/yCount);
+        const u = x/xCount, v = y/yCount;
+        vertices.push(u, v);
+        if (kernel) {
+          // All 528 kernels share the same surface and normals across frames.
+          const phi = (v - .5) * Math.PI, theta = u * 2 * Math.PI;
+          const unit = [Math.cos(theta)*Math.cos(phi), Math.sin(phi), Math.sin(theta)*Math.cos(phi)];
+          for (const power of [.64, 1.36]) {
+            for (const axis of unit) vertices.push(Math.sign(axis) * Math.abs(axis) ** power);
+          }
+        }
         if (x && y) {
           const i = y*(xCount+1)+x;
           indices.push(i-xCount-2, i-xCount-1, i, i-xCount-2, i, i-1);
@@ -311,13 +318,20 @@ export function harvestRenderer(canvas: HTMLCanvasElement, compact: boolean) {
     gl.bindBuffer(gl.ARRAY_BUFFER, points);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const stride = kernel ? 8 * Float32Array.BYTES_PER_ELEMENT : 0;
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, stride, 0);
+    if (kernel) {
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 2 * Float32Array.BYTES_PER_ELEMENT);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 5 * Float32Array.BYTES_PER_ELEMENT);
+    }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
     return { vao, points, triangles, count: indices.length };
   }
   const meshes = [
-    { ...grid(compact ? 8 : 10, 6), countInstances: columns*rows },
+    { ...grid(compact ? 8 : 10, 6, true), countInstances: columns*rows },
     { ...grid(12, 28), countInstances: 7 },
     { ...grid(1, 1), countInstances: 105 },
     { ...grid(8, 6), countInstances: 3*44 }, // wheat grains
@@ -327,10 +341,12 @@ export function harvestRenderer(canvas: HTMLCanvasElement, compact: boolean) {
     { ...grid(16, 12), countInstances: 6 }, // soybeans
   ];
   return {
-    draw(seconds: number, rotation: number, scatter: number, scroll: number, canvasBleed = 1) {
-      gl.viewport(0,0,canvas.width,canvas.height);
-      gl.uniform1f(aspect, canvas.width / canvas.height);
+    resize(left: number, bottom: number, width: number, height: number, canvasBleed: number) {
+      gl.viewport(Math.round(left), Math.round(bottom), Math.round(width), Math.round(height));
+      gl.uniform1f(aspect, width / height);
       gl.uniform1f(bleed, canvasBleed);
+    },
+    draw(seconds: number, rotation: number, scatter: number, scroll: number) {
       gl.uniform1f(clock,seconds);
       gl.uniform1f(spin,rotation);
       gl.uniform1f(burst,scatter);

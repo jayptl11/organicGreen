@@ -6,7 +6,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { demoSaveSiteContent, demoSiteContent, demoUploadPath } from "@/lib/local-store";
 import { resolveSiteContent, siteContentTag } from "@/lib/site-content-data";
-import { contentLimits, contentLink, editableSectionFields, siteSections, type SectionKey } from "@/lib/site-content";
+import { contentLimits, contentLink, editableSectionFields, siteSections, validGalleryOrder, type SectionKey } from "@/lib/site-content";
 import { siteVideoBucket, siteVideoFilename, siteVideoMaxMb, siteVideoMime, validSiteVideoSize } from "@/lib/site-video";
 import { imageFile } from "@/lib/validation";
 
@@ -65,7 +65,11 @@ export async function saveSiteSection(key: SectionKey, revision: number, form: F
         }
         continue;
       }
+      if (key === "home-journey" && raw === null) continue;
       const value = typeof raw === "string" ? raw.trim() : "";
+      if (key === "home-journey" && name.startsWith("order") && !validGalleryOrder(value)) {
+        return { error: "Thứ tự ảnh chưa hợp lệ. Vui lòng sắp xếp lại." };
+      }
       if (!value && !field.optional) return { error: `Điền ${field.label.toLowerCase()}.` };
       if (value.length > contentLimits[field.kind]) return { error: `${field.label} vượt quá độ dài cho phép.` };
       if (value && field.kind === "https" && !contentLink(value)) {

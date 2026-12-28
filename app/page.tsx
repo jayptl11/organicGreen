@@ -1,13 +1,11 @@
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { Suspense } from "react";
-import { ArrowRight } from "lucide-react";
-import { HomeContactContent, HomeHeroContent, HomeIntroContent, HomeJourneyContent } from "@/components/home-content";
+import { HomeContactContent, HomeHeroContent, HomeIntroContent } from "@/components/home-content";
 import { HomeAwardsSection } from "@/components/home-awards";
-import { HomeEcosystemMarquee, HomeNewsSection, type HomeNewsItem } from "@/components/home-sections";
-import { HomeParallaxBanner } from "@/components/home-sections";
-import { HomeReveal } from "@/components/home-effects";
-import { ProductFinder } from "@/components/product-finder";
+import { HomeEcosystemSection } from "@/components/home-ecosystem";
+import { HomeNewsSection, type HomeNewsItem } from "@/components/home-sections";
+import { HomeJourney } from "@/components/home-journey";
 import { ProductPicture } from "@/components/product-packaging";
 import { productImages } from "@/lib/packaging";
 import { SiteEditor } from "@/components/site-editor";
@@ -15,59 +13,23 @@ import about from "@/content/nam-thanh-about.json";
 import { adminSession } from "@/lib/auth";
 import { catalogUrl } from "@/lib/catalog";
 import { communityMemberSession, communityRegistrationAvailable } from "@/lib/community-auth";
-import { postExcerpt, postImagePath, postLabel, postPath, topics } from "@/lib/community";
+import { postImagePath, postLabel, postPath, topics } from "@/lib/community";
 import { localDemo } from "@/lib/config";
 import { formatArticleTitle } from "@/lib/legacy-articles";
 import { readPublicCommunityJournal } from "@/lib/public-community-cache";
 import { readPublicProductCards } from "@/lib/public-product-cache";
 import { contactDisplay, type SectionContent } from "@/lib/site-content";
 import { readSection } from "@/lib/site-content-data";
-import { websiteArticlePath, websiteCategories } from "@/lib/website-article";
+import { websiteArticlePath } from "@/lib/website-article";
 import { readLatestPublishedWebsiteArticles } from "@/lib/website-article-data";
 import "./home.css";
+import "./journey.css";
 
 function parseBadgeDate(iso?: string | null): { dateLabel?: string; dateTime?: string } {
   if (!iso) return {};
   const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return {};
   return { dateLabel: `${match[3]}/${match[2]}/${match[1]}`, dateTime: match[0] };
-}
-
-function HomePartnerInvitation() {
-  return (
-    <section id="tro-thanh-doi-tac" className="og-home-partner og-home-section" aria-labelledby="home-partner-title">
-      <div className="og-home-wrap">
-        <HomeReveal variant="fadeUp" className="og-home-partner-panel">
-          <div className="og-home-partner-copy">
-            <h2 id="home-partner-title">
-              Hợp tác cùng <em>Nam Thành</em>
-            </h2>
-            <p>
-              Bạn đang tìm thức ăn phù hợp cho đàn nuôi hay muốn kết nối với những người cùng nghề? Cùng trao đổi về nhu cầu tại trại và chia sẻ kinh nghiệm chăn nuôi.
-            </p>
-            <div className="og-home-partner-actions">
-              <Link className="button og-df-pill og-df-pill-primary" href="/cong-dong/dang-ky">
-                Đăng ký Cộng đồng <ArrowRight size={18} aria-hidden="true" />
-              </Link>
-              <Link className="og-home-text-link" href="/cong-dong">
-                Khám phá Cộng đồng
-              </Link>
-            </div>
-          </div>
-          <figure className="og-home-partner-photo">
-            <img
-              src="/assets/nam-thanh/381d5867b857241e.webp"
-              alt="Nhóm khách tham quan chụp ảnh cùng đại diện Nam Thành Feed"
-              width={768}
-              height={533}
-              loading="lazy"
-            />
-            <figcaption>Đoàn chủ trang trại Vĩnh Phúc và Tuyên Quang đến thăm Nam Thành Feed.</figcaption>
-          </figure>
-        </HomeReveal>
-      </div>
-    </section>
-  );
 }
 
 type FeedCards = ReturnType<typeof readPublicProductCards>;
@@ -86,7 +48,7 @@ async function HarvestPack({ cards }: { cards: FeedCards }) {
     if (!item) return null;
     return <Link key={animal} href={catalogUrl({ danhmuc: "thuc-an", vatnuoi: animal })} data-animal={animal}
       aria-label={`Xem thức ăn cho ${label.toLocaleLowerCase("vi")}`}>
-      <ProductPicture item={item} thumbnail />
+      <ProductPicture item={item} thumbnail lazy />
       <span className="harvest-label">{label}</span>
     </Link>;
   });
@@ -94,20 +56,15 @@ async function HarvestPack({ cards }: { cards: FeedCards }) {
 
 async function HomeProductSections({ journey, cards }: { journey: SectionContent<"home-journey">; cards: FeedCards }) {
   const products = await cards;
-  return (
-    <>
-      <ProductFinder items={products} />
-      <HomeParallaxBanner />
-      <HomeJourneyContent content={journey} />
-    </>
-  );
+  return <HomeJourney content={journey} products={products} />;
 }
 
-async function HomeNewsFeed() {
-  const [knowledge, market, communityPosts] = await Promise.all([
+async function HomeNewsFeed({ admin }: { admin: boolean }) {
+  const [knowledge, market, communityPosts, member] = await Promise.all([
     readLatestPublishedWebsiteArticles("kien-thuc").catch(() => []),
     readLatestPublishedWebsiteArticles("thong-tin-thi-truong").catch(() => []),
     readPublicCommunityJournal().catch(() => []),
+    !admin && communityRegistrationAvailable() ? communityMemberSession().catch(() => undefined) : undefined,
   ]);
 
   const articleItems: HomeNewsItem[] = [...market, ...knowledge]
@@ -115,39 +72,25 @@ async function HomeNewsFeed() {
       id: `art-${article.id}`,
       href: websiteArticlePath(article.slug),
       title: article.legacy ? formatArticleTitle(article.title) : article.title,
-      excerpt: article.excerpt || undefined,
       image: article.image || null,
-      categoryLabel: websiteCategories[article.category],
+      category: article.category,
       ...parseBadgeDate(article.published_at),
     }));
 
   const journalItems: HomeNewsItem[] = communityPosts.slice(0, 2).map((post) => {
     const firstImage = post.content.images[0];
-    const imageUrl =
-      firstImage === "minh-hoa.webp"
-        ? "/assets/khu-um.webp"
-        : firstImage
-          ? postImagePath(post.id, firstImage)
-          : "/assets/trang-trai.webp";
+    const imageUrl = firstImage && firstImage !== "minh-hoa.webp" ? postImagePath(post.id, firstImage) : null;
     return {
       id: `post-${post.id}`,
       href: postPath(post.slug),
       title: postLabel(post.content),
-      excerpt: post.content.body ? postExcerpt(post.content.body) : undefined,
       image: imageUrl,
-      categoryLabel: post.pinned ? "Nhật ký nổi bật" : topics[post.content.topic],
+      topic: post.pinned ? "Bài ghim" : topics[post.content.topic],
       ...parseBadgeDate(post.published_at),
     };
   });
 
-  const combinedNews = [...articleItems, ...journalItems];
-
-  return <HomeNewsSection items={combinedNews} />;
-}
-
-async function HomePartnerSection() {
-  const partner = communityRegistrationAvailable() ? await communityMemberSession().catch(() => undefined) : undefined;
-  return partner === null ? <HomePartnerInvitation /> : null;
+  return <HomeNewsSection articles={articleItems} community={journalItems} invite={member === null} />;
 }
 
 export default async function Home() {
@@ -175,19 +118,19 @@ export default async function Home() {
         <HomeHeroContent content={hero}>
           <Suspense fallback={null}><HarvestPack cards={cards} /></Suspense>
         </HomeHeroContent>
-        <HomeIntroContent content={intro} milestones={milestones} />
+        <HomeIntroContent content={intro} />
         <Suspense fallback={<div className="og-home-wrap og-home-section dim" role="status">Đang tải sản phẩm…</div>}>
           <HomeProductSections journey={journey} cards={cards} />
         </Suspense>
         <HomeAwardsSection />
-        <HomeEcosystemMarquee members={memberLines} />
-        {!admin && (
-          <Suspense fallback={null}>
-            <HomePartnerSection />
-          </Suspense>
-        )}
+        <HomeEcosystemSection
+          members={memberLines}
+          opening={milestones.values.description}
+          formation={milestones.values.formation}
+          chain={milestones.values.chain}
+        />
         <Suspense fallback={null}>
-          <HomeNewsFeed />
+          <HomeNewsFeed admin={Boolean(admin)} />
         </Suspense>
         <HomeContactContent
           content={contact}

@@ -1,99 +1,217 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
 import Link from "next/link";
-import { catalogUrl } from "@/lib/catalog";
+import Image from "next/image";
+import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState, type TouchEvent } from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Pause, Play, Plus, Minus } from "lucide-react";
+import { animals, catalogUrl, featuredFeed, type Animal, type ProductCardData } from "@/lib/catalog";
 import { productImages } from "@/lib/packaging";
-import { useProductCycle, type HomeProductPreview } from "./home-product-carousel";
+import { journeyGalleries, orderedPhotos, type SectionContent, type SectionValues } from "@/lib/site-content";
+import { EditableSection } from "./site-editor";
 import { ProductImageDisplay } from "./product-packaging";
+import { AnimalProducts } from "./product-finder";
 
-const feedLinks = [["heo", "Thức ăn cho heo"], ["ga", "Thức ăn cho gà"], ["ngan-vit", "Thức ăn cho ngan/vịt"]];
-const chapterDuration = 7600;
+type Gallery = typeof journeyGalleries[number];
+type GalleryPhoto = Gallery["photos"][number];
+type JourneyValues = SectionValues<"home-journey">;
 
-export function HomeJourney({ title, chapters, editing, products }: {
-  title: string; chapters: { title: string; copy: string; photo: string; alt: string }[];
-  editing: boolean; products: HomeProductPreview[];
-}) {
+function useGallery(expanded: boolean) {
   const section = useRef<HTMLElement>(null);
-  const [active, setActive] = useState(0);
-  const [inView, setInView] = useState(false);
-  const [reduced, setReduced] = useState(true);
-  const [pageVisible, setPageVisible] = useState(true);
-  const [productHovered, setProductHovered] = useState(false);
-  const [keyboardFocus, setKeyboardFocus] = useState(false);
-  const chapter = chapters[active];
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const [index, setIndex] = useState(0);
+  const [visible, setVisible] = useState(false);
+  const [playing, setPlaying] = useState(true);
+  const running = playing && visible && !expanded;
 
   useEffect(() => {
-    const element = section.current;
-    if (!element) return;
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updateMotion = () => setReduced(preference.matches);
-    const updateVisibility = () => setPageVisible(!document.hidden);
-    updateMotion();
-    updateVisibility();
-    preference.addEventListener("change", updateMotion);
-    document.addEventListener("visibilitychange", updateVisibility);
-
-    const observer = "IntersectionObserver" in window ? new IntersectionObserver(([entry]) => {
-      setInView(entry.intersectionRatio >= 0.35);
-    }, { threshold: 0.35 }) : null;
-    if (observer) observer.observe(element);
-    else setInView(true);
-
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const syncMotion = () => setPlaying(!motion.matches);
+    let inView = false;
+    const syncVisibility = () => setVisible(inView && !document.hidden);
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting && entry.intersectionRatio >= .15;
+      syncVisibility();
+    }, { threshold: 0.15 });
+    observer.observe(section.current!);
+    syncMotion();
+    motion.addEventListener("change", syncMotion);
+    document.addEventListener("visibilitychange", syncVisibility);
     return () => {
-      observer?.disconnect();
-      preference.removeEventListener("change", updateMotion);
-      document.removeEventListener("visibilitychange", updateVisibility);
+      observer.disconnect();
+      motion.removeEventListener("change", syncMotion);
+      document.removeEventListener("visibilitychange", syncVisibility);
     };
   }, []);
 
-  const autoplay = !editing;
-  const canAdvance = autoplay && inView && pageVisible && !productHovered && !keyboardFocus;
-  const { index: productIndex } = useProductCycle(products.length, canAdvance && active === 2, 2900);
-  const product = active === 2 ? products[productIndex] : undefined;
-  const [image] = productImages(product);
-  const productHover = {
-    onPointerEnter: (event: PointerEvent<HTMLAnchorElement>) => { if (event.pointerType === "mouse") setProductHovered(true); },
-    onPointerLeave: () => setProductHovered(false),
-  };
   useEffect(() => {
-    if (!canAdvance) return;
-    const timer = window.setTimeout(() => setActive((index) => (index + 1) % chapters.length), chapterDuration);
-    return () => window.clearTimeout(timer);
-  }, [active, canAdvance, chapters.length]);
+    if (!running) return;
+    const timer = window.setTimeout(() => setIndex(i => (i + 1) % 3), 5200);
+    return () => clearTimeout(timer);
+  }, [index, running]);
 
-  return <section ref={section} id="hanh-trinh" className="og-home-journey og-home-section" aria-labelledby="home-journey-title"
-    data-chapter={active} data-animate={!reduced}
-    onFocusCapture={(event) => setKeyboardFocus(event.target.matches(":focus-visible"))}
-    onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}>
-    <div className="og-home-wrap og-home-journey-layout">
-      <figure className="og-home-story-photo" data-home-reveal="photo">
-        {chapters.map((item, index) => item.photo && <img key={index} src={item.photo} alt={item.alt}
-          loading="lazy" decoding="async" data-current={active === index} aria-hidden={active !== index} />)}
-      </figure>
-      <div className="og-home-story-content">
-        <h2 id="home-journey-title" className="og-home-story-heading" data-home-reveal="heading">{title}</h2>
-        <div className="og-home-story-steps" role="group" aria-label="Các chặng trong hành trình">
-          {chapters.map((item, index) => <button type="button" key={index} aria-pressed={index === active}
-            onClick={() => setActive(index)}>{item.title}</button>)}
-        </div>
-        <div className="og-home-story-progress" aria-hidden="true">
-          {canAdvance && !reduced && <span key={active} style={{ animationDuration: chapterDuration + "ms" }} />}
-        </div>
-        <div className="og-home-story-detail" aria-live={autoplay ? "off" : "polite"}>
-          <p key={active} className="og-home-story-copy">{chapter.copy}</p>
-          {product && <Link key={product.slug} className="og-home-story-product-link" href={`/san-pham/${product.slug}`} {...productHover}>
-            {image && <span className="og-home-story-pack" aria-hidden="true">
-              <ProductImageDisplay image={image} code={product.code} lazy />
-            </span>}
-            <span><strong>{product.code}</strong> · {product.name}</span>
-          </Link>}
-          {active === 2 && <ul className="og-home-category-links">
-            {feedLinks.map(([animal, label]) =>
-              <li key={animal}><Link href={catalogUrl({ danhmuc: "thuc-an", vatnuoi: animal })}>{label}</Link></li>)}
-          </ul>}
-        </div>
+  function move(offset: number) {
+    setIndex(i => (i + offset + 3) % 3);
+  }
+
+  function onTouchStart(event: TouchEvent) {
+    const touch = event.touches[0];
+    if (event.target instanceof Element && event.target.closest(".pasture-panel")) {
+      start.current = null;
+      return;
+    }
+    start.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+  }
+
+  function onTouchEnd(event: TouchEvent) {
+    const origin = start.current;
+    start.current = null;
+    if (!origin || event.touches.length) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - origin.x;
+    if (Math.abs(dx) > 42 && Math.abs(dx) > 1.5 * Math.abs(touch.clientY - origin.y)) {
+      move(dx < 0 ? 1 : -1);
+    }
+  }
+
+  return {
+    index, setIndex, move, running, playing, setPlaying, visible,
+    sectionProps: {
+      ref: section, onTouchStart, onTouchEnd,
+      onTouchCancel: () => { start.current = null; },
+      onFocusCapture: (event: React.FocusEvent) => {
+        if (event.target.matches(":focus-visible")) setPlaying(false);
+      },
+    },
+  };
+}
+
+function Chapter({ gallery, values, products }: {
+  gallery: Gallery; values: JourneyValues; products: ProductCardData[];
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const { index, setIndex, move, running, playing, setPlaying, visible, sectionProps } = useGallery(expanded);
+  const reduced = useReducedMotion();
+  const photos = orderedPhotos<GalleryPhoto>(gallery.photos, values[gallery.order]);
+  const title = values[gallery.title];
+  const factory = gallery.id === "nha-may";
+  const farm = gallery.id === "trang-trai";
+  const heading = "journey-" + gallery.id;
+  const feed = gallery.id === "thuc-an";
+  const current = photos[index];
+  const selected = expanded && "animal" in current ? current.animal : null;
+
+  function chooseAnimal(animal: Animal, position: number) {
+    setIndex(position);
+    if (selected === animal) {
+      setExpanded(false);
+      return;
+    }
+    setExpanded(true);
+    requestAnimationFrame(() => {
+      panel.current?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    });
+  }
+  return <section {...sectionProps} className={`journey journey-${gallery.id}`} id={gallery.id}
+    aria-labelledby={heading} data-running={running} data-current={index}>
+    {feed && <div id="chon-giai-phap" />}
+    {factory && <div className="journey-panorama">
+      {photos.map((photo, i) => <img key={photo.src} src={values[photo.src]} alt={values[photo.alt]}
+        aria-hidden={index !== i} data-active={index === i} loading="lazy" decoding="async" />)}
+    </div>}
+    <div className="og-home-wrap journey-inner">
+      <div className="journey-copy">
+        <h2 id={heading}>{title}</h2>
+        <p>{values[gallery.copy]}</p>
+        {factory && <div className="journey-links">
+          <Link href="/lien-he">Địa chỉ nhà máy <ArrowUpRight size={18} /></Link>
+        </div>}
+        {farm && <div className="journey-links"><Link href="/cong-dong">
+          Xem chia sẻ từ trang trại <ArrowUpRight size={18} />
+        </Link></div>}
       </div>
+
+      {farm && <div className="journey-album">
+        {photos.map((photo, i) => <motion.button key={photo.src} type="button"
+          layout={!reduced && visible} layoutDependency={index} transition={{ layout: { duration: .85, ease: [.22, .72, .24, 1] } }}
+          data-position={(i - index + 3) % 3} aria-pressed={i === index}
+          aria-label={values[photo.alt]} onClick={() => i === index ? move(1) : setIndex(i)}>
+          <motion.span layout={!reduced && visible} layoutDependency={index} transition={{ layout: { duration: .85, ease: [.22, .72, .24, 1] } }}>
+            <img src={values[photo.src]} alt="" loading="lazy" decoding="async" />
+          </motion.span>
+        </motion.button>)}
+      </div>}
+
+      {gallery.id === "thuc-an" && <div className="journey-deck">
+        {orderedPhotos(gallery.photos, values.order3).map((photo, i) => {
+          const matching = products.filter(p => p.animal === photo.animal);
+          const available = matching.filter(p => productImages(p).length);
+          const [ranked] = featuredFeed(available);
+          const item = ranked?.featured_rank ? ranked : available.find(p => p.code === photo.code) ?? ranked;
+          const [face] = productImages(item);
+          const isSelected = selected === photo.animal;
+          return <div key={photo.src} className="journey-feed" data-animal={photo.animal}
+            data-position={(i - index + 3) % 3}>
+            <button type="button" className="pasture-banner" aria-expanded={isSelected} aria-controls="feed-selection"
+              aria-label={`Thức ăn cho ${photo.label} · ${matching.length} sản phẩm`}
+              onClick={() => chooseAnimal(photo.animal, i)}
+              onFocus={event => { if (!expanded && event.target.matches(":focus-visible")) setIndex(i); }}>
+              <span className="journey-scene">
+                <Image src={values[photo.src]} alt={values[photo.alt]} fill
+                  sizes="(max-width: 760px) 75vw, (max-width: 1200px) 40vw, 430px"
+                  unoptimized={!values[photo.src].startsWith("/assets/")} />
+                <span className="journey-label">{photo.label} {isSelected ? <Minus size={21} /> : <Plus size={21} />}</span>
+              </span>
+              {face && <span className="journey-pack" aria-hidden="true">
+                <ProductImageDisplay image={face} code={item.code} lazy thumbnail />
+              </span>}
+            </button>
+          </div>;
+        })}
+      </div>}
+
+      <div className="journey-controls" role="group" aria-label={`Chuyển ảnh · ${title}`}>
+        <button type="button" onClick={() => move(-1)} aria-label="Ảnh trước"><ArrowLeft size={19} /></button>
+        <div className="journey-steps">
+          {photos.map((photo, i) => <button type="button" key={photo.src} aria-label={feed ? photo.label : `Xem ${values[photo.alt]}`}
+            aria-current={i === index ? "true" : undefined} onClick={() => { if ("animal" in photo) chooseAnimal(photo.animal, i); else setIndex(i); }}>
+            {factory && <img src={values[photo.src]} alt="" loading="lazy" />}
+            {feed ? photo.label : <span />}
+          </button>)}
+        </div>
+        <button type="button" onClick={() => move(1)} aria-label="Ảnh tiếp theo"><ArrowRight size={19} /></button>
+        <button type="button" onClick={() => { setExpanded(false); setPlaying(!playing || !!selected); }}
+          aria-label={playing && !selected ? "Tạm dừng chuyển ảnh" : "Tự chuyển ảnh"}>
+          {playing && !selected ? <Pause size={16} /> : <Play size={16} />}
+        </button>
+      </div>
+      {feed && <>
+        <div className="journey-choices">
+          {(Object.keys(animals) as Animal[]).filter(animal => !["heo", "ga", "ngan-vit"].includes(animal)
+            && products.some(p => p.animal === animal)).map(animal =>
+            <Link key={animal} className="button outline" href={catalogUrl({ danhmuc: "thuc-an", vatnuoi: animal })}>{animals[animal]}</Link>)}
+          <Link className="og-home-text-link" href="/san-pham">Xem tất cả sản phẩm <ArrowUpRight size={16} /></Link>
+        </div>
+        <div ref={panel} id="feed-selection" hidden={!selected} className="pasture" data-animal={selected}>
+          {selected && <div className="pasture-panel" key={selected}>
+            {products.some(p => p.animal === selected)
+              ? <AnimalProducts animal={selected} products={products.filter(p => p.animal === selected)} />
+              : <p>Chưa có sản phẩm cho nhóm này.</p>}
+          </div>}
+        </div>
+      </>}
     </div>
   </section>;
+}
+
+export function HomeJourney({ content, products }: {
+  content: SectionContent<"home-journey">; products: ProductCardData[];
+}) {
+  return <EditableSection section="home-journey" content={content}>
+    {values => <div id="hanh-trinh">
+      {journeyGalleries.map(gallery => <Chapter key={gallery.id} gallery={gallery}
+        values={values} products={products} />)}
+    </div>}
+  </EditableSection>;
 }

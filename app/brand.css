@@ -80,6 +80,8 @@ html:has(.masthead-public) {
   box-shadow: 0 4px 20px rgba(15, 38, 27, .07);
 }
 .masthead-public[data-scroll-hidden="true"]:not(:has(:focus-visible)) { transform: translateY(-100%); }
+.masthead-public[data-scroll-hidden="true"]:not(:has(:focus-visible)) :is(.brand-meadow-animal, .brand-meadow-sprite),
+.masthead-public[data-scroll-hidden="true"]:not(:has(:focus-visible)) .brand-meadow-animal::after { animation-play-state: paused; }
 @media (prefers-reduced-motion: no-preference) {
   .masthead-public { transition: transform 220ms ease; }
 }

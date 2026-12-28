@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, X, ZoomIn } from "lucide-react";
+import Image from "next/image";
 import { HomeDivider, HomeReveal } from "./home-effects";
 
 export type HomeAwardItem = {
@@ -328,10 +329,10 @@ export function HomeAwardsSection() {
     >
       <div className="og-home-wrap">
         <HomeReveal variant="fadeUp" className="og-df-section-head is-light">
-          <h2 id="home-awards-title">Giải thưởng &amp; Chứng nhận</h2>
+          <h2 id="home-awards-title">Chứng nhận</h2>
           <HomeDivider light />
           <p>
-            Một số chứng nhận từng được cấp cho Nam Thành và Organic Green.
+            Các giấy chứng nhận đã cấp cho Nam Thành và Organic Green.
           </p>
         </HomeReveal>
 
@@ -409,8 +410,9 @@ export function HomeAwardsSection() {
                     onClick={(event) => openAward(awardIndex, event.currentTarget)}
                   >
                     <span className="og-df-award-frame">
-                      <img
+                      <Image
                         src={item.image}
+                        sizes="(max-width: 560px) 84vw, (max-width: 760px) 42vw, (max-width: 1080px) 29vw, 285px"
                         alt={item.alt}
                         width={item.width}
                         height={item.height}

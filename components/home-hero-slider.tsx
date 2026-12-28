@@ -1,16 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { preload } from "react-dom";
 import { ArrowDown, ArrowUpRight, Hand } from "lucide-react";
 import { ConsultationLink } from "./consultation-dialog";
 import { HomeHeroMotion } from "./home-hero-motion";
 import { harvestRenderer } from "./harvest-scene";
 
-const defaultChapters = [
-  { name: "Thức ăn chăn nuôi", title: "Thức ăn", accent: "chăn nuôi sạch", line: "từ nhà máy đến trang trại", at: 0 },
-  { name: "Nhà máy Nam Thành", title: "Nhà máy", accent: "Nam Thành", line: "Tiên phong từ năm 2004", at: .54 },
-  { name: "Cùng nhà nông", title: "Đồng hành", accent: "cùng nhà nông", line: "Chọn thức ăn theo từng giai đoạn", at: 1 },
-];
+const stops = [0, .54, 1];
+const portrait = "(max-width: 760px) and (orientation: portrait)";
+const mobileLandscape = "/assets/home/toan-canh-dien-thoai.webp";
+const wideLandscape = "/assets/home/toan-canh.webp";
 const ingredientPins = [
   { id: "wheat", label: "Lúa mì", tone: "wheat", align: "right", ax: 372, ay: 268, bx: 326, by: 134, lx: 294, ly: 134 },
   { id: "corn", label: "Ngô", tone: "corn", align: "left", ax: 602, ay: 248, bx: 676, by: 164, lx: 712, ly: 164 },
@@ -23,9 +23,10 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
   videoUrl: string; poster: string; button1: string; link1: string; button2: string; link2: string;
   editing: boolean; children: ReactNode;
   consultButton?: string;
-  captions?: { name: string; title: string; accent: string; line: string }[];
+  captions: { name: string; title: string; accent: string; line: string }[];
 }) {
-  const chapters = defaultChapters.map((chapter, index) => ({ ...chapter, ...captions?.[index] }));
+  preload(mobileLandscape, { as: "image", media: portrait, fetchPriority: "high" });
+  preload(wideLandscape, { as: "image", media: `not all and ${portrait}`, fetchPriority: "high" });
   const story = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [chapter, setChapter] = useState(0);
@@ -63,14 +64,15 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
   useEffect(() => {
     const section = story.current!;
     const surface = canvas.current!;
+    const art = surface.parentElement!;
+    const stage = art.parentElement!;
     const input = motion.current;
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
     const compact = matchMedia("(max-width: 760px)").matches;
     let renderer = harvestRenderer(surface, compact);
     let frame = 0, seconds = 0, previous = 0, angle = 0;
     let visible = false, current = -1;
-    let bleed = 1;
-    let resolution = Math.min(window.devicePixelRatio, compact ? 1.25 : 1.25);
+    let resolution = Math.min(window.devicePixelRatio || 1, 1.25);
     let slowFrames = 0;
     let scroll = 0, target = 0, lastPhase = -1;
 
@@ -79,17 +81,41 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
     }
     function measure() {
       const bounds = section.getBoundingClientRect();
-      const length = bounds.height - section.firstElementChild!.clientHeight;
+      const length = bounds.height - stage.clientHeight;
       target = length > 0 ? clamp(-bounds.top / length) : 0;
       if (preference.matches || !visible) scroll = target;
       schedule();
     }
     function resize() {
-      const parsedBleed = parseFloat(getComputedStyle(surface).getPropertyValue("--canvas-bleed"));
-      bleed = Number.isFinite(parsedBleed) && parsedBleed >= 1 ? parsedBleed : 1;
-      surface.width = Math.max(1, Math.round(surface.clientWidth*resolution));
-      surface.height = Math.max(1, Math.round(surface.clientHeight*resolution));
+      // Keep the full flight path, but allocate pixels only inside the clipped stage.
+      const bleed = parseFloat(getComputedStyle(art).getPropertyValue("--canvas-bleed")) || 1;
+      const frame = stage.getBoundingClientRect();
+      const bounds = art.getBoundingClientRect();
+      const fullWidth = bounds.width * bleed;
+      const fullHeight = bounds.height * bleed;
+      const marginX = (fullWidth - bounds.width) / 2;
+      const marginY = (fullHeight - bounds.height) / 2;
+      const left = Math.max(0, frame.left - bounds.left + marginX);
+      const top = Math.max(0, frame.top - bounds.top + marginY);
+      const right = Math.max(0, bounds.right + marginX - frame.right);
+      const bottom = Math.max(0, bounds.bottom + marginY - frame.bottom);
+      const width = fullWidth - left - right;
+      const height = fullHeight - top - bottom;
+      if (width <= 0 || height <= 0) return;
+      const scale = Math.min(resolution, Math.sqrt(1_600_000 / (width * height)));
+      surface.style.left = `${left - marginX}px`;
+      surface.style.top = `${top - marginY}px`;
+      surface.style.width = `${width}px`;
+      surface.style.height = `${height}px`;
+      const pixelsX = Math.round(width * scale);
+      const pixelsY = Math.round(height * scale);
+      if (surface.width !== pixelsX) surface.width = pixelsX;
+      if (surface.height !== pixelsY) surface.height = pixelsY;
+      renderer?.resize(-left * scale, -bottom * scale, fullWidth * scale, fullHeight * scale, bleed);
       measure();
+    }
+    function onScroll() {
+      if (visible) measure();
     }
     function render(now: number) {
       frame = 0;
@@ -105,7 +131,7 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
         current = step;
         setChapter(step);
       }
-      const phase = still ? chapters[step].at : scroll;
+      const phase = still ? stops[step] : scroll;
       const video = ease(clamp((phase-.64)/.32));
       const packing = ease(clamp((phase-.32)/.18));
       if (phase !== lastPhase) {
@@ -119,7 +145,7 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
         const elapsed = (now - input.burst)/1000;
         const scatter = still ? 0 : ease(clamp(elapsed/.62)) * (1-ease(clamp((elapsed-1.22)/1.08)));
         angle += (input.rotation-angle)*(1-Math.exp(-dt*12));
-        renderer.draw(seconds, angle + seconds*.3 + phase*3.4, scatter, phase, bleed);
+        renderer.draw(seconds, angle + seconds*.3 + phase*3.4, scatter, phase);
         // Only reduce render resolution after sustained slow frames, never for a solitary hitch.
         if (!still && dt > .024 && resolution > .76) {
           if (++slowFrames >= 18) {
@@ -145,6 +171,7 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
     function restored() {
       renderer = harvestRenderer(surface, compact);
       section.dataset.rendered = String(Boolean(renderer));
+      resize();
       syncPreference();
     }
     section.dataset.rendered = String(Boolean(renderer));
@@ -155,11 +182,13 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
       previous = 0;
       measure();
     }, { threshold: [0, .25] });
-    visibility.observe(section.firstElementChild!);
+    visibility.observe(stage);
     const size = new ResizeObserver(resize);
-    size.observe(surface);
+    size.observe(stage);
+    size.observe(art);
+    resize();
     syncPreference();
-    window.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("visibilitychange", measure);
     preference.addEventListener("change", syncPreference);
     surface.addEventListener("webglcontextlost", lost);
@@ -167,7 +196,7 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
     return () => {
       visibility.disconnect();
       size.disconnect();
-      window.removeEventListener("scroll", measure);
+      window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", measure);
       preference.removeEventListener("change", syncPreference);
       surface.removeEventListener("webglcontextlost", lost);
@@ -181,7 +210,7 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
     const section = story.current!;
     const distance = section.offsetHeight - section.firstElementChild!.clientHeight;
     const start = section.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({ top: index === 0 ? 0 : start + distance * chapters[index].at, behavior: reduced ? "instant" : "smooth" });
+    window.scrollTo({ top: index === 0 ? 0 : start + distance * stops[index], behavior: reduced ? "instant" : "smooth" });
   }
 
   function separateGrains() {
@@ -202,7 +231,7 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
     }, 900);
   }
 
-  const current = chapters[chapter];
+  const current = captions[chapter];
   return <section ref={story} className="harvest" data-step={chapter} aria-labelledby="home-hero-title">
     <div className="harvest-stage"
       onTouchStart={event => {
@@ -221,7 +250,7 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
         if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
         swiped.current = true;
         const next = chapter + (dx < 0 ? 1 : -1);
-        if (next >= 0 && next < chapters.length) go(next);
+        if (next >= 0 && next < captions.length) go(next);
       }}
       onClickCapture={event => {
         if (swiped.current && event.detail > 0) {
@@ -230,7 +259,10 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
           event.stopPropagation();
         }
       }}>
-      <div className="harvest-land" aria-hidden="true" />
+      <picture className="harvest-land" aria-hidden="true">
+        <source media={portrait} srcSet={mobileLandscape} />
+        <img src={wideLandscape} alt="" fetchPriority="high" />
+      </picture>
       <div className="harvest-night" aria-hidden="true" />
       <div className="harvest-film" aria-hidden={chapter !== 2}>
         <HomeHeroMotion key={videoUrl} videoUrl={videoUrl} poster={poster} active={chapter === 2 || editing} />
@@ -305,7 +337,7 @@ export function HomeHeroSlider({ videoUrl, poster, button1, link1, button2, link
         {link2 && button2 && <a className="harvest-about" href={link2}>{button2} <ArrowDown size={15} /></a>}
       </div>
       <nav className="harvest-steps" aria-label="Hành trình Nam Thành">
-        {chapters.map(({ name }, index) => <button type="button" key={name} aria-current={chapter === index ? "step" : undefined}
+        {captions.map(({ name }, index) => <button type="button" key={index} aria-current={chapter === index ? "step" : undefined}
           aria-label={name} onClick={() => go(index)}><span />{name}</button>)}
       </nav>
     </div>

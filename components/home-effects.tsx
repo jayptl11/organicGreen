@@ -29,16 +29,6 @@ export function HomeDivider({ light = false }: { light?: boolean }) {
   );
 }
 
-export function HomeCurveDivider() {
-  return (
-    <div className="og-df-curve" aria-hidden="true">
-      <svg viewBox="0 0 1440 96" preserveAspectRatio="none">
-        <path d="M0,0 C360,96 1080,96 1440,0 L1440,96 L0,96 Z" fill="currentColor" />
-      </svg>
-    </div>
-  );
-}
-
 type RevealVariant = "fadeUp" | "bounce" | "fadeRight" | "flipX";
 
 export function HomeReveal({
