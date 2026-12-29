@@ -1,3 +1,4 @@
+import { cleanChatMessage } from "@/lib/chat-tab-storage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chatSources } from "@/lib/ai-chat";
 import { groundedReply } from "@/lib/ai-chat-evidence";
@@ -58,12 +59,11 @@ describe("public website sources for chat", () => {
   });
 
   it.each(["xin số đt", "tôi xin sdt để liên hệ\\", "Cho em xin số liên hệ", "Số nào để gọi tư vấn vậy?"])("answers %s with public telephone links", async (input) => {
-    const { direct, recommendations } = await chatSources(input, []);
+    const { direct } = await chatSources(input, []);
     expect(direct?.answer).toContain("024 0000 0123 hoặc 0980 000 001");
     expect(direct?.sources.map(source => source.href)).toEqual(["tel:02400000123", "tel:0980000001", "/lien-he#nhan-tu-van"]);
     expect(direct?.needsContact).toBe(false);
     expect(findAIDocumentExcerpts).not.toHaveBeenCalled();
-    expect(recommendations).toEqual([]);
     expect(communityFeed).not.toHaveBeenCalled();
   });
 
@@ -80,9 +80,8 @@ describe("public website sources for chat", () => {
   it("grounds answers in an approved document and excludes a matching archive article", async () => {
     const quote = "Sàng phân loại hạt dùng lưới nhựa.";
     vi.mocked(findAIDocumentExcerpts).mockResolvedValue([{ title: "Tài liệu thiết bị", excerpt: quote }]);
-    const { resources, hints, recommendations } = await chatSources("Sàng phân loại hạt dùng loại lưới gì?", []);
+    const { resources, hints } = await chatSources("Sàng phân loại hạt dùng loại lưới gì?", []);
     const doc = resources.find(source => source.kind === "document")!;
-    expect(recommendations).toEqual([]);
     expect(JSON.stringify(resources)).not.toContain("lưới thép");
     expect(groundedReply({ status: "answered", answer: quote, evidence: [{ id: doc.number, quote }] }, hints, resources,
       "2026-12-07")?.sources[0].title).toBe("Tài liệu thiết bị");
@@ -94,18 +93,25 @@ describe("public website sources for chat", () => {
     "Bài viết nào nói về sàng phân loại hạt?",
     "Bài viết nào nói về đoàn Vĩnh Phúc và Tuyên Quang đến tham quan?",
   ])("omits Knowledge suggestions even when asked for a matching article: %s", async (question) => {
-    const { direct, recommendations, resources } = await chatSources(question, []);
+    const { direct, resources } = await chatSources(question, []);
     expect(direct).toBeNull();
-    expect(recommendations).toEqual([]);
     expect(resources.every(({ href }) => !href?.startsWith("/kien-thuc"))).toBe(true);
   });
 
-  it("uses the approved public feed to recommend links without sharing post text with AI", async () => {
+  it("skips the public feed even for a question about community posts", async () => {
     vi.mocked(communityFeed).mockResolvedValue([{ id: "public-post", slug: "phoi-rom", author_name: "Tác giả mẫu", likes: 0, pinned: false,
       published_at: "2026-12-01", content: { title: "Kinh nghiệm phơi rơm", topic: "kinh-nghiem", body: "Phơi rơm ở sân thoáng. Email mẫu qa@example.invalid.", images: [], video: null } }]);
-    const { resources, recommendations } = await chatSources("Cộng đồng chia sẻ kinh nghiệm phơi rơm ở đâu?", []);
-    expect(communityFeed).toHaveBeenCalledWith({ limit: 24 });
-    expect(recommendations).toEqual([{ section: "community", title: "Kinh nghiệm phơi rơm", href: "/cong-dong/bai-viet/phoi-rom" }]);
+    const { resources } = await chatSources("Cộng đồng chia sẻ kinh nghiệm phơi rơm ở đâu?", []);
+    expect(communityFeed).not.toHaveBeenCalled();
     expect(JSON.stringify(resources)).not.toMatch(/qa@example.invalid|Tác giả mẫu|Phơi rơm ở sân thoáng/);
   });
+});
+
+it("removes legacy article links while restoring product suggestions", () => {
+  const product = { title: "1101S", href: "/san-pham/1101s" };
+  const article = { title: "Nhật ký", href: "/cong-dong/bai-viet/nhat-ky" };
+  const old = { role: "assistant" as const, content: "Xem mã 1101S", recommendations: [article], sources: [article, product] };
+  const restored = cleanChatMessage(old);
+  expect(restored.sources).toEqual([product]);
+  expect(restored).not.toHaveProperty("recommendations");
 });

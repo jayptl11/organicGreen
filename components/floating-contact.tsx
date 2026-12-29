@@ -7,10 +7,10 @@ import { AISupportChat } from "./ai-support-chat";
 import type { ChatPhone } from "@/lib/ai-config";
 import type { PublicChatContacts } from "@/lib/chat-privacy";
 
-const welcome = "Bạn đang nuôi con gì hoặc quan tâm mã sản phẩm nào? Nếu muốn đội tư vấn gọi lại, bạn có thể bấm Để lại thông tin.";
+const welcome = "Bạn đang nuôi con gì hoặc quan tâm mã sản phẩm nào?";
 
-export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicContacts }: {
-  phones: ChatPhone[]; zalo: string; messenger: string; chatEnabled: boolean; publicContacts: PublicChatContacts;
+export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicContacts, chatName, greeting }: {
+  phones: ChatPhone[]; zalo: string; messenger: string; chatEnabled: boolean; chatName?: string; greeting?: string; publicContacts: PublicChatContacts;
 }) {
   const pathname = usePathname();
   const phoneHref = phones[0]?.href;
@@ -20,6 +20,20 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
   const launcher = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const restoreLauncherFocus = useRef(false);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(()=>{
+    const viewport = window.visualViewport;
+    if(!viewport || !open) return;
+    function fit() {
+      if(!panel.current || !viewport)return;
+      panel.current.style.setProperty("--visible-height",viewport.height+"px");
+      panel.current.style.setProperty("--keyboard-gap",Math.max(0,innerHeight-viewport.height-viewport.offsetTop)+"px");
+    }
+    fit();
+    viewport.addEventListener("resize",fit);
+    viewport.addEventListener("scroll",fit);
+    return ()=>{viewport.removeEventListener("resize",fit);viewport.removeEventListener("scroll",fit);};
+  },[open]);
 
   useEffect(() => {
     if (!chatEnabled && open) setOpen(false);
@@ -111,15 +125,15 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
       <ArrowUp size={20} aria-hidden="true" />
     </button>}
 
-    {chatEnabled && <section id="floating-support-chat" className="floating-chat-panel" role="dialog" aria-labelledby="floating-chat-title" hidden={!open}>
+    {chatEnabled && <section ref={panel} id="floating-support-chat" className="floating-chat-panel" role="dialog" aria-labelledby="floating-chat-title" hidden={!open}>
       <div className="floating-chat-header">
-        <strong id="floating-chat-title">Trợ lý Organic Green</strong>
+        <div className="chat-identity"><img src="/assets/home/nt-vina-outro.webp" width={38} height={26} alt="" /><div><strong id="floating-chat-title">{chatName || "Trợ lý Organic Green"}</strong><small>Trực tuyến</small></div></div>
         <button ref={closeButton} type="button" className="floating-contact-close" aria-label="Đóng khung chat" onClick={() => closeChat()}>
           <X size={19} aria-hidden="true" />
         </button>
       </div>
       <div className="floating-chat-body">
-        <AISupportChat open={open} enabled={chatEnabled} welcome={welcome} phones={phones} zalo={zalo} messenger={messenger} publicContacts={publicContacts}
+        <AISupportChat open={open} enabled={chatEnabled} welcome={greeting || welcome} phones={phones} zalo={zalo} messenger={messenger} publicContacts={publicContacts}
           onNavigate={() => closeChat(false)} />
       </div>
     </section>}

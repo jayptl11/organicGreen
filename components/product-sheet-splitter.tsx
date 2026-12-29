@@ -250,6 +250,14 @@ export function ProductSheetSplitterDialog({
     dragRef.current = null;
     setExporting(false);
     onBusyChange?.(false);
+    const dialog = dialogRef.current;
+    if (dialog?.closest(".admin-shell") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (dialog.dataset.closing) return;
+      dialog.dataset.closing = "true";
+      dialog.animate([{ opacity:1, scale:"1" }, { opacity:0, scale:".74" }], {duration:160,easing:"ease-in",fill:"forwards"})
+        .finished.then(onCancel, onCancel);
+      return;
+    }
     onCancel();
   }
 

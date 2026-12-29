@@ -1,3 +1,4 @@
+import "../admin-access.css";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AdminForgotPasswordForm, LoginForm } from "@/components/admin-forms";
@@ -13,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const expired = param(query, "het-phien") === "1";
   if (await adminSession()) redirect(next || "/quan-tri");
   const configured = localDemo() || Boolean(supabaseConnection());
-  return <div className="wrap page">
+  return <div className="wrap page ops-access">
     <section className="detail-panel login-panel">
       <p className="kicker">Quản trị Organic Green</p>
       <h1>Đăng nhập</h1>

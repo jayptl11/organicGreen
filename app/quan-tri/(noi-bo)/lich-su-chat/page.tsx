@@ -1,3 +1,6 @@
+import { ChatNav } from "@/components/chat-admin-nav";
+import "@/app/ai-admin.css";
+import { FAQShortcut } from "@/components/faq-shortcut";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
@@ -43,11 +46,11 @@ async function Unanswered({ page, filter }: { page: number; filter: Filters }) {
         <h2>Câu hỏi chưa trả lời được</h2>
         <p className="dim">Câu hỏi trong 30 ngày gần nhất. Số điện thoại, email và đường dẫn được che trước khi lưu.</p>
       </div>
-      <Link className="button outline" href="/quan-tri/ai?muc=tai-lieu#tai-lieu-ai">Bổ sung tài liệu cho chatbox →</Link>
+      <Link className="button outline" href="/quan-tri/chatbox?muc=tai-lieu#tai-lieu-ai">Bổ sung tài liệu cho chatbox →</Link>
     </div>
     {questions === null ? <p>Chưa tải được câu hỏi.</p> : questions.length === 0 ? <p>Chưa có câu hỏi nào.</p> :
       <ul className="ai-unanswered-list">{questions.slice(0, pageSize).map(({ id, question, reason, created_at }) => <li key={id}>
-        <p>{question}</p><small className="dim">{reasons[reason]} · {dateInVietnam(created_at)}</small>
+        <p>{question}</p><FAQShortcut question={question} /><small className="dim">{reasons[reason]} · {dateInVietnam(created_at)}</small>
       </li>)}</ul>}
     {questions && <HistoryPagination page={page} filter={filter} hasMore={questions.length > pageSize} />}
   </section>;
@@ -79,8 +82,9 @@ async function Transcript({ id, page, before, filter }: { id: string; page: numb
       <ul className="ai-unanswered-list">{result.turns.map(turn => <li key={turn.id}>
         <p><strong>Người dùng</strong> <small className="dim">{dateInVietnam(turn.created_at)}</small></p>
         <p className="admin-chat-history-text">{turn.question}</p>
-        <p><strong>Trợ lý</strong></p>
+        <p><strong>Trợ lý</strong> <small>{turn.reply.via}</small></p>
         <p className="admin-chat-history-text">{turn.reply.content}</p>
+        <FAQShortcut question={turn.question} />
       </li>)}</ul>
     </>}
   </section>;
@@ -101,10 +105,7 @@ export default async function ChatHistoryAdmin({ searchParams }: { searchParams:
 
   return <>
     <h1>Lịch sử chat</h1>
-    <nav className="filters" aria-label="Mục lịch sử chat">
-      <Link href={root} className={`chip${unanswered ? "" : " active"}`} aria-current={unanswered ? undefined : "page"}>Cuộc chat đã lưu</Link>
-      <Link href={`${root}?muc=chua-tra-loi`} className={`chip${unanswered ? " active" : ""}`} aria-current={unanswered ? "page" : undefined}>Câu hỏi chưa trả lời được</Link>
-    </nav>
+    <ChatNav active={unanswered ? "chua-tra-loi" : "lich-su"} />
     {(unanswered || !chatHistoryId.test(id)) && <form action={root} className="catalog-filter admin-filter chat-history-filter">
       {unanswered && <input type="hidden" name="muc" value="chua-tra-loi" />}
       <label className="field search-field">{unanswered ? "Từ khóa" : "Từ khóa hoặc mã khách"}

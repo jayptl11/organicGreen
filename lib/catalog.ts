@@ -53,6 +53,8 @@ export function featuredFeed(products: ProductCardData[]) {
 }
 
 export type LeadInput = {
+  from_chat?: boolean;
+  chat_session_id?: string | null;
   name: string;
   phone: string;
   product_id: string | null;

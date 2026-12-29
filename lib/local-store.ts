@@ -40,6 +40,8 @@ export function store() {
     if (!productColumns.includes("deleted_at")) db.exec("alter table products add column deleted_at text");
     if (!productColumns.includes("featured_rank")) db.exec("alter table products add column featured_rank integer");
     const leadColumns = db.prepare("pragma table_info(leads)").all().map((column) => column.name);
+    if (!leadColumns.includes("from_chat")) db.exec("alter table leads add column from_chat integer default 0");
+    if (!leadColumns.includes("chat_session_id")) db.exec("alter table leads add column chat_session_id text");
     if (!leadColumns.includes("notes")) db.exec("alter table leads add column notes text not null default ''");
     if (!db.prepare("select done from demo_initialized where done = 2").get()) {
       const insert = db.prepare(`insert into products
@@ -183,9 +185,9 @@ export function demoImportProducts(rows: ProductInput[]) {
 }
 
 export function demoAddLead(input: LeadInput, submission: string) {
-  const result = store().prepare(`insert into leads (id, submission_id, name, phone, product_id, product_label, message, status, created_at)
-    values (?, ?, ?, ?, ?, ?, ?, 'new', ?) on conflict (submission_id) do nothing`).run(
-    randomUUID(), submission, input.name, input.phone, input.product_id, input.product_label, input.message, new Date().toISOString(),
+  const result = store().prepare(`insert into leads (id, submission_id, name, phone, product_id, product_label, message, status, created_at, from_chat, chat_session_id)
+    values (?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?) on conflict (submission_id) do nothing`).run(
+    randomUUID(), submission, input.name, input.phone, input.product_id, input.product_label, input.message, new Date().toISOString(), Number(Boolean(input.from_chat)),input.chat_session_id ?? null,
   );
   return Number(result.changes) > 0;
 }

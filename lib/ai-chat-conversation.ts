@@ -4,6 +4,12 @@ import { chatKey, hasPhrase, matchedProductCodes, type chatQuestion } from "./ai
 type Question = ReturnType<typeof chatQuestion>;
 export type ChatField = "animal" | "age" | "weight" | "stage" | "weaning" | "code";
 export type ChatConversation = {
+  contact?: "declined" | "submitted" | "invited";
+  herd?: number;
+  interest?: string;
+  area?: string;
+  productSlug?: string;
+  awaitingArea?: boolean;
   species?: NonNullable<Question["species"]>;
   code?: string;
   age?: { value: number; unit: "day" | "month" };

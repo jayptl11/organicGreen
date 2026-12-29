@@ -1,3 +1,4 @@
+import type { ChatGuide } from "./chat-guide";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { defaultAISettings, type AIConfiguration, type AISettingsView, type Revi
 import { localDemo, supabaseConnection } from "./config";
 import { serviceDatabase } from "./supabase";
 
-export type StoredAISettings = AIConfiguration & ReviewAssignments & { encrypted_key: string; revision: number; connection_id?: string | null };
+export type StoredAISettings = AIConfiguration & ReviewAssignments & { chat_guide?: ChatGuide | null; encrypted_key: string; revision: number; connection_id?: string | null };
 const localState = globalThis as typeof globalThis & { organicGreenAIStore?: DatabaseSync };
 
 export function localAIStore() {

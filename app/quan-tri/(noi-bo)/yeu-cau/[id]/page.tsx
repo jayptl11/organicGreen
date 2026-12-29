@@ -28,7 +28,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                 : (lead.product_label || "—")}
             </dd>
           </div>
-          <div><dt>Lời nhắn</dt><dd>{lead.message || "—"}</dd></div>
+          {Boolean(lead.from_chat) && <div><dt>Nguồn</dt><dd>{lead.chat_session_id ? <Link className="inline-link" href={"/quan-tri/lich-su-chat?phien="+lead.chat_session_id}>Mở cuộc chat</Link> : "Chatbox"}</dd></div>}
+          <div><dt>Lời nhắn</dt><dd style={{whiteSpace:"pre-line"}}>{lead.message || "—"}</dd></div>
         </dl>
       </section>
       <section className="detail-panel">

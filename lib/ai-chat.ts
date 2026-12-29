@@ -1,13 +1,14 @@
+import { findFAQ, type FAQ } from "./chat-guide";
 import { animals, catalogUrl, type Product } from "./catalog";
 import { listProducts } from "./data";
 import type { ChatResource, ChatReply } from "./ai-chat-evidence";
 import { chatPublicSources, publicContactAnswer, publicInstallAnswer } from "./ai-chat-public";
-import { chatCommunityRecommendations } from "./ai-chat-recommendations";
 import { aiSearchTokens, chatKey, chatQuestion, feedFor, normalizeChatGreeting, overview } from "./ai-chat-query";
 import { findAIDocumentExcerpts } from "./ai-documents";
 import { resolveChatConversation, type ChatConversation } from "./ai-chat-conversation";
-import { askChatField, feedAnswer } from "./ai-chat-feed";
+import { askChatField, feedAnswer, productLink } from "./ai-chat-feed";
 
+export const vetTopic = /\b(benh|trieu chung|tieu chay|sot|bo an|viem|dich ta|thuoc thu y|khang sinh|tiem|vac xin|vaccine|dieu tri|chua tri)\b/;
 const tokens = (text: string) => new Set(aiSearchTokens(text));
 type Source = Omit<ChatResource, "number">;
 type IndexedSource = Source & { terms: Set<string> };
@@ -67,19 +68,19 @@ function catalogueAnswer(items: Product[], includeStage = false): ChatReply {
   const stage = includeStage && first.stage && !chatKey(first.name).includes(chatKey(first.stage)) ? ` Giai đoạn: ${first.stage}.` : "";
   const answer = matches.length === 1 ? `${first.code} là ${first.name.charAt(0).toLocaleLowerCase("vi") + first.name.slice(1)}.${stage}`
     : `Mình tìm thấy các mã sau:\n${descriptions}${remaining}\nBạn muốn hỏi mã nào?`;
-  return { answer, sources: matches.map((item) => ({ title: `${item.code} – ${item.name}`, href: `/san-pham/${item.slug}` })), needsContact: false };
+  return { answer, sources: matches.map(productLink), needsContact: false };
 }
 
 type ChatSearch = {
   direct: ChatReply | null;
+  faq?: FAQ;
   hints: ReturnType<typeof chatQuestion>;
   missingFeed?: string;
-  recommendations: Awaited<ReturnType<typeof chatCommunityRecommendations>>;
   resources: ChatResource[];
   conversation?: ChatConversation;
 };
 
-export async function chatSources(question: string, previous: string[], conversation?: ChatConversation, recentQuestion?: string): Promise<ChatSearch> {
+export async function chatSources(question: string, previous: string[], conversation?: ChatConversation, recentQuestion?: string, items: FAQ[] = []): Promise<ChatSearch> {
   const products = (await listProducts()).filter((item) => item.status === "published" && !item.deleted_at);
   const resolved = resolveChatConversation(question, chatQuestion(question, previous, products), conversation, products);
   const { state, isList, select, needsReference, missingReference, overviewCode, excluded } = resolved;
@@ -96,16 +97,25 @@ export async function chatSources(question: string, previous: string[], conversa
   const missingFeed = missingAnimal
     ? `Danh mục đang công khai của Organic Green hiện chưa có sản phẩm thức ăn cho ${missingAnimal}.`
     : undefined;
+  if (items.length && !missingFeed && !needsReference && hints.intent !== "directions" &&
+      !vetTopic.test(hints.key)) {
+    const code = hints.codes.length === 1 ? hints.codes[0].code : state.code;
+    const faq = findFAQ(items,question,code) ?? (hints.normalized !== question && !/gia cầm/iu.test(question) ? findFAQ(items,hints.normalized,code) : undefined);
+    const quiet = conversation?.contact === "declined" || conversation?.contact === "submitted";
+    if (faq && !/\d[\d.,]*\s*(?:đ|vnd|vnđ|k\b|đồng)/iu.test(faq.answer) &&
+        !(quiet && /để lại|gọi lại|điền form/i.test(faq.answer))) {
+      return { direct: null, faq, hints, conversation:state, resources:[] };
+    }
+  }
   const request = consultationRequest(question, hints.key);
   if (request && !missingFeed && (hints.intent !== "price" || /\b(?:goi lai|lien he lai)\b/.test(hints.key))) {
     const product = products.find(item => item.code === state.code);
     return { direct: { answer: request, sources: [], needsContact: false },
       hints: !hints.codes.length && product ? { ...hints, codes: [product] } : hints,
-      conversation: state, resources: [], recommendations: [] };
+      conversation: state, resources: [] };
   }
   const query = tokens(hints.context);
-  const articles = chatCommunityRecommendations(hints, query);
-  const early = async (direct: ChatReply): Promise<ChatSearch> => ({ direct, hints, conversation: state, missingFeed, resources: [], recommendations: await articles });
+  const early = (direct: ChatReply): ChatSearch => ({ direct, hints, conversation: state, missingFeed, resources: [] });
   if (hints.intent === "catalogue") {
     if (!state.species && !summary.needsContact) state.pending = "animal";
     return early(state.species ? { ...summary, answer: summary.answer.replace(/\nBạn đang nuôi con nào\?$/, "") } : summary);
@@ -116,10 +126,6 @@ export async function chatSources(question: string, previous: string[], conversa
   if (install) return early(install);
   const contact = await publicContactAnswer(hints);
   if (contact) return early(contact);
-  if (hints.intent === "knowledge" && !hints.documentRequest &&
-    /\b(tim bai viet|bai viet nao|goi y bai viet|xem bai viet ve|bai cong dong nao)\b/.test(hints.key) && (await articles).length) {
-    return early({ answer: "Mình tìm được một số bài liên quan bên dưới để bạn xem thêm.", sources: [], needsContact: false });
-  }
   if (hints.names.length > 1 && hints.intent === "product" && !hints.codes.length && !hints.documentRequest) {
     return early({ answer: `Bạn muốn tìm thức ăn cho ${hints.names.map(({ label }) => label).join(" hay ")}?`, sources: [], needsContact: false });
   }
@@ -148,8 +154,8 @@ export async function chatSources(question: string, previous: string[], conversa
     }
   }
 
-  const [documents, website, recommendations] = await Promise.all([
-    findAIDocumentExcerpts(query, hints.context, hints.codes.map(({ code }) => code)), chatPublicSources(hints, query), articles,
+  const [documents, website] = await Promise.all([
+    findAIDocumentExcerpts(query, hints.context, hints.codes.map(({ code }) => code)), chatPublicSources(hints, query),
   ]);
   const codeSet = new Set(hints.codes.map(({ code }) => code));
   const stageCodes = new Set(hints.stageFeed.map(({ code }) => code));
@@ -165,5 +171,5 @@ export async function chatSources(question: string, previous: string[], conversa
     ...ranked.map(({ item: { terms: _terms, ...item } }) => item), ...documents.map((doc) => ({ ...doc, kind: "document" as const })),
     ...website, listing,
   ];
-  return { direct: null, hints, conversation: state, missingFeed, recommendations, resources: sources.map((source, index) => ({ number: index + 1, ...source })) };
+  return { direct: null, hints, conversation: state, missingFeed, resources: sources.map((source, index) => ({ number: index + 1, ...source })) };
 }

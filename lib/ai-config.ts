@@ -14,9 +14,8 @@ export type AISettingsView = AIConfiguration & ReviewAssignments & {
   hasKey: boolean; keySuffix?: string; keyUnreadable?: boolean; revision: number; connection_id?: string | null;
 };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
-export type ChatSource = { title: string; href?: string };
+export type ChatSource = { title: string; href?: string; product?: {code:string; stage:string; image?:import("./catalog").ProductImage} };
 export type ChatConsultationProduct = { code: string; slug: string };
-export type ChatRecommendation = { title: string; href: string; section: "community" };
 export type ChatPhone = { number: string; href: string };
 export const aiDocumentMaxBytes = 5_000_000;
 export const aiDocumentInlineMaxBytes = 4_000_000;

@@ -1,3 +1,4 @@
+import { productImages } from "./packaging";
 import { catalogUrl, dupeKey, labelFor, type Product } from "./catalog";
 import { chatKey, feedFor } from "./ai-chat-query";
 import type { ChatConversation, ChatField } from "./ai-chat-conversation";
@@ -34,7 +35,7 @@ function labelRange(text: string, unit: string, leading: string, convert: (amoun
 
 const numeric = (text: string) => Number(text.replace(",", "."));
 const quantityText = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 });
-const productLink = (item: Product) => ({ title: `Xem mã ${item.code}`, href: `/san-pham/${item.slug}` });
+export const productLink = (item: Product) => ({ product:{code:item.code,stage:/\d/.test(item.name) ? item.name : item.stage || item.name,image:productImages(item)[0]}, title: `Xem mã ${item.code}`, href: `/san-pham/${item.slug}` });
 
 function quantitiesOnLabel(item: Product) {
   const label = dupeKey([item.name, item.stage, item.summary, item.details?.split(/\r?\n\s*\r?\n/)[0]].filter(Boolean).join("\n"));

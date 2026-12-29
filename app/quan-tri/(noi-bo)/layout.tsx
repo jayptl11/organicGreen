@@ -1,3 +1,4 @@
+import "./admin-workspace.css";
 import type { Metadata } from "next";
 import { logout } from "@/app/actions";
 import { AdminShell } from "@/components/admin-nav";

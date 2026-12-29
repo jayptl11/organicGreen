@@ -1,9 +1,10 @@
-import type { ChatConsultationProduct, ChatMessage, ChatRecommendation, ChatSource } from "./ai-config";
+import type { ChatConsultationProduct, ChatMessage, ChatSource } from "./ai-config";
 import { contactDigits, maskChatIdentifiers, type PublicChatContacts } from "./chat-privacy";
 
 export type ChatDisplayMessage = ChatMessage & {
-  sources?: ChatSource[]; recommendations?: ChatRecommendation[]; needsContact?: boolean; proof?: string;
+  sources?: ChatSource[]; needsContact?: boolean; proof?: string;
   consultationProduct?: ChatConsultationProduct;
+  summary?:string; via?:string; eventId?:string;
 };
 
 const lifespan = 86_400_000;
@@ -30,19 +31,20 @@ export function cleanChatMessage(message: ChatDisplayMessage, publicContacts?: P
   const product = message.consultationProduct;
   return {
     role: message.role,
+    ...(message.summary && {summary:maskChatIdentifiers(message.summary).slice(0,900)}),
+    ...(message.via && {via:message.via}),
+    ...(message.eventId && {eventId:message.eventId}),
     content,
     proof: content === message.content ? message.proof : undefined,
     needsContact: message.needsContact === true,
     consultationProduct: message.role === "assistant" && typeof product?.code === "string" && product.code.length <= 80 &&
       maskChatIdentifiers(product.code) === product.code && typeof product.slug === "string" &&
       product.slug.length <= 160 && safeRelativePath(`/san-pham/${product.slug}`) ? product : undefined,
-    sources: message.sources?.slice(0, 8).map(({ title, href }) => ({
+    sources: message.sources?.filter(({ href }) => !href || !/^\/(?:kien-thuc|cong-dong\/bai-viet|tin-tuc|tuyen-dung)(?:[/?#]|$)/i.test(href)).slice(0, 8).map(({ title, href, product }) => ({
+      ...(product && href?.startsWith("/san-pham/") && safeRelativePath(href) && {product}),
       title: maskChatIdentifiers(title, contacts),
       href: safeSourceHref(href, contacts) ? href : undefined,
     })),
-    recommendations: message.recommendations?.slice(0, 3)
-      .filter(({ href }) => safeRelativePath(href) && href.startsWith("/cong-dong/bai-viet/"))
-      .map(({ title, href }) => ({ title: maskChatIdentifiers(title, contacts), href, section: "community" })),
   };
 }
 

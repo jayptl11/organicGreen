@@ -1,3 +1,4 @@
+import { defaultGuide } from "@/lib/chat-guide";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
 import { askAI } from "@/lib/ai-provider";
@@ -16,25 +17,26 @@ vi.mock("@/lib/site-content-data", async (original) => {
   return { readSections: async (keys: Parameters<typeof resolveSiteContent>[0][]) =>
     Object.fromEntries(keys.map(key => [key, resolveSiteContent(key)])) };
 });
+let guide=defaultGuide;
 vi.mock("@/lib/ai-store", () => ({
-  readAISettings: async () => ({ provider: "deepseek", chat_enabled: true, revision: 1, capabilities: { chatJSON: false } }),
+  readAISettings: async () => ({ provider: "deepseek", chat_guide: guide, chat_enabled: true, revision: 1, capabilities: { chatJSON: false } }),
   decryptAIKey: () => "fixture", acceptChatRequest: vi.fn(), takeChatModelRequest: vi.fn(), recordUnanswered: async () => {},
   usageWindows: () => ({ day: Math.floor(Date.now() / 1000), session: Math.floor(Date.now() / 1000) }),
 }));
 vi.mock("@/lib/ai-provider", async (original) => ({ ...await original<typeof import("@/lib/ai-provider")>(), askAI: vi.fn() }));
 
-type ResponseBody = { answer?: string; error?: string; proof?: string; conversation?: string; contextReset?: boolean; needsContact?: boolean;
+type ResponseBody = { summary?:string; consultationProduct?:{code:string}; answer?: string; error?: string; proof?: string; conversation?: string; contextReset?: boolean; needsContact?: boolean;
   sources?: { href?: string }[] };
 
 function visitor() {
   let session: string | undefined;
   let context: string | undefined;
   const history: { role: "user" | "assistant"; content: string; proof?: string }[] = [];
-  const send = async (content: string, options: { token?: string; newContext?: boolean; cookie?: string; withHistory?: boolean } = {}) => {
+  const send = async (content: string, options: { token?: string; newContext?: boolean; cookie?: string; submitted?: boolean; withHistory?: boolean } = {}) => {
     const cookie = options.cookie ?? session;
     const response = await POST(new Request("https://og.example.invalid/api/chat", { method: "POST",
       headers: { "Content-Type": "application/json", ...(cookie ? { cookie: `og_ai_session=${cookie}` } : {}) },
-      body: JSON.stringify({ messages: [...(options.withHistory ? history.slice(-10) : []), { role: "user", content }],
+      body: JSON.stringify({ submitted:options.submitted, messages: [...(options.withHistory ? history.slice(-10) : []), { role: "user", content }],
         conversation: options.newContext ? undefined : options.token ?? context }) }));
     session = response.headers.get("set-cookie")?.match(/og_ai_session=([^;]+)/)?.[1] ?? cookie;
     const body = await response.json() as ResponseBody;
@@ -48,6 +50,7 @@ function visitor() {
 }
 
 beforeEach(() => {
+  guide=defaultGuide;
   vi.stubEnv("OG_AI_ENCRYPTION_KEY", Buffer.alloc(32, 9).toString("base64"));
   vi.mocked(listProducts).mockResolvedValue(demoProducts);
   vi.mocked(findAIDocumentExcerpts).mockResolvedValue([]);
@@ -58,6 +61,55 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 
 describe("Organic Green conversations", () => {
+  it("prefers a matching FAQ to a provider call and avoids asking twice",async()=>{
+    guide={...defaultGuide,invitation:"Chọn form để nhận báo giá nhé.",items:[{
+      question:"Giá cám bao nhiêu?",answer:"Giá tùy khu vực.",aliases:"",enabled:true
+    }]};
+    const {send}=visitor();
+    expect((await send("cám bn tiền")).answer).toContain(guide.invitation);
+    expect((await send("xin giá")).answer).toBe("Giá tùy khu vực.");
+    expect(askAI).not.toHaveBeenCalled();
+    expect(takeChatModelRequest).not.toHaveBeenCalled();
+  });
+  it("uses the area answer once and avoids a second invitation after changing topics",async()=>{
+    guide={...defaultGuide,items:[{question:"Có giao hàng tận nơi không?",answer:"Bạn ở khu vực nào?",aliases:"",enabled:true}]};
+    const {send}=visitor();
+    expect((await send("ship tận nơi k")).answer).toBe("Bạn ở khu vực nào?");
+    expect((await send("Hà Nội")).answer).toContain("Để lại thông tin");
+    expect((await send("Tôi muốn làm đại lý")).answer).not.toContain("Để lại thông tin");
+    expect(askAI).not.toHaveBeenCalled();
+  });
+  it("keeps dated price checks for FAQ entries containing a price",async()=>{
+    guide={...defaultGuide,items:[{question:"Giá 1101S",answer:"300.000 đồng",aliases:"",enabled:true}]};
+    const {send}=visitor();
+    expect((await send("Giá 1101S")).answer).not.toContain("300.000");
+  });
+  it("respects a refusal until a callback is explicitly requested",async()=>{
+    const {send}=visitor();
+    await send("mình chỉ tham khảo");
+    expect((await send("giá 1101S")).answer).not.toContain("Để lại thông tin");
+    expect((await send("gọi lại giúp mình")).answer).toContain("Để lại thông tin");
+    expect((await send("xin báo giá",{submitted:true})).answer).not.toContain("Để lại thông tin");
+  });
+  it("retains an actionable summary and the selected product after thanks",async()=>{
+    const {send}=visitor();
+    for(const input of ["có cám cho lợn không","30 ngày","10 kg","100 con","Giá mã thứ hai bao nhiêu?"])await send(input);
+    const thanks=await send("cảm ơn nhé");
+    expect(thanks.summary).toMatch(/30 ngày[\s\S]*10 kg[\s\S]*100 con[\s\S]*1101S[\s\S]*Báo giá/);
+    expect(thanks.consultationProduct?.code).toBe("1101S");
+    const next=await send("còn gà 3 ngày");
+    expect(next.summary).not.toMatch(/100 con|1101S/);
+  });
+  it("uses the herd size reply for a consultation instead of repeating the catalogue",async()=>{
+    const {send}=visitor();
+    await send("Heo 30 ngày tuổi");
+    await send("10kg");
+    const turn=await send("100 con");
+    expect(turn.answer).toContain("100 con");
+    expect(turn.answer).toContain("Để lại thông tin");
+    expect(turn.state?.herd).toBe(100);
+  });
+
   it.each(["Cho mình đặt mua 1101S", "Em muốn mua 1101S", "Bên mình gọi lại giúp em", "Em cần tư vấn", "Cho xin form tư vấn",
     "Cho mình xin báo giá", "0987000000"])(
     "guides a customer to the consultation form when they say %s", async question => {

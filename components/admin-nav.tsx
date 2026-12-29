@@ -1,5 +1,7 @@
 "use client";
 
+import { motion, useReducedMotion } from "motion/react";
+import { AdminTransitions } from "./admin-motion";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -62,7 +64,7 @@ const navGroups: readonly AdminNavGroup[] = [
   {
     heading: "Trợ lý AI",
     items: [
-      { href: "/quan-tri/lich-su-chat", label: "Lịch sử chat", icon: History, badgeKey: "chat", badgeTone: "muted" },
+      { href: "/quan-tri/chatbox", label: "Quản lý Chatbox", icon: History, badgeKey: "chat", badgeTone: "muted" },
       { href: "/quan-tri/bai-viet-ai", label: "Bài AI Cộng đồng", icon: PenTool, badgeKey: "aiPosts", badgeTone: "alert" },
       { href: "/quan-tri/ai", label: "Cấu hình AI", icon: SlidersHorizontal },
     ],
@@ -154,6 +156,7 @@ function initialFor(email: string) {
 }
 
 function isRouteActive(path: string, item: AdminNavItem) {
+  if (item.href === "/quan-tri/chatbox" && path === "/quan-tri/lich-su-chat") return true;
   if (item.exact) return path === item.href;
   return path === item.href || path.startsWith(item.href + "/");
 }
@@ -170,6 +173,7 @@ export function AdminShell({
   children: ReactNode;
 }) {
   const path = usePathname();
+  const reduced = useReducedMotion();
   const allowNavigation = useAdminNavigationPermission();
   const counts = useAdminCounts();
   const [collapsed, setCollapsed] = useState(false);
@@ -275,9 +279,9 @@ export function AdminShell({
       <div className="admin-sidebar-top">
         <Link href="/quan-tri" className="admin-sidebar-brand" title="Tổng quan quản trị Organic Green" onClick={() => setMobileOpen(false)}>
           <span className="admin-sidebar-logo">
-            <img src="/assets/organic-green.png" alt="Organic Green" width={132} height={31} />
+            <img src="/assets/home/nt-vina-outro.webp" alt="" width={55} height={34} />
           </span>
-          <span className="admin-sidebar-badge">Quản trị</span>
+          <span className="ops-brand-name">Nam Thành<small>Quản trị</small></span>
         </Link>
 
         <button
@@ -318,6 +322,7 @@ export function AdminShell({
                   title={collapsed ? (badge > 0 ? `${item.label} (${badge})` : item.label) : undefined}
                   onClick={() => setMobileOpen(false)}
                 >
+                  {current && <motion.span aria-hidden="true" layoutId="admin-selection" className="ops-glass" transition={reduced ? {duration:0} : {type:"spring",stiffness:470,damping:38}} />}
                   <AdminNavItemContent icon={item.icon} label={item.label} badge={badge} tone={item.badgeTone} />
                 </Link>
               </li>;
@@ -383,7 +388,7 @@ export function AdminShell({
       </header>
 
       <div className="admin-route-progress" aria-hidden="true" />
-      <main className="admin-content">
+      <main className="admin-content"><AdminTransitions/>
         {demo && <p className="demo-note">Môi trường nghiệm thu cục bộ. Chỉ dùng thông tin giả.</p>}
         {children}
       </main>

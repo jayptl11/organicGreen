@@ -1,3 +1,4 @@
+import "../admin-access.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AdminResetPasswordForm } from "@/components/admin-forms";
@@ -5,7 +6,7 @@ import { AdminResetPasswordForm } from "@/components/admin-forms";
 export const metadata: Metadata = { title: "Đặt lại mật khẩu quản trị", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 export default function AdminResetPasswordPage() {
-  return <div className="wrap page">
+  return <div className="wrap page ops-access">
     <section className="detail-panel login-panel">
       <p className="kicker">Quản trị Organic Green</p>
       <h1>Đặt lại mật khẩu</h1>

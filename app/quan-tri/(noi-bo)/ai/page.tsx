@@ -1,12 +1,13 @@
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AIKnowledgePanel } from "@/components/ai-knowledge-panel";
+
 import { AISettingsForm } from "@/components/ai-settings-form";
 import { AIReviewSettings } from "@/components/ai-review-settings";
 import { AIPostSettingsForm } from "@/components/ai-post-settings";
 import { aiProviders, moderationModeFor, moderationModes } from "@/lib/ai-config";
 import { aiSettingsView, aiUsageToday, readAISettings } from "@/lib/ai-store";
-import { listAIDocuments } from "@/lib/ai-documents";
+
 import { requireAdmin } from "@/lib/auth";
 import { listAIConnectionViews } from "@/lib/ai-connection-store";
 import { AIConnectionPanel, AIKeyStatus } from "@/components/ai-connection-panel";
@@ -18,16 +19,16 @@ import "@/app/ai-admin.css";
 export const metadata: Metadata = { title: "Cấu hình AI" };
 export const maxDuration = 180;
 
-const tabs = [["", "Phân công AI"], ["ket-noi", "Kết nối API"], ["tai-lieu", "Tài liệu Chatbox"]] as const;
+const tabs = [["", "Phân công AI"], ["ket-noi", "Kết nối API"]] as const;
 
 export default async function AISettingsPage({ searchParams }: { searchParams: Promise<Query> }) {
-  const admin = await requireAdmin();
+  await requireAdmin();
   const requested = param(await searchParams, "muc");
+  if (requested==="hoi-dap" || requested==="tai-lieu") redirect("/quan-tri/chatbox?muc="+requested);
   const tab = tabs.some(([value]) => value === requested) ? requested : "";
-  const [stored, usage, documents, connections, posting] = await Promise.all([
+  const [stored, usage, connections, posting] = await Promise.all([
     readAISettings(), tab === "" ? aiUsageToday() : null,
-    tab === "tai-lieu" ? listAIDocuments().catch(() => null) : null,
-    tab !== "tai-lieu" ? listAIConnectionViews().catch(() => null) : null,
+    tab === "" || tab === "ket-noi" ? listAIConnectionViews().catch(() => null) : null,
     tab === "" ? readAIPostSettings().catch(() => null) : null,
   ]);
   const config = aiSettingsView(stored);
@@ -39,15 +40,14 @@ export default async function AISettingsPage({ searchParams }: { searchParams: P
         <h1>Cấu hình AI</h1>
         <p className="dim">Chọn kết nối và model cho từng chức năng.</p>
       </div>
-      <Link className="button outline" href="/quan-tri/lich-su-chat?muc=chua-tra-loi">Câu hỏi chưa trả lời được</Link>
+      <Link className="button outline" href="/quan-tri/chatbox">Quản lý Chatbox</Link>
     </div>
 
     <nav className="filters ai-console-nav" aria-label="Cấu hình AI">
       {tabs.map(([value, label]) => <Link key={value} href={value ? `/quan-tri/ai?muc=${value}` : "/quan-tri/ai"}
         className={"chip" + (tab === value ? " active" : "")} aria-current={tab === value ? "page" : undefined}>{label}</Link>)}
     </nav>
-    {tab === "ket-noi" ? <AIConnectionPanel connections={connections} /> : tab === "tai-lieu" ?
-      <div id="tai-lieu-ai"><AIKnowledgePanel documents={documents} demo={admin.demo} /></div> : <>
+    {tab === "ket-noi" ? <AIConnectionPanel connections={connections} /> : <>
       {usage && <p className="ai-usage dim">Hôm nay · Chatbox {usage.chat}/{config.chat_daily_limit} · Kiểm duyệt {usage.moderation}/{config.moderation_daily_limit}</p>}
       <div className="ai-assignment-list">
         <details className="detail-panel admin-panel ai-assignment">

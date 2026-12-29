@@ -53,11 +53,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 
 async function SiteContactWidget() {
-  const [contact, chatEnabled] = await Promise.all([readSiteContact(), readChatAvailability().catch(() => false)]);
+  const [contact, chat] = await Promise.all([readSiteContact(), readChatAvailability().catch(() => null)]);
   const phones = [
     { number: contact.phone, href: contact.phoneHref },
     { number: contact.backupPhone, href: contact.backupPhoneHref },
   ].filter((phone): phone is { number: string; href: string } => Boolean(phone.href));
-  return <FloatingContact phones={phones} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={chatEnabled}
+  return <FloatingContact phones={phones} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={Boolean(chat?.enabled)} chatName={chat?.name} greeting={chat?.greeting}
     publicContacts={chatContactAllowlist(contact)} />;
 }

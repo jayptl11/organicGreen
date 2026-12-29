@@ -1,4 +1,6 @@
 "use server";
+import { headers } from "next/headers";
+import { chatHistoryOwner, readChatSession } from "@/lib/chat-history-data";
 
 import { productSaveReturnUrl } from "@/lib/admin-list-links";
 
@@ -35,7 +37,12 @@ export async function requestConsultation(_state: ActionResult, form: FormData):
   try {
     if (!await acceptPublicForm("consultation")) return { error: "Bạn đã gửi nhiều yêu cầu. Vui lòng thử lại sau ít phút." };
     const product = slug ? await publishedProduct(slug) : null;
+    const fromChat = field(form,"from_chat")==="1";
+    const thread = field(form,"chat_session_id");
+    const owner = fromChat && uuid.test(thread) ? await chatHistoryOwner(new Request("https://chat.local/", {headers:await headers()})) : null;
+    const linked = owner ? await readChatSession(owner,thread).catch(()=>null) : null;
     const leadInput = {
+      ...(fromChat && {from_chat:true,chat_session_id:linked?.id ?? null}),
       name, phone, product_id: product?.id || null, product_label: product ? labelFor(product) : label || null,
       message: message || null,
     };

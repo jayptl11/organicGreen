@@ -153,7 +153,7 @@ export function matchedProductCodes(text: string, products: Product[]) {
   if (exact.length) return { exact: true, items: exact };
   const candidates = words.filter((word, i) => /\d/.test(word) && word.length >= 3 && !isQuantity(word, i) &&
     (words.length === 1 || words[i - 1] === "ma" || (i === 0 && codeIntent.test(key))) && !/[.,]%?$/.test(raw.split(/\s+/)[i] ?? ""));
-  const items = products.filter(({ code }) => candidates.some((part) => chatKey(code).replaceAll(" ", "").startsWith(part)));
+  const items = products.filter(({ code }) => candidates.some((part) => chatKey(code).replaceAll(" ", "").startsWith(part) && !chatKey(code).startsWith(part + "+")));
   return { exact: false, items };
 }
 
