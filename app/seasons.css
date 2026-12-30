@@ -1,17 +1,14 @@
-/* All moving elements are decorative and confined to two side lanes. */
+/* Keep the fixed layer below navigation, contact controls and dialogs. */
 .season-sky {
   position: fixed;
   inset: 0;
-  z-index: 6;
+  z-index: 4;
   overflow: clip;
   pointer-events: none;
   user-select: none;
   container-type: size;
   --drift: 3.4cqw;
   --scale: 1;
-}
-.season-sky:not(.season-preview) {
-  top: calc(var(--public-header-bar, 0px) + var(--public-header-grass, 0px));
 }
 .season-sky[data-strength="breeze"] {
   --drift: 5.5cqw;
@@ -197,12 +194,6 @@
   [data-density="normal"] .season-piece:nth-child(n + 6) {
     display: none;
   }
-  .season-piece:nth-child(odd) {
-    left: min(var(--lane), 4%);
-  }
-  .season-piece:nth-child(even) {
-    right: min(var(--lane), 4%);
-  }
 }
 body:has(.season-sky:not(.season-preview)[data-header="on"]) .brand-meadow::after,
 body:has(.season-sky:not(.season-preview)[data-header="on"]) .brand-meadow > .season-right,
@@ -254,18 +245,11 @@ body:has(.season-sky:not(.season-preview)[data-header="on"][data-season="dong"])
 body:has(.season-sky:not(.season-preview)[data-header="on"][data-season="tet"]) .brand-meadow::before {
   box-shadow: inset 0 -3px 4px #ffbb37ad;
 }
-body:has(
-    :is(
-      dialog[open],
-      .floating-contact[data-chat-open="true"],
-      #site-navigation.open,
-      .site-edit-toolbar,
-      form:focus-within,
-      [aria-modal="true"]:not([hidden])
-    )
-  )
-  .season-sky:not(.season-preview) {
+body:has(.site-edit-toolbar[data-editing="true"]) .season-sky:not(.season-preview) {
   display: none;
+}
+body:has(form:focus-within) .season-sky:not(.season-preview) {
+  opacity: 0.65;
 }
 @media (prefers-reduced-motion: reduce) {
   .season-sky {

@@ -175,7 +175,7 @@ export function SeasonEditor({
         <p className="dim">
           {reduced
             ? "Thiết bị đang bật Giảm chuyển động. Chỉ hiển thị trang trí tĩnh."
-            : "Hiệu ứng tạm ẩn khi khách mở chat, hộp thoại hoặc nhập biểu mẫu."}
+            : "Hiệu ứng rơi nhẹ cả ở giữa trang và mờ bớt khi khách nhập biểu mẫu."}
         </p>
       </section>
     </div>
