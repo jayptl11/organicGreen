@@ -8,7 +8,10 @@ import { SessionNotice } from "@/components/session-notice";
 import { ConsultationProvider } from "@/components/consultation-dialog";
 import { canIndex, localDemo, publicSiteOrigin } from "@/lib/config";
 import { readChatAvailability } from "@/lib/ai-chat-availability";
-import { readSiteContact } from "@/lib/site-content-data";
+import { SeasonalEffects } from "@/components/season-effects";
+import { seasonSettings } from "@/lib/season";
+import "./seasons.css";
+import { readSection, readSiteContact } from "@/lib/site-content-data";
 import { chatContactAllowlist } from "@/lib/chat-privacy";
 import "./globals.css";
 import "./brand.css";
@@ -53,11 +56,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 
 async function SiteContactWidget() {
-  const [contact, chat] = await Promise.all([readSiteContact(), readChatAvailability().catch(() => null)]);
+  const [contact, season, chat] = await Promise.all([readSiteContact(), readSection("seasonal-effects"), readChatAvailability().catch(() => null)]);
   const phones = [
     { number: contact.phone, href: contact.phoneHref },
     { number: contact.backupPhone, href: contact.backupPhoneHref },
   ].filter((phone): phone is { number: string; href: string } => Boolean(phone.href));
-  return <FloatingContact phones={phones} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={Boolean(chat?.enabled)} chatName={chat?.name} greeting={chat?.greeting}
-    publicContacts={chatContactAllowlist(contact)} />;
+  return <>
+    <SeasonalEffects settings={seasonSettings(season.values)} demo={localDemo()} />
+    <FloatingContact phones={phones} zalo={contact.zalo} messenger={contact.messenger} chatEnabled={Boolean(chat?.enabled)} chatName={chat?.name} greeting={chat?.greeting}
+    publicContacts={chatContactAllowlist(contact)} />
+  </>;
 }

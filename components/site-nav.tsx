@@ -178,6 +178,7 @@ export function SiteNav() {
       </button>
     </div>
     {publicSite && <span className="brand-meadow" aria-hidden="true">
+      <span className="season-right" />
       <span className="brand-meadow-animal brand-meadow-rooster"><span className="brand-meadow-sprite" /></span>
       <span className="brand-meadow-animal brand-meadow-piglet"><span className="brand-meadow-sprite" /></span>
       <span className="brand-meadow-animal brand-meadow-ducks"><span className="brand-meadow-sprite" /></span>

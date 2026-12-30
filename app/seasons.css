@@ -1,0 +1,274 @@
+/* All moving elements are decorative and confined to two side lanes. */
+.season-sky {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  overflow: clip;
+  pointer-events: none;
+  user-select: none;
+  container-type: size;
+  --drift: 3.4cqw;
+  --scale: 1;
+}
+.season-sky:not(.season-preview) {
+  top: calc(var(--public-header-bar, 0px) + var(--public-header-grass, 0px));
+}
+.season-sky[data-strength="breeze"] {
+  --drift: 5.5cqw;
+}
+.season-sky[data-strength="gust"] {
+  --drift: 8cqw;
+}
+.season-wind {
+  position: absolute;
+  inset: 0;
+}
+[data-wind="right"] .season-piece {
+  --push: var(--drift);
+}
+[data-wind="left"] .season-piece {
+  --push: calc(-1 * var(--drift));
+}
+.season-piece {
+  position: absolute;
+  top: 0;
+  left: var(--lane);
+  width: calc(var(--size) * var(--scale));
+  aspect-ratio: 1;
+  background-image: url("/assets/seasons.webp");
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  animation:
+    season-fall var(--duration) linear var(--delay) infinite,
+    var(--wind-motion, season-drift) var(--wind-time, var(--duration)) ease-in-out var(--wind-delay, var(--delay))
+      infinite;
+}
+.season-piece:nth-child(even) {
+  left: auto;
+  right: var(--lane);
+}
+.season-sky[data-wind="still"] .season-piece {
+  --sway: 0px !important;
+}
+.season-piece.season-butterfly {
+  animation-name: season-flight, season-flutter, var(--wind-motion, season-drift);
+  animation-duration: var(--duration), 0.52s, var(--wind-time, var(--duration));
+  animation-delay: var(--delay), var(--delay), var(--wind-delay, var(--delay));
+  animation-timing-function: linear, ease-in-out, ease-in-out;
+}
+.season-sky[data-season="dong"] .season-piece {
+  background-image: none;
+  color: #fff;
+  filter: drop-shadow(0 1px 1px #37769b);
+}
+.season-piece i {
+  display: block;
+  width: 52%;
+  height: 52%;
+  margin: 24%;
+  border-radius: 50%;
+  background: radial-gradient(#fff 18%, #e4f7ff88 55%, transparent 70%);
+}
+.season-sky[data-season="tet"] .season-piece {
+  --scale: 1.18;
+}
+.season-sky[data-season="ha"] .season-piece:not(.season-butterfly) {
+  --scale: 1.16;
+}
+.season-sky[data-season="ha"] .season-piece:nth-child(3n + 1)::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: -5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #fff9bb;
+  box-shadow: 0 0 5px 2px #f8cf5390;
+}
+@keyframes season-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -36px, 0) rotate(var(--spin));
+  }
+  12% {
+    opacity: var(--alpha);
+  }
+  26% {
+    transform: translate3d(var(--sway), 24cqh, 0) rotate(calc(var(--spin) + var(--turn) * 0.31)) scaleX(0.62);
+  }
+  48% {
+    transform: translate3d(calc(-1 * var(--sway)), 47cqh, 0) rotate(calc(var(--spin) + var(--turn) * 0.46))
+      scaleX(0.97);
+  }
+  72% {
+    transform: translate3d(var(--sway), 73cqh, 0) rotate(calc(var(--spin) + var(--turn) * 0.79)) scaleX(0.48);
+  }
+  89% {
+    opacity: var(--alpha);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 103cqh, 0) rotate(calc(var(--spin) + var(--turn)));
+  }
+}
+[data-wind="auto"] .season-piece {
+  --wind-motion: season-breeze;
+  --wind-time: 13s;
+  --wind-delay: -2s;
+}
+[data-wind="still"] .season-piece {
+  --wind-motion: none;
+}
+@keyframes season-breeze {
+  0%,
+  12% {
+    translate: calc(-0.48 * var(--drift));
+  }
+  42% {
+    translate: calc(0.65 * var(--drift));
+  }
+  61% {
+    translate: calc(0.32 * var(--drift));
+  }
+  100% {
+    translate: calc(-0.48 * var(--drift));
+  }
+}
+@keyframes season-drift {
+  0% {
+    translate: calc(-0.75 * var(--push, 0px)) 0;
+  }
+  32% {
+    translate: calc(-0.45 * var(--push, 0px)) 0;
+  }
+  64% {
+    translate: calc(0.36 * var(--push, 0px)) 0;
+  }
+  100% {
+    translate: calc(0.75 * var(--push, 0px)) 0;
+  }
+}
+@keyframes season-flight {
+  0% {
+    opacity: 0;
+    transform: translate(0, 93cqh) rotate(18deg);
+  }
+  12%,
+  82% {
+    opacity: 0.9;
+  }
+  34% {
+    transform: translate(var(--sway), 57cqh) rotate(-28deg);
+  }
+  48% {
+    transform: translate(calc(-1 * var(--sway)), 52cqh) rotate(14deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 5cqh) rotate(-15deg);
+  }
+}
+@keyframes season-flutter {
+  0%,
+  100% {
+    scale: 1 1;
+  }
+  50% {
+    scale: 0.38 1;
+  }
+}
+.season-sky[data-paused="true"] :is(.season-piece, .season-wind) {
+  animation-play-state: paused;
+}
+.season-preview {
+  position: absolute;
+  z-index: 1;
+  --scale: 0.84;
+}
+@container (max-width:700px) {
+  .season-sky .season-piece:nth-child(n) {
+    --scale: 0.8;
+    --sway: 1cqw !important;
+  }
+
+  .season-piece:nth-child(n + 7),
+  [data-density="low"] .season-piece:nth-child(n + 5),
+  [data-density="normal"] .season-piece:nth-child(n + 6) {
+    display: none;
+  }
+  .season-piece:nth-child(odd) {
+    left: min(var(--lane), 4%);
+  }
+  .season-piece:nth-child(even) {
+    right: min(var(--lane), 4%);
+  }
+}
+body:has(.season-sky:not(.season-preview)[data-header="on"]) .brand-meadow::after,
+body:has(.season-sky:not(.season-preview)[data-header="on"]) .brand-meadow > .season-right,
+.season-sample-trim::before,
+.season-sample-trim::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  left: -4px;
+  width: clamp(42px, 4.25vw, 58px);
+  aspect-ratio: 1;
+  z-index: 4;
+  pointer-events: none;
+  background: url("/assets/seasons.webp") var(--branch, 0%) 100% / 400% 400% no-repeat;
+}
+body:has(.season-sky:not(.season-preview)[data-header="on"]) .brand-meadow > .season-right,
+.season-sample-trim::after {
+  left: auto;
+  right: -5px;
+  transform: scaleX(-1);
+  background-position-x: var(--other, 33.333%);
+}
+body:has(.season-sky:not(.season-preview)[data-season="ha"]) .brand-meadow,
+.season-sample-trim[data-season="ha"] {
+  --branch: 66.666%;
+  --other: 66.666%;
+}
+body:has(.season-sky:not(.season-preview)[data-season="dong"]) .brand-meadow,
+.season-sample-trim[data-season="dong"] {
+  --branch: 100%;
+  --other: 100%;
+}
+body:has(.season-sky:not(.season-preview)[data-season="thu"]) .brand-meadow,
+.season-sample-trim[data-season="thu"] {
+  --branch: 0%;
+  --other: 66.666%;
+}
+body:has(.season-sky:not(.season-preview)[data-season="thu"]) .brand-meadow :is(.season-right),
+body:has(.season-sky:not(.season-preview)[data-season="thu"]) .brand-meadow::after,
+.season-sample-trim[data-season="thu"]::before,
+.season-sample-trim[data-season="thu"]::after {
+  background-position-y: 66.666% !important;
+  bottom: -9px;
+}
+body:has(.season-sky:not(.season-preview)[data-header="on"][data-season="dong"]) .brand-meadow::before {
+  filter: saturate(0.3) brightness(1.42);
+  box-shadow: inset 0 -5px 6px #f5fdffdd;
+}
+body:has(.season-sky:not(.season-preview)[data-header="on"][data-season="tet"]) .brand-meadow::before {
+  box-shadow: inset 0 -3px 4px #ffbb37ad;
+}
+body:has(
+    :is(
+      dialog[open],
+      .floating-contact[data-chat-open="true"],
+      #site-navigation.open,
+      .site-edit-toolbar,
+      form:focus-within,
+      [aria-modal="true"]:not([hidden])
+    )
+  )
+  .season-sky:not(.season-preview) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .season-sky {
+    display: none;
+  }
+}

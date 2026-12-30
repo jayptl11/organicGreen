@@ -21,6 +21,7 @@ import {
   PenTool,
   ShieldCheck,
   SlidersHorizontal,
+  Leaf,
   Users,
   X,
   type LucideIcon,
@@ -59,6 +60,7 @@ const navGroups: readonly AdminNavGroup[] = [
       { href: "/quan-tri/san-pham", label: "Sản phẩm", icon: Package },
       { href: "/quan-tri/bai-viet", label: "Bài viết website", icon: FileText },
       { href: "/quan-tri/noi-dung", label: "Nội dung website", icon: LayoutTemplate },
+      { href: "/quan-tri/hieu-ung", label: "Hiệu ứng theo mùa", icon: Leaf },
     ],
   },
   {

@@ -1,3 +1,4 @@
+import { defaults } from "./season";
 import about from "@/content/nam-thanh-about.json";
 import { companyName, legacyContacts } from "./contact-defaults";
 
@@ -16,6 +17,11 @@ const farmOwnersPhotoAlt = "Đoàn chủ trang trại Vĩnh Phúc và Tuyên Qua
 const consultation = "/lien-he#nhan-tu-van";
 
 export const siteSections = {
+  "seasonal-effects": { label: "Hiệu ứng theo mùa", fields: {
+    enabled:field("Trạng thái", defaults.enabled), mode:field("Mùa", defaults.mode),
+    density:field("Mật độ", defaults.density), wind:field("Hướng gió",defaults.wind),
+    strength:field("Sức gió",defaults.strength), header:field("Trang trí đầu trang",defaults.header),
+  } },
   "about-hero": { label: "Mở đầu Giới thiệu", fields: {
     title: field("Tiêu đề", "Giới thiệu", "heading"), accent: field("Chữ nhấn trong tiêu đề", "Organic Green", "heading", true),
     description: field("Đoạn giới thiệu", "Chuỗi liên kết khép kín từ nhà máy thức ăn chăn nuôi Nam Thành đến trang trại và thực phẩm sạch.", "long", true),

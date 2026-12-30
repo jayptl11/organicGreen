@@ -1,5 +1,6 @@
 "use server";
 
+import { choices } from "@/lib/season";
 import { randomUUID } from "node:crypto";
 import { stat, unlink, writeFile } from "node:fs/promises";
 import { revalidatePath, updateTag } from "next/cache";
@@ -67,6 +68,9 @@ export async function saveSiteSection(key: SectionKey, revision: number, form: F
       }
       if (key === "home-journey" && raw === null) continue;
       const value = typeof raw === "string" ? raw.trim() : "";
+      if (key === "seasonal-effects" && !Object.hasOwn(choices[name as keyof typeof choices],value)) {
+        return { error: "Cài đặt hiệu ứng chưa hợp lệ." };
+      }
       if (key === "home-journey" && name.startsWith("order") && !validGalleryOrder(value)) {
         return { error: "Thứ tự ảnh chưa hợp lệ. Vui lòng sắp xếp lại." };
       }
@@ -108,7 +112,7 @@ export async function saveSiteSection(key: SectionKey, revision: number, form: F
     uploaded.length = 0;
 
     updateTag(siteContentTag);
-    if (key === "contact-details") revalidatePath("/", "layout");
+    if (key === "contact-details" || key === "seasonal-effects") revalidatePath("/", "layout");
     else if (key === "about-story") {
       revalidatePath("/gioi-thieu");
       revalidatePath("/");
