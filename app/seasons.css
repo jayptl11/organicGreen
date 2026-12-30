@@ -55,8 +55,9 @@
 }
 .season-sky[data-season="dong"] .season-piece {
   background-image: none;
-  color: #fff;
-  filter: drop-shadow(0 1px 1px #37769b);
+  color: #d4f3ff;
+  filter: drop-shadow(0 0.8px 0.8px #286483);
+  --fold: 0.85;
 }
 .season-piece i {
   display: block;
@@ -64,7 +65,7 @@
   height: 52%;
   margin: 24%;
   border-radius: 50%;
-  background: radial-gradient(#fff 18%, #e4f7ff88 55%, transparent 70%);
+  background: radial-gradient(#fff 23%, #bde9fc 48%, transparent 72%);
 }
 .season-sky[data-season="tet"] .season-piece {
   --scale: 1.18;
@@ -92,14 +93,14 @@
     opacity: var(--alpha);
   }
   26% {
-    transform: translate3d(var(--sway), 24cqh, 0) rotate(calc(var(--spin) + var(--turn) * 0.31)) scaleX(0.62);
+    transform: translate3d(var(--sway), 24cqh, 0) rotate(calc(var(--spin) + var(--turn) * 0.31)) scaleX(var(--fold, 0.62));
   }
   48% {
     transform: translate3d(calc(-1 * var(--sway)), 47cqh, 0) rotate(calc(var(--spin) + var(--turn) * 0.46))
       scaleX(0.97);
   }
   72% {
-    transform: translate3d(var(--sway), 73cqh, 0) rotate(calc(var(--spin) + var(--turn) * 0.79)) scaleX(0.48);
+    transform: translate3d(var(--sway), 73cqh, 0) rotate(calc(var(--spin) + var(--turn) * 0.79)) scaleX(var(--fold, 0.48));
   }
   89% {
     opacity: var(--alpha);

@@ -56,8 +56,8 @@ export function SeasonLayer({
             "--delay": -phase * seconds + "s",
             "--duration": seconds + "s",
             "--lane": [44, 39, 5, 6, 22, 24, 12, 14, 32, 3, 2, 28][i] + "%",
-            "--size": (season === "dong" ? 13 + depth * 4 : butterfly ? 29 : 15 + depth * 5) + "px",
-            "--alpha": center ? 0.58 : 0.53 + depth * 0.105,
+            "--size": (season === "dong" ? 17 + depth * 4 : butterfly ? 29 : 17 + depth * 5) + "px",
+            "--alpha": center ? 0.78 : 0.74 + depth * 0.08,
             "--sway": (i % 2 ? -1 : 1) * (1.1 + depth * 0.36) + "cqw",
             "--turn": (i % 3 === 0 ? -1 : 1) * (195 + depth * 75) + "deg",
             "--spin": ((i * 47) % 180) + "deg",
@@ -65,7 +65,7 @@ export function SeasonLayer({
           } as CSSProperties;
           return (
             <span key={i} style={style} className={"season-piece" + (butterfly ? " season-butterfly" : "")}>
-              {tile < 0 && (i % 4 === 3 ? <i /> : <Snowflake size="100%" strokeWidth={1.65} />)}
+              {tile < 0 && (i % 4 === 3 ? <i /> : <Snowflake size="100%" strokeWidth={2.1} />)}
             </span>
           );
         })}
