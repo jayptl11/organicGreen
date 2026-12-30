@@ -572,6 +572,25 @@ body:has(.site-edit-preview-controls) .site-edit-region .harvest { margin-top: c
   .harvest-art { width: 48vw; top: 54%; }
 }
 
+/* Keep the farm artwork behind the light sections, away from the hero and photo panels. */
+.og-home :is(.og-df-intro, .journey-trang-trai, .journey-thuc-an, .og-df-ecosystem, .farm-journal > section) {
+  position: relative;
+  isolation: isolate;
+}
+.og-home :is(.og-df-intro, .journey-trang-trai, .journey-thuc-an, .og-df-ecosystem, .farm-journal > section)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("/assets/home/farm-doodle-pattern.webp") center top / clamp(310px, 36vw, 460px) repeat;
+  opacity: .22;
+  mask-image: linear-gradient(90deg, #000, #0006 32%, #0005 68%, #000);
+}
+.og-home .farm-journal > section::before {
+  opacity: .14;
+}
+
 /* ===== Section 2: Company introduction ===== */
 .og-df-intro {
   position: relative;
