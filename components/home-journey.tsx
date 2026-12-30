@@ -172,7 +172,9 @@ function Chapter({ gallery, values, products }: {
       </div>}
 
       <div className="journey-controls" role="group" aria-label={`Chuyển ảnh · ${title}`}>
-        <button type="button" onClick={() => move(-1)} aria-label="Ảnh trước"><ArrowLeft size={19} /></button>
+        <button type="button" onClick={() => move(-1)} aria-label="Ảnh trước">
+          <ArrowLeft size={17} aria-hidden /> Trước
+        </button>
         <div className="journey-steps">
           {photos.map((photo, i) => <button type="button" key={photo.src} aria-label={feed ? photo.label : `Xem ${values[photo.alt]}`}
             aria-current={i === index ? "true" : undefined} onClick={() => { if ("animal" in photo) chooseAnimal(photo.animal, i); else setIndex(i); }}>
@@ -180,10 +182,12 @@ function Chapter({ gallery, values, products }: {
             {feed ? photo.label : <span />}
           </button>)}
         </div>
-        <button type="button" onClick={() => move(1)} aria-label="Ảnh tiếp theo"><ArrowRight size={19} /></button>
+        <button type="button" onClick={() => move(1)} aria-label="Ảnh tiếp theo">
+          Tiếp <ArrowRight size={17} aria-hidden />
+        </button>
         <button type="button" onClick={() => { setExpanded(false); setPlaying(!playing || !!selected); }}
           aria-label={playing && !selected ? "Tạm dừng chuyển ảnh" : "Tự chuyển ảnh"}>
-          {playing && !selected ? <Pause size={16} /> : <Play size={16} />}
+          {playing && !selected ? <><Pause size={15} aria-hidden /> Tạm dừng</> : <><Play size={15} aria-hidden /> Tự chuyển</>}
         </button>
       </div>
       {feed && <>
