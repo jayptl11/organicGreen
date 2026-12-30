@@ -8,7 +8,7 @@ export const publicCommunityJournalTag = "og-community-journal";
 
 const cachedFeed = unstable_cache((topic?: Topic) => communityFeed({ topic, limit: communityPageSize + 1 }),
   [publicCommunityFeedTag], { tags: [publicCommunityFeedTag], revalidate: 30 });
-const cachedJournal = unstable_cache(() => communityFeed({ limit: 3 }),
+const cachedJournal = unstable_cache(() => communityFeed({ limit: 8 }),
   [publicCommunityJournalTag], { tags: [publicCommunityJournalTag], revalidate: 60 });
 
 export function readPublicCommunityFeed(topic: Topic | undefined, page: number, search?: string, popular?: boolean) {
@@ -17,5 +17,5 @@ export function readPublicCommunityFeed(topic: Topic | undefined, page: number, 
 }
 
 export function readPublicCommunityJournal() {
-  return localDemo() ? communityFeed({ limit: 3 }) : cachedJournal();
+  return localDemo() ? communityFeed({ limit: 8 }) : cachedJournal();
 }

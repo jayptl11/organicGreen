@@ -77,7 +77,7 @@ async function HomeNewsFeed({ admin }: { admin: boolean }) {
       ...parseBadgeDate(article.published_at),
     }));
 
-  const journalItems: HomeNewsItem[] = communityPosts.slice(0, 2).map((post) => {
+  const journalItems: HomeNewsItem[] = communityPosts.map((post) => {
     const firstImage = post.content.images[0];
     const imageUrl = firstImage && firstImage !== "minh-hoa.webp" ? postImagePath(post.id, firstImage) : null;
     return {
@@ -85,6 +85,7 @@ async function HomeNewsFeed({ admin }: { admin: boolean }) {
       href: postPath(post.slug),
       title: postLabel(post.content),
       image: imageUrl,
+      author: post.author_name, generated: post.content.ai_generated, likes: post.likes, comments: post.comments,
       topic: post.pinned ? "Bài ghim" : topics[post.content.topic],
       ...parseBadgeDate(post.published_at),
     };

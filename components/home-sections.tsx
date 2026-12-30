@@ -1,7 +1,6 @@
-"use client";
-
+import "./home-journal.css";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ArrowUpRight, ArrowRight, Heart, MessageCircle, MessagesSquare } from "lucide-react";
 import { HomeReveal } from "./home-effects";
 import { articleCategoryUrl } from "@/lib/article-categories";
 
@@ -12,50 +11,161 @@ export type HomeNewsItem = {
   category?: string;
   image?: string | null;
   topic?: string;
+  author?: string;
+  generated?: boolean;
+  likes?: number;
+  comments?: number;
   dateLabel?: string;
   dateTime?: string;
 };
 
-export function HomeNewsSection({ articles, community, invite }: {
-  articles: HomeNewsItem[]; community: HomeNewsItem[]; invite: boolean;
-}) {
-  const groups = [
-    { tone: "market", title: "Thông tin thị trường", href: articleCategoryUrl("thong-tin-thi-truong"),
-      posts: articles.filter(item => item.category === "thong-tin-thi-truong") },
-    { tone: "knowledge", title: "Kiến thức chăn nuôi", href: articleCategoryUrl("kien-thuc"),
-      posts: articles.filter(item => item.category === "kien-thuc") },
-    { tone: "community", title: "Cộng đồng", href: "/cong-dong", posts: community },
-  ].filter(group => group.posts.length);
+function uniquePosts(posts: HomeNewsItem[]) {
+  const seen = new Set<string>();
+  return posts
+    .filter((post) => {
+      const key = post.title
+        .normalize("NFC")
+        .toLocaleLowerCase("vi")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 4);
+}
 
-  if (!groups.length && !invite) return null;
-  return <div className="og-df-news og-home-section">
-    <div className="og-home-wrap">
-      <div className="farm-journal">
-        {groups.map(group => <section key={group.href} data-group={group.tone}>
-          <h2><Link href={group.href}>{group.title}<ChevronRight size={21} aria-hidden="true" /></Link></h2>
-          {group.posts.map((item, index) => <article key={item.id}>
-            <Link href={item.href}>
-              {index === 0 && <figure>
-                <img src={item.image || "/assets/nam-thanh/99e8934c7e6e350f.webp"} alt="" loading="lazy" />
-              </figure>}
-              <div className="journal-meta">
-                {item.topic && <span>{item.topic}</span>}
-                {item.dateLabel && !item.title.includes(item.dateLabel) && <time dateTime={item.dateTime}>{item.dateLabel}</time>}
+function DateLabel({ post }: { post: HomeNewsItem }) {
+  return post.dateLabel && !post.title.includes(post.dateLabel) ? (
+    <time dateTime={post.dateTime}>{post.dateLabel}</time>
+  ) : null;
+}
+
+function Heading({ title, href }: { title: string; href: string }) {
+  return (
+    <header className="journal-heading">
+      <h2>{title}</h2>
+      <Link href={href} aria-label={"Xem thêm " + title}>
+        Xem thêm <ArrowRight size={18} aria-hidden />
+      </Link>
+    </header>
+  );
+}
+
+export function HomeNewsSection({
+  articles,
+  community,
+  invite,
+}: {
+  articles: HomeNewsItem[];
+  community: HomeNewsItem[];
+  invite: boolean;
+}) {
+  const [latest, ...market] = uniquePosts(articles.filter((p) => p.category === "thong-tin-thi-truong"));
+  const knowledge = uniquePosts(articles.filter((p) => p.category === "kien-thuc")).slice(0, 3);
+  const posts = uniquePosts(community).slice(0, 3);
+
+  return (
+    <div className="farm-journal">
+      {latest && (
+        <section className="journal-market og-home-section">
+          <div className="og-home-wrap">
+            <Heading title="Thông tin thị trường" href={articleCategoryUrl("thong-tin-thi-truong")} />
+            <HomeReveal className="market-spread">
+              <Link href={latest.href} className="market-cover" prefetch={false}>
+                <img src={latest.image || "/assets/home/toan-canh.webp"} alt="" loading="lazy" />
+                <div>
+                  <span>Mới nhất</span>
+                  <DateLabel post={latest} />
+                  <h3>{latest.title}</h3>
+                </div>
+                <ArrowUpRight aria-hidden />
+              </Link>
+              {!!market.length && (
+                <div className="market-list">
+                  {market.map((item) => (
+                    <Link href={item.href} key={item.id} prefetch={false}>
+                      {item.image && <img loading="lazy" src={item.image} alt="" />}
+                      <div>
+                        <DateLabel post={item} />
+                        <h3>{item.title}</h3>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </HomeReveal>
+          </div>
+        </section>
+      )}
+      {!!knowledge.length && (
+        <section className="journal-knowledge og-home-section">
+          <div className="og-home-wrap">
+            <Heading title="Kiến thức chăn nuôi" href={articleCategoryUrl("kien-thuc")} />
+            <div className="knowledge-grid">
+              {knowledge.map((item, i) => (
+                <HomeReveal key={item.id} delay={i * 0.08}>
+                  <Link href={item.href} prefetch={false}>
+                    <figure>
+                      <img src={item.image || "/assets/home/toan-canh.webp"} loading="lazy" alt="" />
+                      <ArrowUpRight aria-hidden />
+                    </figure>
+                    <div>
+                      <DateLabel post={item} />
+                      <h3>{item.title}</h3>
+                    </div>
+                  </Link>
+                </HomeReveal>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+      {(!!posts.length || invite) && (
+        <section className="journal-community og-home-section">
+          <div className="og-home-wrap">
+            <HomeReveal className="journal-welcome">
+              <MessagesSquare size={34} strokeWidth={1.6} aria-hidden />
+              <h2>Cộng đồng</h2>
+              {invite && (
+                <>
+                  <p>Bạn có câu hỏi về đàn nuôi? Đăng ký để bình luận và trao đổi kinh nghiệm với các chủ trại.</p>
+                  <Link className="button og-df-pill og-df-pill-primary" href="/cong-dong/dang-ky">
+                    Đăng ký Cộng đồng
+                  </Link>
+                </>
+              )}
+              <Link className="journal-more" href="/cong-dong">
+                Vào Cộng đồng <ArrowRight size={18} aria-hidden />
+              </Link>
+            </HomeReveal>
+            {!!posts.length && (
+              <div className="journal-posts">
+                {posts.map((post) => (
+                  <Link key={post.id} href={post.href} prefetch={false}>
+                    <div>
+                      <div className="journal-byline">
+                        <strong>{post.author}</strong>
+                        {post.generated && <span>Có AI hỗ trợ</span>}
+                        <time dateTime={post.dateTime}>{post.dateLabel}</time>
+                      </div>
+                      <h3>{post.title}</h3>
+                      <div className="journal-reactions">
+                        <span>{post.topic}</span>
+                        <Heart size={16} aria-label="Lượt thích" />
+                        {post.likes ?? 0}
+                        <MessageCircle size={16} aria-label="Bình luận" />
+                        {post.comments ?? 0}
+                      </div>
+                    </div>
+                    {post.image && <img src={post.image} loading="lazy" alt="" />}
+                  </Link>
+                ))}
               </div>
-              <h3>{item.title}</h3>
-            </Link>
-          </article>)}
-        </section>)}
-      </div>
-      {invite && <HomeReveal variant="fadeUp" className="journal-invite">
-        <div>
-          <h2>Bạn có câu hỏi về đàn nuôi?</h2>
-          <p>Đăng ký để bình luận và trao đổi kinh nghiệm với các chủ trại.</p>
-        </div>
-        <Link className="button og-df-pill og-df-pill-primary" href="/cong-dong/dang-ky">
-          Đăng ký Cộng đồng <ChevronRight size={18} aria-hidden="true" />
-        </Link>
-      </HomeReveal>}
+            )}
+          </div>
+        </section>
+      )}
     </div>
-  </div>;
+  );
 }

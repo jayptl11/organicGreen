@@ -90,8 +90,11 @@ describe("Pre-handover Community & Admin UX flows", () => {
       .toMatchObject({ values: chapters, revision: journey.revision + 1 });
   });
 
-  it("takes only the two newest published market posts, independently of knowledge posts and drafts", async () => {
+  it("takes only the five newest published market posts, independently of knowledge posts and drafts", async () => {
     for (const [slug, category, date, published] of [
+      ["market-oldest", "thong-tin-thi-truong", "2029-12-29", true],
+      ["market-fifth", "thong-tin-thi-truong", "2029-12-30", true],
+      ["market-fourth", "thong-tin-thi-truong", "2029-12-31", true],
       ["market-earlier", "thong-tin-thi-truong", "2030-01-01", true],
       ["market-latest", "thong-tin-thi-truong", "2030-01-03", true],
       ["market-middle", "thong-tin-thi-truong", "2030-01-02", true],
@@ -101,7 +104,7 @@ describe("Pre-handover Community & Admin UX flows", () => {
       demoCreateWebsiteArticle(randomUUID(), slug, { title: slug, category, excerpt: "", body: "<p>Nội dung thử.</p>", image: null }, date, published);
     }
     expect((await readLatestPublishedWebsiteArticles("thong-tin-thi-truong")).map(post => post.slug))
-      .toEqual(["market-latest", "market-middle"]);
+      .toEqual(["market-latest", "market-middle", "market-earlier", "market-fourth", "market-fifth"]);
   });
 
   it("allows only admins to set or turn off consultation email notifications", async () => {

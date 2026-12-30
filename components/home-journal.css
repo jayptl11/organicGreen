@@ -1,0 +1,361 @@
+.farm-journal {
+  background: #fffefa;
+  color: #172f25;
+}
+.farm-journal .og-home-section {
+  padding-block: clamp(40px, 4.5vw, 72px);
+}
+.journal-heading,
+.journal-heading a,
+.journal-more,
+.journal-byline,
+.journal-reactions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.journal-heading {
+  justify-content: space-between;
+  margin-bottom: clamp(22px, 2.4vw, 36px);
+}
+.og-home .farm-journal h2 {
+  color: #143f2b;
+  font: 600 clamp(2.1rem, 3.65vw, 3.6rem)/1.12 var(--home-title);
+}
+.journal-heading a,
+.journal-more {
+  color: #25613d;
+  font-weight: 650;
+  min-height: 44px;
+  flex: none;
+  width: fit-content;
+}
+.journal-heading a:hover,
+.journal-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.farm-journal time {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: #536c5b;
+}
+.farm-journal h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.farm-journal img {
+  display: block;
+  object-fit: cover;
+}
+.market-spread {
+  display: grid;
+  grid-template-columns: 1.36fr 1fr;
+  gap: clamp(24px, 3vw, 46px);
+}
+.market-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #173926;
+  min-height: clamp(370px, 32vw, 460px);
+  padding: clamp(20px, 2.5vw, 38px);
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+.market-cover:only-child {
+  grid-column: 1/-1;
+}
+.market-cover img,
+.market-cover::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+}
+.market-cover::after {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(0deg, #071e14fa, #0c231ac9 30%, transparent 79%);
+}
+.market-cover span {
+  font-weight: 650;
+  color: #ffe395;
+  font-size: 0.94rem;
+  margin-right: 10px;
+}
+.market-cover time {
+  color: white;
+}
+.og-home .market-cover h3 {
+  font: 600 clamp(1.48rem, 2.25vw, 2.15rem)/1.23 var(--home-title);
+  color: white;
+  margin-top: 8px;
+}
+.market-cover svg,
+.knowledge-grid svg {
+  box-sizing: content-box;
+  flex: none;
+  padding: 11px;
+  border-radius: 50%;
+  background: #ffe39c;
+  color: #143a26;
+}
+.market-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.market-list a {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.5vw, 22px);
+  padding: 18px 0;
+}
+.market-list a:first-child {
+  padding-top: 0;
+}
+.market-list a:last-child {
+  padding-bottom: 0;
+}
+.market-list a + a {
+  border-top: 1px solid #d7dfd4;
+}
+.market-list img {
+  width: 31%;
+  flex: none;
+  aspect-ratio: 1.32;
+  border-radius: 14px;
+}
+.og-home .market-list h3,
+.og-home .journal-posts h3 {
+  font-size: clamp(1rem, 1.32vw, 1.17rem);
+  line-height: 1.42;
+  font-weight: 650;
+}
+.journal-knowledge {
+  background: linear-gradient(117deg, #edf4e3, #f7f7eb);
+}
+.knowledge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(28%, 340px), 1fr));
+  gap: clamp(18px, 2.3vw, 32px);
+}
+.knowledge-grid a {
+  display: block;
+}
+.knowledge-grid figure {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  margin: 0 0 18px;
+}
+.knowledge-grid img {
+  width: 100%;
+  aspect-ratio: 1.62;
+  max-height: 340px;
+}
+.knowledge-grid svg {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  background: #fffffff0;
+  padding: 8px;
+}
+.og-home .knowledge-grid h3 {
+  margin-top: 7px;
+  font-size: clamp(1.1rem, 1.55vw, 1.38rem);
+  line-height: 1.36;
+}
+.journal-community .og-home-wrap {
+  display: grid;
+  grid-template-columns: 0.85fr 1.55fr;
+  align-items: start;
+  gap: clamp(28px, 5vw, 84px);
+}
+.journal-welcome {
+  padding: clamp(26px, 3vw, 44px);
+  border-radius: 26px;
+  background: linear-gradient(125deg, #fff5d9, #f9edca);
+  color: #234733;
+}
+.journal-welcome:only-child {
+  grid-column: 1/-1;
+}
+.journal-welcome h2 {
+  margin: 14px 0;
+}
+.journal-welcome p {
+  margin: 0 0 22px;
+  line-height: 1.65;
+}
+.journal-more {
+  margin-top: 12px;
+}
+.journal-posts {
+  align-self: center;
+}
+.journal-posts a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 0;
+}
+.journal-posts a + a {
+  border-top: 1px solid #d7dfd4;
+}
+.journal-posts img {
+  width: 22%;
+  max-width: 154px;
+  aspect-ratio: 1.22;
+  border-radius: 14px;
+  flex: none;
+}
+.journal-byline {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: #366145;
+  font-size: 0.9rem;
+  margin-bottom: 7px;
+  overflow-wrap: anywhere;
+}
+.journal-reactions {
+  gap: 6px;
+  color: #455f51;
+  font-size: 0.85rem;
+  margin-top: 12px;
+}
+.journal-reactions svg {
+  margin-left: 10px;
+}
+.journal-reactions span {
+  background: #ecf3e6;
+  color: #265b38;
+  border-radius: 20px;
+  padding: 4px 11px;
+  font-weight: 600;
+}
+.farm-journal a:not(.market-cover):is(:hover, :focus-visible) h3 {
+  color: #277248;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .market-cover img,
+  .knowledge-grid img,
+  .journal-posts img {
+    transition: transform 0.65s ease;
+  }
+  .market-cover:hover img,
+  .knowledge-grid a:hover img,
+  .journal-posts a:hover img {
+    transform: scale(1.045);
+  }
+}
+@media (max-width: 850px) {
+  .market-spread,
+  .journal-community .og-home-wrap {
+    grid-template-columns: 1fr;
+  }
+  .market-cover {
+    min-height: clamp(280px, 60vw, 380px);
+  }
+  .market-list img {
+    width: min(30%, 154px);
+  }
+  .journal-welcome {
+    padding: 24px;
+  }
+  .journal-posts a:first-child {
+    padding-top: 0;
+  }
+  .journal-posts a:last-child {
+    padding-bottom: 0;
+  }
+}
+@media (max-width: 680px) {
+  .og-home .farm-journal h2 {
+    font-size: clamp(1.38rem, 5.75vw, 2rem);
+    text-wrap: initial;
+  }
+  .journal-heading {
+    gap: 8px;
+    margin-bottom: 15px;
+  }
+  .journal-heading a {
+    font-size: 0.81rem;
+    gap: 4px;
+  }
+  .market-cover {
+    padding: 18px;
+    border-radius: 17px;
+  }
+  .market-cover svg {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 18px;
+    height: 18px;
+    padding: 8px;
+  }
+  .og-home .market-cover h3 {
+    font-size: 1.36rem;
+  }
+  .market-list a {
+    padding: 14px 0;
+  }
+  .og-home .market-list h3,
+  .og-home .journal-posts h3 {
+    font-size: 0.96rem;
+  }
+  .knowledge-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+    scrollbar-color: #93ac82 transparent;
+    padding-bottom: 14px;
+    gap: 14px;
+  }
+  .knowledge-grid > div {
+    flex: 0 0 85%;
+    scroll-snap-align: start;
+  }
+  .knowledge-grid > div:only-child {
+    flex-basis: 100%;
+  }
+  .knowledge-grid figure {
+    margin-bottom: 12px;
+  }
+  .journal-posts img {
+    width: 24%;
+    aspect-ratio: 0.9;
+  }
+  .journal-posts a {
+    gap: 10px;
+  }
+  .journal-byline,
+  .journal-byline time {
+    font-size: 0.8rem;
+  }
+  .journal-welcome > svg {
+    float: right;
+  }
+  .journal-welcome h2 {
+    margin-top: 0;
+  }
+}
+@media (max-width: 375px) {
+  .journal-heading {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .journal-heading a {
+    min-height: 36px;
+  }
+}

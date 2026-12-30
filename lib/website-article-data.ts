@@ -27,12 +27,12 @@ export function readPublishedWebsiteArticles(category: WebsiteCategory, page: nu
 }
 
 async function latestPublished(category: WebsiteCategory): Promise<WebsiteArticleCard[]> {
-  if (localDemo()) return demoWebsiteArticles({ category, status: "published", offset: 0, limit: 2, publicList: true }).rows;
+  if (localDemo()) return demoWebsiteArticles({ category, status: "published", offset: 0, limit: 5, publicList: true }).rows;
   const db = publicDatabase();
   if (!db) return [];
   const { data, error } = await db.from("website_articles").select(cardFields)
     .eq("category", category).eq("status", "published")
-    .order("published_at", { ascending: false, nullsFirst: false }).order("id").limit(2);
+    .order("published_at", { ascending: false, nullsFirst: false }).order("id").limit(5);
   if (error) throw error;
   return data as WebsiteArticleCard[];
 }
