@@ -35,7 +35,7 @@ function labelRange(text: string, unit: string, leading: string, convert: (amoun
 
 const numeric = (text: string) => Number(text.replace(",", "."));
 const quantityText = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 });
-export const productLink = (item: Product) => ({ product:{code:item.code,stage:/\d/.test(item.name) ? item.name : item.stage || item.name,image:productImages(item)[0]}, title: `Xem mã ${item.code}`, href: `/san-pham/${item.slug}` });
+export const productLink = (item: Product, reason?:string) => ({ product:{code:item.code,...(typeof reason==='string'?{reason}:{}),stage:/\d/.test(item.name) ? item.name : item.stage || item.name,image:productImages(item)[0]}, title: `Xem mã ${item.code}`, href: `/san-pham/${item.slug}` });
 
 function quantitiesOnLabel(item: Product) {
   const label = dupeKey([item.name, item.stage, item.summary, item.details?.split(/\r?\n\s*\r?\n/)[0]].filter(Boolean).join("\n"));
@@ -68,6 +68,12 @@ export function askChatField(field: ChatField, state: ChatConversation) {
     case "weaning": return "Đàn heo của bạn còn tập ăn hay đã cai sữa rồi?";
     case "code": return "Bạn muốn hỏi mã nào trong danh sách, hoặc có thể gửi mã trên bao cho mình?";
   }
+}
+
+// Only offer stages from the current public catalogue. Never turn a range into a guessed weight.
+export function stageChoices(state:ChatConversation,products:Product[]){
+  if(!state.species || state.pending!=="stage")return;
+  return [...new Set(feedFor(state.species,products).map(p=>p.stage).filter((v):v is string=>!!v && !/\d/.test(v)))].slice(0,4);
 }
 
 export function feedAnswer(state: ChatConversation, products: Product[], browse: boolean, excluded?: string[]): ChatReply | null {
@@ -103,7 +109,7 @@ export function feedAnswer(state: ChatConversation, products: Product[], browse:
     const intro = excluded?.length ? `Ngoài các mã vừa xem, bạn có thể tham khảo các mã sau cho ${species.label}:` :
       `Organic Green hiện có ${feeds.length} mã thức ăn cho ${species.label}. Một số mã theo từng giai đoạn:`;
     return { answer: [intro, ...lines, ...(field ? ["", askChatField(field, state)] : [])].join("\n"),
-    sources: [...items.map(productLink), catalog], needsContact: false };
+    sources: [...items.map(item=>productLink(item)), catalog], needsContact: false };
   }
 
   const candidates = feeds.flatMap(item => {
@@ -149,7 +155,11 @@ export function feedAnswer(state: ChatConversation, products: Product[], browse:
     ...(weight === undefined && shown.some(({ label }) => label.weight) ?
       ["", "Cần đối chiếu thêm giới hạn cân nặng trên nhãn để chọn mã."] : []),
     ...(field ? ["", askChatField(field, state)] : [])].join("\n"),
-  sources: [...shown.map(({ item }) => productLink(item)), catalog], needsContact: false };
+  sources: [...shown.map(({ item,label }) => {
+    const criteria = [age && label[age.unit] && "tuổi",weight!==undefined && label.weight && "cân nặng",
+      stage&&hasStage(chatKey(item.stage??""),stage)&&"giai đoạn"].filter(Boolean).join(", ");
+    return productLink(item,criteria ? "Khớp "+criteria+" trên nhãn." : undefined);
+  }), catalog], needsContact: false };
 }
 
 function hasStage(label: string, requested: string) {

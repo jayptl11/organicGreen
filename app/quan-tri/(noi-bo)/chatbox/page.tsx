@@ -19,6 +19,7 @@ import { listAIDocuments } from "@/lib/ai-documents";
 import { param, type Query } from "@/lib/catalog";
 import { AIKnowledgePanel } from "@/components/ai-knowledge-panel";
 import { ChatGuidePanel } from "@/components/chat-guide-panel";
+import { ChatReport } from "@/components/chat-report";
 import { ChatNav } from "@/components/chat-admin-nav";
 import { ChatPreview } from "@/components/chat-preview";
 import "@/app/ai-admin.css";
@@ -95,7 +96,9 @@ async function Overview() {
 }
 export default async function Page({ searchParams }: { searchParams: Promise<Query> }) {
   const admin = await requireAdmin();
-  const tab = param(await searchParams, "muc");
+  const query=await searchParams;
+  const tab=param(query,"muc");
+  const n=Number(param(query,"ngay"));const days=[1,7,30].includes(n)?n:30;
   const settings = tab === "cau-hinh" || tab === "hoi-dap" ? await readAISettings() : null;
   return (
     <div className="ai-console">
@@ -105,7 +108,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
           Cấu hình API
         </Link>
       </div>
-      <ChatNav active={tab} />
+      <ChatNav active={tab} days={days} />
       {tab === "thu" ? (
         <ChatPreview />
       ) : tab === "tai-lieu" ? (
@@ -120,7 +123,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
           initial={settings?.chat_guide}
         />
       ) : (
-        <Overview />
+        <> <ChatReport days={days} tab={tab}/> {!tab && <Overview/>} </>
       )}
     </div>
   );

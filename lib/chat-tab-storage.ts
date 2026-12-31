@@ -2,6 +2,7 @@ import type { ChatConsultationProduct, ChatMessage, ChatSource } from "./ai-conf
 import { contactDigits, maskChatIdentifiers, type PublicChatContacts } from "./chat-privacy";
 
 export type ChatDisplayMessage = ChatMessage & {
+  actions?: import('./chat-actions').ChatAction[];
   sources?: ChatSource[]; needsContact?: boolean; proof?: string;
   consultationProduct?: ChatConsultationProduct;
   summary?:string; via?:string; eventId?:string;
@@ -31,6 +32,7 @@ export function cleanChatMessage(message: ChatDisplayMessage, publicContacts?: P
   const product = message.consultationProduct;
   return {
     role: message.role,
+    ...(message.role==="assistant" && Array.isArray(message.actions) && {actions:message.actions.filter(a=>a&&typeof a.type==="string"&&(!a.label||typeof a.label==="string"&&a.label.length<=100&&maskChatIdentifiers(a.label)===a.label)).slice(0,10)}),
     ...(message.summary && {summary:maskChatIdentifiers(message.summary).slice(0,900)}),
     ...(message.via && {via:message.via}),
     ...(message.eventId && {eventId:message.eventId}),

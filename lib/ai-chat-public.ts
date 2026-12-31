@@ -41,7 +41,7 @@ export async function publicContactAnswer(question: Question): Promise<ChatReply
   const key = question.key;
   if (/\b(gio lam viec|gio mo cua|may gio|ngoai gio|cuoi tuan)\b/.test(key)) return null;
   if (/\b(gui yeu cau tu van|form tu van|de lai so dien thoai)\b/.test(key)) {
-    return { answer: "Bạn mở form Gửi yêu cầu tư vấn, điền họ tên và số điện thoại để đội tư vấn gọi lại cho bạn.",
+    return { answer: "Bạn mở form Gửi yêu cầu tư vấn, điền số điện thoại để đội tư vấn gọi lại cho bạn.",
       sources: [{ ...publicContactPage, title: "Mở form gửi yêu cầu tư vấn" }], needsContact: false };
   }
   const wantsPhone = /\b(so dien thoai|xin dien thoai|hotline|so lien he|so tu van|goi dien|so nao (de )?goi)\b/.test(key) || key === "dien thoai";

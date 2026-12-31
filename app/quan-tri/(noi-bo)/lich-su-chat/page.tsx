@@ -4,7 +4,7 @@ import { FAQShortcut } from "@/components/faq-shortcut";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
-import { listUnanswered } from "@/lib/ai-store";
+import { groupedUnanswered } from "@/lib/ai-store";
 import { chatHistoryId } from "@/lib/ai-chat-session";
 import { chatHistoryPage } from "@/lib/chat-history";
 import { listChatSessions, readChatTurns } from "@/lib/chat-history-data";
@@ -39,7 +39,7 @@ function HistoryPagination({ page, filter, hasMore }: { page: number; filter: Fi
 }
 
 async function Unanswered({ page, filter }: { page: number; filter: Filters }) {
-  const questions = await listUnanswered({ ...filter, offset: (page - 1) * pageSize, size: pageSize + 1 }).catch(() => null);
+  const questions = await groupedUnanswered(filter,page,pageSize).catch(() => null);
   return <section className="detail-panel admin-panel">
     <div className="section-heading">
       <div>
@@ -49,8 +49,8 @@ async function Unanswered({ page, filter }: { page: number; filter: Filters }) {
       <Link className="button outline" href="/quan-tri/chatbox?muc=tai-lieu#tai-lieu-ai">Bổ sung tài liệu cho chatbox →</Link>
     </div>
     {questions === null ? <p>Chưa tải được câu hỏi.</p> : questions.length === 0 ? <p>Chưa có câu hỏi nào.</p> :
-      <ul className="ai-unanswered-list">{questions.slice(0, pageSize).map(({ id, question, reason, created_at }) => <li key={id}>
-        <p>{question}</p><FAQShortcut question={question} /><small className="dim">{reasons[reason]} · {dateInVietnam(created_at)}</small>
+      <ul className="ai-unanswered-list">{questions.slice(0, pageSize).map(({ id, question, reason, created_at,count }) => <li key={id}>
+        <p><strong>{count} lượt</strong> · {question}</p><FAQShortcut question={question} /><small className="dim">{reasons[reason]} · Gần nhất {dateInVietnam(created_at)}</small>
       </li>)}</ul>}
     {questions && <HistoryPagination page={page} filter={filter} hasMore={questions.length > pageSize} />}
   </section>;

@@ -1,3 +1,4 @@
+import { background, track } from "@/lib/chat-insights";
 import { recordChatEvent } from "@/lib/chat-metrics";
 import { NextResponse } from "next/server";
 import { chatHistoryId } from "@/lib/ai-chat-session";
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
   try {
     const owner = await chatHistoryOwner(request);
     const opened=params.get("opened");
-    if(opened && chatHistoryId.test(opened))await recordChatEvent(opened,"open",opened).catch(()=>{});
+    if(opened && chatHistoryId.test(opened)){background(()=>track("open",opened,{},opened));await recordChatEvent(opened,"open",opened).catch(()=>{});}
     if (!owner) return id ? json({ error: "Đăng nhập để mở lịch sử chat." }, 401) : json({ signedIn: false, sessions: [], hasMore: false });
     if (id) {
       const result = await readChatTurns(owner, id, 12, before);

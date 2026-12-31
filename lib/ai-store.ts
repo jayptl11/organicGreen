@@ -203,7 +203,7 @@ export async function listUnanswered({ offset = 0, size = 50, query = "", reason
   const cutoff = [unansweredCutoff(), after].sort().at(-1)!;
   if (localDemo()) {
     const db = localAIStore();
-    db.prepare("delete from unanswered where created_at < ?").run(cutoff);
+    db.prepare("delete from unanswered where created_at < ?").run(unansweredCutoff());
     return db.prepare(`select id,question,reason,created_at from unanswered where created_at>=?
       and (?='' or reason=?) and (?='' or instr(lower(question),lower(?))>0)
       order by created_at desc,id desc limit ? offset ?`).all(cutoff, reason, reason, query, query, size, offset) as Unanswered[];
@@ -214,4 +214,33 @@ export async function listUnanswered({ offset = 0, size = 50, query = "", reason
   const { data, error } = await request.order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + size - 1);
   if (error) throw error;
   return data;
+}
+
+export async function countUnanswered(){
+  if(localDemo())return Number(localAIStore().prepare("select count(*) as n from unanswered where created_at>=?").get(unansweredCutoff())?.n??0);
+  const {count,error}=await serviceDatabase().from("og_ai_unanswered").select("id",{count:"exact",head:true}).gte("created_at",unansweredCutoff());
+  if(error)throw error;
+  return count??0;
+}
+export async function groupedUnanswered(filter:{query:string;reason:string;after:string},page:number,size:number){
+  const groups=new Map<string,Unanswered & {count:number}>();
+  for(let offset=0;;offset+=500){
+    const rows=await listUnanswered({...filter,offset,size:500});
+    for(const row of rows){
+      const key=unansweredGroupKey(row.question,row.reason);
+      const match=groups.get(key);
+      if(match)match.count++;else groups.set(key,{...row,count:1});
+    }
+    if(rows.length<500)break;
+  }
+  return [...groups.values()].sort((a,b)=>b.count-a.count||b.created_at.localeCompare(a.created_at)).slice((page-1)*size,page*size+1)
+}
+export function unansweredGroupKey(question:string,reason:string){
+  const text=question.normalize("NFC").toLowerCase()
+        .replace(/(?:cho tôi hỏi|cho mình hỏi|làm ơn|xin hỏi|với ạ|nhé)/gu," ")
+        .replace(/lợn/gu,"heo").replace(/(bao nhiêu tiền|giá bao nhiêu|bao nhiêu đồng)/gu,"giá")
+        .replace(/[^\p{L}\p{N}.,]+/gu," ").replace(/[.,]+$/,"").trim();
+  const price = text.match(/^(?:giá |xin giá |giá bán )?([a-z]*\d+[a-z0-9+]*)(?: giá| bao nhiêu| giá bán)?$/u);
+  if(price&&text.includes("giá"))return reason+"|giá "+price[1];
+  return reason+"|"+(text||question);
 }

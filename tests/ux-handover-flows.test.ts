@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import { revalidatePath, updateTag } from "next/cache";
-import { publishAllDraftProductsAction, saveLeadEmailRecipientAction, saveProductAction, updateLeadAction } from "@/app/actions";
+import { requestConsultation,publishAllDraftProductsAction, saveLeadEmailRecipientAction, saveProductAction, updateLeadAction } from "@/app/actions";
 import { GET as getAdminCounts } from "@/app/api/admin/counts/route";
 import { GET as getCommunityAccount } from "@/app/api/community/account/route";
 import {
@@ -22,7 +22,7 @@ import { demoPartnerEmail } from "@/lib/community-local";
 import { partnerProfile } from "@/lib/community-profile";
 import { addLead, leadForAdmin, listProductCards, productForAdmin, updateProductStatus } from "@/lib/data";
 import { featuredFeed } from "@/lib/catalog";
-import { demoUploadPath } from "@/lib/local-store";
+import { demoLeads,demoUploadPath } from "@/lib/local-store";
 import { publicProductTag } from "@/lib/public-product-cache";
 import { readLatestPublishedWebsiteArticles } from "@/lib/website-article-data";
 import { demoCreateWebsiteArticle } from "@/lib/website-article-local";
@@ -75,6 +75,17 @@ afterEach(() => {
 });
 
 describe("Pre-handover Community & Admin UX flows", () => {
+  it("accepts a phone alone in chat and deduplicates concurrent submissions",async()=>{
+    const row={submission:randomUUID(),phone:"0901234567",product_slug:"1101s",area:"Hà Nội"};
+    expect((await requestConsultation({},form(row))).error).toContain("họ tên");
+    expect((await requestConsultation({},form({...row,from_chat:"1",phone:"123"}))).error).toContain("điện thoại");
+    const start=demoLeads().length;
+    const submit=()=>requestConsultation({},form({...row,from_chat:"1"}));
+    const results=await Promise.all([submit(),submit()]);
+    expect(results.every(r=>r.success)).toBe(true);
+    expect(demoLeads()).toHaveLength(start+1);
+    expect(demoLeads().some(l=>l.name==="Khách chưa cung cấp tên" && l.message==="Khu vực: Hà Nội")).toBe(true);
+  });
   it("saves hero captions and gallery order, and rejects stale revisions or duplicate slots", async () => {
     await signInAdmin("quantri@example.test", password);
     const original = await readSection("home-hero");

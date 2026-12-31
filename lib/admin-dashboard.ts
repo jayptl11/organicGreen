@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { requireAdmin } from "./auth";
 import { listAIPostRuns } from "./ai-post-store";
-import { listUnanswered } from "./ai-store";
+import { countUnanswered } from "./ai-store";
 import { localCommunityCounts } from "./community-local";
 import { demoLeads, demoListProducts } from "./local-store";
 import { demoWebsiteArticles } from "./website-article-local";
@@ -20,7 +20,7 @@ export type AdminDashboardCounts = {
 export const readAdminCounts = cache(async function readAdminCounts(admin?: Awaited<ReturnType<typeof requireAdmin>>): Promise<AdminDashboardCounts> {
   const session = admin ?? await requireAdmin();
   const aiCounts = Promise.all([
-    listUnanswered().then((rows) => rows.length).catch(() => 0),
+    countUnanswered().catch(() => 0),
     listAIPostRuns().then((rows) => rows.filter((run) => run.state === "error").length).catch(() => 0),
   ]);
 

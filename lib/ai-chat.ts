@@ -6,7 +6,7 @@ import { chatPublicSources, publicContactAnswer, publicInstallAnswer } from "./a
 import { aiSearchTokens, chatKey, chatQuestion, feedFor, normalizeChatGreeting, overview } from "./ai-chat-query";
 import { findAIDocumentExcerpts } from "./ai-documents";
 import { resolveChatConversation, type ChatConversation } from "./ai-chat-conversation";
-import { askChatField, feedAnswer, productLink } from "./ai-chat-feed";
+import { askChatField, feedAnswer, productLink, stageChoices } from "./ai-chat-feed";
 
 export const vetTopic = /\b(benh|trieu chung|tieu chay|sot|bo an|viem|dich ta|thuoc thu y|khang sinh|tiem|vac xin|vaccine|dieu tri|chua tri)\b/;
 const tokens = (text: string) => new Set(aiSearchTokens(text));
@@ -52,7 +52,7 @@ function consultationRequest(question: string, key: string) {
   if (/^\[số điện thoại\][.!?]*$/u.test(question) ||
     /\b(?:goi lai|lien he lai|tu van truc tiep|de lai (?:so dien thoai|thong tin)|gui yeu cau tu van|(?:mo|gui|xin) (?:cai )?form(?: tu van)?)\b/.test(key) ||
     /^(?:(?:em|minh|toi|anh|chi) )?(?:muon |can |xin )?(?:(?:nhan )?tu van|form tu van)(?: giup(?: em|minh|toi)?| a| nhe| nha)?$/.test(key)) {
-    return "Bạn bấm Để lại thông tin và điền họ tên, số điện thoại trong form. Đội tư vấn sẽ gọi lại cho bạn.";
+    return "Bạn bấm Để lại thông tin và điền số điện thoại trong form. Đội tư vấn sẽ gọi lại cho bạn.";
   }
   if (/\b(?:muon mua|can mua|dat mua|muon dat hang|dat \d+ bao)\b/.test(key) &&
     !/\b(?:o dau|tai dau|nhu the nao|the nao|bao nhieu|co the|khong|nhung)\b/.test(key)) {
@@ -68,28 +68,57 @@ function catalogueAnswer(items: Product[], includeStage = false): ChatReply {
   const stage = includeStage && first.stage && !chatKey(first.name).includes(chatKey(first.stage)) ? ` Giai đoạn: ${first.stage}.` : "";
   const answer = matches.length === 1 ? `${first.code} là ${first.name.charAt(0).toLocaleLowerCase("vi") + first.name.slice(1)}.${stage}`
     : `Mình tìm thấy các mã sau:\n${descriptions}${remaining}\nBạn muốn hỏi mã nào?`;
-  return { answer, sources: matches.map(productLink), needsContact: false };
+  return { answer, sources: matches.map(item=>productLink(item)), needsContact: false };
 }
 
 type ChatSearch = {
   direct: ChatReply | null;
   faq?: FAQ;
+  callback?: boolean;
+  options?:string[];
   hints: ReturnType<typeof chatQuestion>;
   missingFeed?: string;
   resources: ChatResource[];
   conversation?: ChatConversation;
 };
 
-export async function chatSources(question: string, previous: string[], conversation?: ChatConversation, recentQuestion?: string, items: FAQ[] = []): Promise<ChatSearch> {
+export async function chatSources(question: string, previous: string[], conversation?: ChatConversation, recentQuestion?: string, items: FAQ[] = [], pageProductSlug?: string): Promise<ChatSearch> {
   const products = (await listProducts()).filter((item) => item.status === "published" && !item.deleted_at);
-  const resolved = resolveChatConversation(question, chatQuestion(question, previous, products), conversation, products);
+  const page = products.find(p => p.slug === pageProductSlug);
+  const typed = chatQuestion(question, previous, products);
+  const pointer = /\b(loai|cai|bao|san pham|ma|cam|hang) nay\b/.test(typed.key);
+  const pageQuestion = !!pageProductSlug && (!typed.codes.length || typed.follows) && (pointer ||
+    (!typed.names.length && /^(?:xin |cho (?:toi |minh )?)?(?:bao gia|gia bao nhieu|gia|con hang|mua o dau|so sanh)(?: a| nhe)?$/.test(typed.key)));
+  if (pageQuestion && !page) return {direct:{answer:"Sản phẩm này không còn trong danh mục công khai. Bạn muốn xem mã nào khác?",sources:[],needsContact:false},hints:typed,resources:[],conversation:{pending:"code"}};
+  if (pageQuestion && page) question = page.code + " " + question;
+  const comparing = conversation?.compareWith;
+  if(comparing && typed.codes.length===1 && typed.intent==="product" && chatKey(typed.codes[0].code)===typed.key){
+    const existing=products.find(p=>p.code===comparing);
+    if(existing && existing.code!==typed.codes[0].code) question="So sánh "+existing.code+" và "+typed.codes[0].code;
+  }
+  const resolved = resolveChatConversation(question, pageQuestion || comparing ? chatQuestion(question, [], products) : typed, conversation, products);
   const { state, isList, select, needsReference, missingReference, overviewCode, excluded } = resolved;
   let { hints } = resolved;
+  delete state.compareWith;
   const lastKey = chatKey(recentQuestion ?? "");
   const keepsSupportTopic = recentQuestion && hints.intent === "product" && !hints.codes.length && !hints.species &&
     !isList && !select && /^(?:the|vay|roi|con|neu)\b|\b(?:do|viec nay|truong hop nay)\b/.test(hints.key);
   if (keepsSupportTopic) {
     hints = { ...hints, follows: true, context: `${hints.normalized}\n${recentQuestion.slice(0, 450)}` };
+  }
+  if (/\bso sanh\b/.test(hints.key) && !/\b(gia|lieu|thuoc)\b/.test(typed.key) && !vetTopic.test(typed.key)) {
+    const matches = [...hints.codes].sort((a,b)=>hints.key.indexOf(chatKey(a.code))-hints.key.indexOf(chatKey(b.code)));
+    hints.codes=matches;
+    const pair = matches.length === 2 ? matches : [];
+    const base = matches.length === 1 ? matches[0] : undefined;
+    if (pair.length) {
+      const lines = pair.map(p => [p.code, p.animal ? animals[p.animal] : "Chưa rõ vật nuôi", p.stage || "Chưa ghi giai đoạn",p.name].join(" · "));
+      return {direct:{answer: "So sánh theo nhãn sản phẩm:\n\n"+lines.join("\n\n"),sources:pair.map(item=>productLink(item)),needsContact:false},
+        conversation:{offered:pair.map(p=>p.code),pending:"code"},hints,resources:[]};
+    }
+    const others = base ? products.filter(p=>p.category===base.category && p.animal===base.animal && p.code!==base.code).slice(0,3) : [];
+    return {direct:{answer:base ? "Bạn muốn so sánh "+base.code+" với mã nào?" : "Bạn muốn so sánh hai mã nào?",sources:[],needsContact:false},
+      options:others.map(p=>"So sánh "+base!.code+" và "+p.code), conversation:{...state,compareWith:base?.code,pending:"code"},hints,resources:[]};
   }
   const summary = overview(products);
   const missingAnimal = hints.codes.length ? undefined : hints.missingAnimal ??
@@ -110,7 +139,7 @@ export async function chatSources(question: string, previous: string[], conversa
   const request = consultationRequest(question, hints.key);
   if (request && !missingFeed && (hints.intent !== "price" || /\b(?:goi lai|lien he lai)\b/.test(hints.key))) {
     const product = products.find(item => item.code === state.code);
-    return { direct: { answer: request, sources: [], needsContact: false },
+    return { callback:true, direct: { answer: request, sources: [], needsContact: false },
       hints: !hints.codes.length && product ? { ...hints, codes: [product] } : hints,
       conversation: state, resources: [] };
   }
@@ -141,7 +170,7 @@ export async function chatSources(question: string, previous: string[], conversa
   if (!hints.documentRequest && missingFeed) return early({ answer: missingFeed, sources: [], needsContact: true });
   if (hints.intent === "product" && (isList || select)) {
     const answer = feedAnswer(state, products, Boolean(isList), excluded);
-    if (answer) return early(answer);
+    if (answer) return {...early(answer),options:stageChoices(state,products)};
   }
   if (hints.intent === "product" && !hints.documentRequest && (hints.directCodes.length || overviewCode)) {
     const codes = overviewCode ? hints.codes : hints.directCodes;

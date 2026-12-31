@@ -7,7 +7,8 @@ import { isOpenRouter, supportsVideoInput } from "./ai-connections";
 
 export type AIMedia = { mime: string; data: Buffer };
 type Provider = Pick<AIConfiguration, "provider" | "model" | "base_url">;
-type AIRequest = { system: string; messages: ChatMessage[]; media?: AIMedia[]; maxTokens?: number; timeout?: number; jsonSchema?: object };
+export type AIUsage = { prompt_tokens?:number;completion_tokens?:number;cost?:number;input_tokens?:number;output_tokens?:number;promptTokenCount?:number;candidatesTokenCount?:number;thoughtsTokenCount?:number };
+type AIRequest = { onUsage?:(usage?:AIUsage)=>void; system: string; messages: ChatMessage[]; media?: AIMedia[]; maxTokens?: number; timeout?: number; jsonSchema?: object };
 const gemini = "https://generativelanguage.googleapis.com";
 
 export class AIProviderError extends Error {
@@ -136,7 +137,8 @@ async function askGemini(model: string, key: string, input: AIRequest, signal: A
       })), generationConfig: { maxOutputTokens: input.maxTokens ?? 600,
         ...(input.jsonSchema ? { responseMimeType: "application/json", responseJsonSchema: input.jsonSchema } : {}) } }),
     });
-    const result = await response.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+    const result = await response.json() as { usageMetadata?: AIUsage; candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+    input.onUsage?.(result.usageMetadata);
     return result.candidates?.[0]?.content?.parts?.filter((part) => !part.thought).map((part) => part.text || "").join("\n").trim() || "";
   } finally {
     await Promise.allSettled(uploaded.map((file) => fetch(`${gemini}/v1beta/${file.name}`, {
@@ -159,7 +161,8 @@ export async function askAI(config: Provider, key: string, input: AIRequest) {
       body: JSON.stringify({ model: config.model, system: input.system, max_tokens: input.maxTokens ?? 600, messages,
         ...(input.jsonSchema ? { output_config: { format: { type: "json_schema", schema: input.jsonSchema } } } : {}) }),
     });
-    const result = await response.json() as { content?: { type: string; text?: string }[] };
+    const result = await response.json() as { usage?:AIUsage; content?: { type: string; text?: string }[] };
+    input.onUsage?.(result.usage);
     text = result.content?.filter((part) => part.type === "text").map((part) => part.text || "").join("\n").trim() || "";
   } else {
     const media = (input.media ?? []).map((item) => {
@@ -178,7 +181,8 @@ export async function askAI(config: Provider, key: string, input: AIRequest) {
     const result = (config.provider === "compatible" ? await callCompatibleAI(config.base_url, key, signal, body) :
       await (await checkedFetch(endpoint, { method: "POST", signal,
         headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(body) })).json()) as
-      { choices?: { message?: { content?: string } }[] };
+      { usage?:AIUsage; choices?: { message?: { content?: string } }[] };
+    input.onUsage?.(result.usage);
     text = typeof result.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content.trim() : "";
   }
   if (!text) throw new AIProviderError(502, "AI_EMPTY_RESPONSE");

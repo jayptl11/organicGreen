@@ -25,18 +25,18 @@ vi.mock("@/lib/ai-store", () => ({
 }));
 vi.mock("@/lib/ai-provider", async (original) => ({ ...await original<typeof import("@/lib/ai-provider")>(), askAI: vi.fn() }));
 
-type ResponseBody = { summary?:string; consultationProduct?:{code:string}; answer?: string; error?: string; proof?: string; conversation?: string; contextReset?: boolean; needsContact?: boolean;
+type ResponseBody = { actions?:{type:string;label?:string}[]; summary?:string; consultationProduct?:{code:string}; answer?: string; error?: string; proof?: string; conversation?: string; contextReset?: boolean; needsContact?: boolean;
   sources?: { href?: string }[] };
 
 function visitor() {
   let session: string | undefined;
   let context: string | undefined;
   const history: { role: "user" | "assistant"; content: string; proof?: string }[] = [];
-  const send = async (content: string, options: { token?: string; newContext?: boolean; cookie?: string; submitted?: boolean; withHistory?: boolean } = {}) => {
+  const send = async (content: string, options: { pageProductSlug?:string; token?: string; newContext?: boolean; cookie?: string; submitted?: boolean; withHistory?: boolean } = {}) => {
     const cookie = options.cookie ?? session;
     const response = await POST(new Request("https://og.example.invalid/api/chat", { method: "POST",
       headers: { "Content-Type": "application/json", ...(cookie ? { cookie: `og_ai_session=${cookie}` } : {}) },
-      body: JSON.stringify({ submitted:options.submitted, messages: [...(options.withHistory ? history.slice(-10) : []), { role: "user", content }],
+      body: JSON.stringify({ submitted:options.submitted, pageProductSlug:options.pageProductSlug, messages: [...(options.withHistory ? history.slice(-10) : []), { role: "user", content }],
         conversation: options.newContext ? undefined : options.token ?? context }) }));
     session = response.headers.get("set-cookie")?.match(/og_ai_session=([^;]+)/)?.[1] ?? cookie;
     const body = await response.json() as ResponseBody;
@@ -61,6 +61,28 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 
 describe("Organic Green conversations", () => {
+  it("checks the current product on the server and lets explicit codes win",async()=>{
+    const {send}=visitor();
+    await send("1101S");
+    const page={pageProductSlug:"win-54"};
+    const result=await send("Bao này giá bao nhiêu?",page);
+    expect(result.consultationProduct?.code).toBe("WIN54");
+    expect(result.actions).toContainEqual({type:"REQUEST_CALLBACK"});
+    expect((await send("Giá 1101S",page)).consultationProduct?.code).toBe("1101S");
+    expect((await send("bao này giá bao nhiêu",{pageProductSlug:"da-an"})).answer).toContain("không còn");
+    expect((await send("bao này giá bao nhiêu",{pageProductSlug:"/abc"})).status).toBe(400);
+  });
+  it("compares only public labels and follows the displayed order",async()=>{
+    const {send}=visitor();
+    const first=await send("So sánh WIN54");
+    expect(first.actions?.some(a=>a.label?.includes("So sánh WIN54"))).toBe(true);
+    const result=await send("So sánh WIN54 và 1101S");
+    expect(result.answer).toContain("Tập ăn");
+    expect(result.sources).toHaveLength(2);
+    const second=await send("Loại thứ hai giá bao nhiêu?");
+    expect(second.consultationProduct?.code).toBe(result.state?.offered?.[1]);
+    expect(askAI).not.toHaveBeenCalled();
+  });
   it("prefers a matching FAQ to a provider call and avoids asking twice",async()=>{
     guide={...defaultGuide,invitation:"Chọn form để nhận báo giá nhé.",items:[{
       question:"Giá cám bao nhiêu?",answer:"Giá tùy khu vực.",aliases:"",enabled:true

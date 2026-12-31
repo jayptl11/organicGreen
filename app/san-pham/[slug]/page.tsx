@@ -73,7 +73,7 @@ export default async function ProductPage({ params }: Props) {
         ) : (
           <figure className="packshot">{packVisual}</figure>
         )}
-        <section className="product-copy">
+        <section className="product-copy" data-chat-code={product.code} data-chat-slug={product.slug}>
           <div className="og-product-meta-tags">
             <span className="tag">{categories[product.category].name}</span>
             <span className="tag og-product-code-tag">Mã: {product.code}</span>

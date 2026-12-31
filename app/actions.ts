@@ -1,5 +1,6 @@
 "use server";
 import { headers } from "next/headers";
+import { background,track } from "@/lib/chat-insights";
 import { chatHistoryOwner, readChatSession } from "@/lib/chat-history-data";
 
 import { productSaveReturnUrl } from "@/lib/admin-list-links";
@@ -24,10 +25,13 @@ import { normalizeProductImageView, productImageLimit, productImages, productIma
 export type ActionResult = { error?: string; success?: boolean; message?: string };
 
 export async function requestConsultation(_state: ActionResult, form: FormData): Promise<ActionResult> {
-  const name = field(form, "name");
+  const fromChat = field(form,"from_chat")==="1";
+  const name = field(form, "name") || (fromChat ? "Khách chưa cung cấp tên" : "");
   const phone = registrationPhone(field(form, "phone"));
   const label = field(form, "product_label");
-  const message = field(form, "message");
+  const area=fromChat?field(form,"area"):"";
+  if(area.length>100)return {error:"Khu vực tối đa 100 ký tự."};
+  const message = [area && "Khu vực: "+area,field(form,"message")].filter(Boolean).join("\n");
   const slug = field(form, "product_slug");
   const submission = field(form, "submission");
   if (field(form, "company_site") || !uuid.test(submission)) return { error: "Vui lòng tải lại trang và thử lại." };
@@ -37,7 +41,7 @@ export async function requestConsultation(_state: ActionResult, form: FormData):
   try {
     if (!await acceptPublicForm("consultation")) return { error: "Bạn đã gửi nhiều yêu cầu. Vui lòng thử lại sau ít phút." };
     const product = slug ? await publishedProduct(slug) : null;
-    const fromChat = field(form,"from_chat")==="1";
+    if (fromChat && slug && !product) return {error:"Sản phẩm không còn hiển thị. Bạn có thể bỏ chọn mã để gửi yêu cầu."};
     const thread = field(form,"chat_session_id");
     const owner = fromChat && uuid.test(thread) ? await chatHistoryOwner(new Request("https://chat.local/", {headers:await headers()})) : null;
     const linked = owner ? await readChatSession(owner,thread).catch(()=>null) : null;
@@ -48,6 +52,8 @@ export async function requestConsultation(_state: ActionResult, form: FormData):
     };
     const created = await addLead(leadInput, submission);
     if (created) {
+      const visit=field(form,"visit");
+      if(fromChat&&uuid.test(visit))background(()=>track("submit",visit,{codes:product?[product.code]:[]},submission));
       const createdAt = new Date().toISOString();
       after(async () => { await notifyLeadByEmail(leadInput, createdAt); });
     }

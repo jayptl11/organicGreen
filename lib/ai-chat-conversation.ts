@@ -5,6 +5,8 @@ type Question = ReturnType<typeof chatQuestion>;
 export type ChatField = "animal" | "age" | "weight" | "stage" | "weaning" | "code";
 export type ChatConversation = {
   contact?: "declined" | "submitted" | "invited";
+  compareWith?:string;
+  misses?: number;
   herd?: number;
   interest?: string;
   area?: string;

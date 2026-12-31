@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { ArrowUp, MessageCircle, Phone, X } from "lucide-react";
+import { ArrowUp, Maximize2, Minimize2, MessageCircle, Phone, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AISupportChat } from "./ai-support-chat";
 import type { ChatPhone } from "@/lib/ai-config";
@@ -15,6 +15,7 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
   const pathname = usePathname();
   const phoneHref = phones[0]?.href;
   const publicPage = !pathname.startsWith("/quan-tri");
+  const [large,setLarge]=useState(false);
   const [open, setOpen] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -125,9 +126,10 @@ export function FloatingContact({ phones, zalo, messenger, chatEnabled, publicCo
       <ArrowUp size={20} aria-hidden="true" />
     </button>}
 
-    {chatEnabled && <section ref={panel} id="floating-support-chat" className="floating-chat-panel" role="dialog" aria-labelledby="floating-chat-title" hidden={!open}>
+    {chatEnabled && <section ref={panel} id="floating-support-chat" className="floating-chat-panel" data-large={large} role="dialog" aria-labelledby="floating-chat-title" hidden={!open}>
       <div className="floating-chat-header">
-        <div className="chat-identity"><img src="/assets/home/nt-vina-outro.webp" width={38} height={26} alt="" /><div><strong id="floating-chat-title">{chatName || "Trợ lý Organic Green"}</strong><small>Trực tuyến</small></div></div>
+        <div className="chat-identity"><img src="/assets/home/nt-vina-outro.webp" width={38} height={26} alt="" /><div><strong id="floating-chat-title">{chatName && chatName!=="Trợ lý Organic Green"?chatName:"Trợ lý AI Nam Thành"}</strong><small>Hỗ trợ tự động</small></div></div>
+        <button type="button" className="floating-contact-close chat-enlarge" aria-label={large?"Thu nhỏ chat":"Mở rộng chat"} onClick={()=>setLarge(!large)}>{large?<Minimize2 size={18}/>:<Maximize2 size={18}/>}</button>
         <button ref={closeButton} type="button" className="floating-contact-close" aria-label="Đóng khung chat" onClick={() => closeChat()}>
           <X size={19} aria-hidden="true" />
         </button>

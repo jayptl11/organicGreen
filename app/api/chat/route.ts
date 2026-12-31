@@ -1,3 +1,6 @@
+import { background, track, measureModel } from "@/lib/chat-insights";
+import { isOpenRouter } from "@/lib/ai-connections";
+import { answerActions } from "@/lib/chat-actions";
 import { adminSession } from "@/lib/auth";
 import { recordChatEvent } from "@/lib/chat-metrics";
 import { defaultGuide, contactPreference, keyOf } from "@/lib/chat-guide";
@@ -88,11 +91,20 @@ export async function POST(request: Request) {
       });
     return response;
   };
+  let choices: string[] | undefined;
+  let intent = "";
+  let askedCodes:string[]=[];
+  let invitedThisTurn = false;
   const reply = async (message: ChatReply, consultationProduct?: ChatConsultationProduct) => {
     const { sources } = message;
     const needsContact =
-      message.needsContact && conversation?.contact !== "declined" && conversation?.contact !== "submitted";
-    const answer = message.answer.trim().slice(0, 1800);
+      (message.needsContact || invitedThisTurn) && conversation?.contact !== "declined" && conversation?.contact !== "submitted";
+    if(conversation) conversation.misses = missed ? Math.min(2,(conversation.misses??0)+1) : 0;
+    const actions = answerActions({role:"assistant",content:message.answer,needsContact,sources},
+      conversation?.contact==="declined" || conversation?.contact==="submitted",
+      choices ?? (conversation?.pending==="animal" && !missed ? ["Lợn","Gà","Vịt"] : undefined));
+    const answer = (conversation?.misses===2 && needsContact && !invitedThisTurn ?
+      "Mình vẫn chưa giải đáp đúng điều bạn cần. Bạn có thể nhờ đội tư vấn gọi lại hoặc nhắn trực tiếp." : message.answer).trim().slice(0, 1800);
     const state = conversation;
     if (state?.code && consultationProduct?.code === state.code) state.productSlug = consultationProduct.slug;
     if (state?.productSlug && state.code && !consultationProduct)
@@ -110,13 +122,18 @@ export async function POST(request: Request) {
       .join("\n");
     const eventId = preview ? undefined : requestId;
     if (!preview) await recordChatEvent(token, kind, requestId, missed).catch(() => log("metrics_failed"));
+    if (!preview && input.visit) {
+      const codes = askedCodes;
+      const ms=Date.now()-started;
+      background(()=>track("ask",input.visit,{intent:intent||kind,ms,codes},requestId));
+    }
     const threadId = owner
       ? await saveChatTurn(owner, input.threadId, {
           question,
           context: conversation,
           reply: {
             role: "assistant",
-            content: answer,
+            content: answer, actions,
             sources,
             needsContact,
             via,
@@ -130,7 +147,7 @@ export async function POST(request: Request) {
         })
       : undefined;
     return json({
-      answer,
+      answer, actions, ...(input.faqDraft && {verified:!missed && !needsContact && !invitedThisTurn && !answer.endsWith('?') && sources.length>0}),
       sources,
       needsContact,
       consultationProduct,
@@ -148,7 +165,8 @@ export async function POST(request: Request) {
     missed = true;
     via = "Chưa trả lời";
     if (preview) return;
-    const cleaned = maskChatIdentifiers(question).replace(/\s+/gu, " ").trim().slice(0, 300);
+    const withCode=askedCodes.length===1&&!keyOf(question).includes(keyOf(askedCodes[0])) ? askedCodes[0]+" · "+question:question;
+    const cleaned = maskChatIdentifiers(withCode).replace(/\s+/gu, " ").trim().slice(0, 300);
     if (cleaned) await recordUnanswered(cleaned, reason).catch(() => log("unanswered_write_failed"));
   };
 
@@ -198,6 +216,7 @@ export async function POST(request: Request) {
         /để lại thông tin/i.test(answer)
       )
         return answer;
+      invitedThisTurn = true;
       conversation = { ...conversation, contact: "invited" };
       return [answer, guide.invitation].filter(Boolean).join("\n\n");
     }
@@ -240,7 +259,9 @@ export async function POST(request: Request) {
             .slice(0, -1)
             .filter(({ role }) => role === "user")
             .map(({ content }) => maskChatIdentifiers(content));
-    const result = await chatSources(safeQuestion, earlier, conversation, recentQuestion, guide.items);
+    const result = await chatSources(safeQuestion, earlier, conversation, recentQuestion, guide.items,input.pageProductSlug);
+    choices = result.options;
+    askedCodes=["product","price","directions"].includes(result.hints.intent)?result.hints.codes.map(p=>p.code):[];
     const { direct, hints, missingFeed, resources } = result;
     const previous = conversation;
     conversation = { ...(result.conversation ?? conversation), contact };
@@ -258,6 +279,7 @@ export async function POST(request: Request) {
       : hints.intent === "catalogue" || hints.names.length || code || direct?.sources.some((s) => s.product)
         ? "product"
         : "other";
+    intent = dealer ? "dealer" : wantsQuote ? "price" : /\b(mua|dat hang|dat mua)\b/.test(keyText) ? "buy" : kind;
     if (dealer) conversation = { contact, interest: "Đăng ký đại lý" };
     else if (wantsQuote) conversation.interest = "Báo giá";
     else if (/\b(dat hang|mua|dat mua)\b/.test(keyText)) conversation.interest = "Đặt mua";
@@ -271,7 +293,7 @@ export async function POST(request: Request) {
         conversation.awaitingArea = true;
       }
       const answer = wantsQuote || dealer || explicit ? invite(faq.answer, explicit) : faq.answer;
-      if (/để lại thông tin|điền form/i.test(faq.answer)) conversation.contact = "invited";
+      if (/để lại thông tin|điền form|nhờ gọi lại/i.test(faq.answer) && !declined) {conversation.contact = "invited"; invitedThisTurn=true;}
       return reply({ answer, sources: [], needsContact: false }, dealer ? undefined : product);
     }
     if (
@@ -321,7 +343,8 @@ export async function POST(request: Request) {
         : direct.sources.length
           ? "Thông tin website"
           : "Hội thoại";
-      if (/bấm Để lại thông tin/i.test(direct.answer)) {
+      if (result.callback || /bấm Để lại thông tin/i.test(direct.answer)) {
+        invitedThisTurn = !declined;
         const answer =
           contact === "submitted"
             ? "Bạn đã gửi yêu cầu tư vấn rồi. Đội tư vấn sẽ liên hệ theo thông tin bạn đã gửi."
@@ -417,9 +440,10 @@ export async function POST(request: Request) {
         ". DỮ LIỆU: " +
         JSON.stringify(resources),
     };
-    const readReply = async (input: Parameters<typeof askAI>[2]) => {
+    const readReply = async (requestInput: Parameters<typeof askAI>[2]) => {
       try {
-        return parseModelReply(await askAI(settings, key, input));
+        return parseModelReply(await measureModel(isOpenRouter(settings)?"openrouter":settings.provider,settings.model,input.faqDraft?"faq":preview?"preview":"guest",
+          onUsage=>askAI(settings,key,{...requestInput,onUsage})));
       } catch (error) {
         if (error instanceof AIProviderError && error.message === "AI_EMPTY_RESPONSE") return null;
         throw error;

@@ -51,13 +51,32 @@ export function ChatGuidePanel({
       if (settingsOnly) return;
       const text = sessionStorage.getItem("og-new-faq");
       if (text) {
-        setDraft({ ...empty, question: text });
+        setDraft({ ...empty, question: text,enabled:false });
         sessionStorage.removeItem("og-new-faq");
         question.current?.focus();
       }
     } catch {}
   }, []);
+  const [basis,setBasis]=useState("");
+  async function suggest(){
+    const value=draft.question.trim();
+    if(!value||busy)return;
+    if(draft.answer && !confirm("Thay câu trả lời đang soạn bằng đề xuất mới?"))return;
+    setBusy(true);setError("");setBasis("");
+    try{
+      const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+        preview:true,faqDraft:true,messages:[{role:"user",content:value}]
+      })});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error||"Chưa thể đề xuất câu trả lời.");
+      if(!result.verified)throw new Error("Chưa đủ nguồn xác nhận. Hãy bổ sung tài liệu hoặc tự soạn câu trả lời.");
+      setBasis("Nguồn đối chiếu · "+result.sources.map((s:{title:string})=>s.title).join(" · "));
+      setDraft(prev=>prev.question.trim()===value?{...prev,answer:result.answer,enabled:false}:prev);
+    }catch(e){setError(e instanceof Error?e.message:"Không kết nối được.");}
+    finally{setBusy(false)}
+  }
   function reset() {
+    setBasis("");
     setDraft(empty);
     setEditing(-1);
   }
@@ -169,9 +188,12 @@ export function ChatGuidePanel({
               Trợ lý dùng nguyên văn câu trả lời khi nhận diện đúng câu hỏi. Chỉ nhập thông tin được phép công khai. Lời
               mời tư vấn được thêm tự động khi phù hợp.
             </p>
+            {editing<0 && <div className="form-actions"><button type="button" className="button outline" disabled={busy||!draft.question.trim()} onClick={suggest}>Đề xuất câu trả lời bằng AI</button>
+              {basis && <p role="status">{basis}</p>}</div>}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if(busy)return;
                 const items = guide.items.slice();
                 items[editing < 0 ? items.length : editing] = {
                   ...draft,
@@ -185,9 +207,11 @@ export function ChatGuidePanel({
                 });
               }}
             >
+              {!draft.enabled && <p className="dim">Bản nháp đang tắt. Kiểm tra nội dung, lưu rồi bật trong danh sách khi đã duyệt.</p>}
               <label className="field">
                 Câu hỏi
                 <input
+                  disabled={busy}
                   ref={question}
                   required
                   maxLength={500}
@@ -213,7 +237,8 @@ export function ChatGuidePanel({
                     required
                     rows={4}
                     maxLength={1200}
-                    value={draft.answer}
+                    disabled={busy}
+                  value={draft.answer}
                     onChange={(e) => setDraft({ ...draft, answer: e.target.value })}
                   />
                 </label>
