@@ -199,13 +199,39 @@ describe("daily Community publication", () => {
     expect(askAI).toHaveBeenCalledTimes(2);
   });
 
-  it("does not spend a rewrite on an initial provider or JSON failure", async () => {
+  it("does not spend a rewrite on an initial provider failure", async () => {
     fixture();
-    vi.mocked(askAI).mockRejectedValueOnce(new Error("provider")).mockResolvedValueOnce("{");
+    vi.mocked(askAI).mockRejectedValueOnce(new Error("provider"));
     await expect(runAIPost(job.run_date, true)).resolves.toBe("error");
     expect(askAI).toHaveBeenCalledTimes(1);
+    expect(finishAIPostRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['{"title":"Bài viết', "chưa kết thúc"],
+    [JSON.stringify({ ...modelReply, imagePrompt: null }), "mô tả ảnh"],
+    [JSON.stringify({ ...modelReply, evidence: Array(5).fill(modelReply.evidence[0]) }), "Quá nhiều trích dẫn"],
+  ])("repairs malformed drafts once before generating one image: %s", async (raw, reason) => {
+    fixture();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ result: { image: (await photo()).toString("base64") } })));
+    vi.mocked(askAI).mockResolvedValueOnce(raw);
+    await expect(runAIPost(job.run_date, true)).resolves.toBe("published");
+    expect(askAI).toHaveBeenCalledTimes(2);
+    const repair = vi.mocked(askAI).mock.calls[1][2];
+    expect(JSON.parse(repair.messages[0].content).repair.reason).toContain(reason);
+    expect(uploadGeneratedCommunityImage).toHaveBeenCalledTimes(1);
+    expect(finishAIPostRun).toHaveBeenCalledTimes(1);
+  });
+
+  it("records both format errors without exposing the raw response or publishing", async () => {
+    fixture();
+    vi.mocked(askAI).mockResolvedValueOnce("private text").mockResolvedValueOnce("null");
     await expect(runAIPost(job.run_date, true)).resolves.toBe("error");
     expect(askAI).toHaveBeenCalledTimes(2);
+    const message = vi.mocked(updateAIPostRun).mock.calls.at(-1)?.[1].error;
+    expect(message).toMatch(/Bản đầu: .*JSON.*\nLần viết lại: .*tiêu đề/);
+    expect(message).not.toContain("private text");
+    expect(uploadGeneratedCommunityImage).not.toHaveBeenCalled();
     expect(finishAIPostRun).not.toHaveBeenCalled();
   });
 
