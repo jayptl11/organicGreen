@@ -216,7 +216,7 @@ export function ChatGuidePanel({
                   required
                   maxLength={500}
                   value={draft.question}
-                  onChange={(e) => setDraft({ ...draft, question: e.target.value })}
+                  onChange={(e) => {setBasis("");setDraft({ ...draft, question: e.target.value })}}
                 />
               </label>
               <label className="field">
@@ -400,7 +400,7 @@ export function ChatGuidePanel({
                     onClick={() => {
                       if (!confirmDiscard()) return;
                       setEditing(index);
-                      setDraft(item);
+                      setBasis("");setDraft(item);
                       question.current?.focus();
                     }}
                   >

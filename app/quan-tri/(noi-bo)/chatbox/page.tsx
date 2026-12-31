@@ -123,7 +123,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
           initial={settings?.chat_guide}
         />
       ) : (
-        <> <ChatReport days={days} tab={tab}/> {!tab && <Overview/>} </>
+        <> <ChatReport days={days} tab={tab} filter={param(query,"loc").trim().slice(0,80)}/> {!tab && <Overview/>} </>
       )}
     </div>
   );

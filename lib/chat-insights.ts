@@ -164,6 +164,13 @@ export function summarize(rows: Row[], leads: Map<string, string>) {
   const products = new Map<string, { ask: number; view: number; form: number; submit: number }>();
   const intents = new Map<string, number>();
   const formIntents = new Map<string, number>();
+  const byIntent = new Map<string, Set<string>>();
+  const byProduct = new Map<string, Set<string>>();
+  const converted = new Map<string, Set<string>>();
+  function include(target: Map<string, Set<string>>, group: string, visit: string) {
+    if (!target.has(group)) target.set(group, new Set());
+    target.get(group)!.add(visit);
+  }
   const clicks = { zalo: 0, messenger: 0, phone: 0 };
   const models = new Map<
     string,
@@ -221,6 +228,7 @@ export function summarize(rows: Row[], leads: Map<string, string>) {
     }
     if (kind !== "view") stages[kind].add(visit);
     if (kind === "form" && info.intent) formIntents.set(info.intent, (formIntents.get(info.intent) ?? 0) + 1);
+    if (kind === "ask" || (kind === "form" && info.intent)) include(byIntent, info.intent || "other", visit);
     if (kind === "ask") {
       asks++;
       ms += info.ms ?? 0;
@@ -235,11 +243,34 @@ export function summarize(rows: Row[], leads: Map<string, string>) {
     }
     for (const code of new Set(info.codes)) {
       const p = products.get(code) ?? { ask: 0, view: 0, form: 0, submit: 0 };
+      include(byProduct, code, visit);
+      if (kind === "submit") include(converted, code, visit);
       p[kind]++;
       products.set(code, p);
     }
   }
-  return { opens: visits.size, stages, clicks, products, intents, formIntents, models, asks, ms };
+  const intentConversions = Array.from(byIntent, ([key, v]) => ({
+    key,
+    total: v.size,
+    sent: [...v].filter((id) => stages.submit.has(id)).length,
+  }));
+  const productConversions = new Map(
+    Array.from(byProduct, ([code, v]) => [code, { total: v.size, sent: converted.get(code)?.size ?? 0 }]),
+  );
+  return {
+    opens: visits.size,
+    stages,
+    clicks,
+    products,
+    intents,
+    formIntents,
+    models,
+    asks,
+    ms,
+    intentConversions,
+    productConversions,
+    abandoned: [...stages.form].filter((id) => !stages.submit.has(id)).length,
+  };
 }
 export async function insights(days: number) {
   const since = new Date(

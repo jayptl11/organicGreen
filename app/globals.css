@@ -1949,3 +1949,13 @@ body:has(.admin-shell) > #noi-dung { display: flex; flex-direction: column; min-
 }
 
 .chat-item .chat-reason {color:#225b3e;font-weight:650;margin-top:5px;}
+
+.chat-extra summary {cursor:pointer;display:list-item;color:#235b3d;font-weight:650;font-size:.9rem;padding:10px 0;}
+.chat-extra label+label {margin-top:10px}
+.ai-chat-consult-fields .chat-extra {background:none;border:0;padding:0}
+.ai-chat-consult-actions {position:sticky;bottom:0;z-index:1;padding-top:6px;background:white}
+.ai-chat-consult-view {scroll-padding-bottom:92px}
+@media(max-height:500px){.ai-chat-consult-actions {position:static}}
+
+.ai-chat-consult-product {display:flex;align-items:center;flex-wrap:wrap;gap:6px;justify-content:space-between}
+.ai-chat-consult-product select {max-width:100%;min-height:42px;border-radius:10px;border:1px solid #c2d3be;background:white;color:#17472b;font:600 .94rem var(--sans);padding-inline:7px;}

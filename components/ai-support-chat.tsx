@@ -23,6 +23,9 @@ type ConsultationDraft = {
   edited?: boolean;
   submission: string;
   product?: ChatConsultationProduct;
+  choices?: ChatConsultationProduct[];
+  initialCode?: string;
+  initialSummary?: string;
   message: string;
 };
 
@@ -39,6 +42,7 @@ function ChatConsultation({
 }) {
   const [result, action, pending] = useActionState(requestConsultation, {});
   const { name = "", phone = "", message } = draft;
+  const [openDetails, setOpenDetails] = useState(Boolean(draft.area || draft.name));
 
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -86,27 +90,40 @@ function ChatConsultation({
       <input type="hidden" name="from_chat" value="1" />
       <input type="hidden" name="chat_session_id" value={draft.thread || ""} />
       <input type="hidden" name="submission" value={draft.submission} />
-      {draft.product && (
-        <>
-          <input type="hidden" name="product_slug" value={draft.product.slug} />
-          <div className="ai-chat-consult-product">
-            Sản phẩm quan tâm <strong>{draft.product.code}</strong>{" "}
-            <button
-              type="button"
-              className="ai-chat-restart"
-              onClick={() =>
-                onChange({
-                  ...draft,
-                  product: undefined,
-                  message: message.replace(/^Sản phẩm:.*$/gm, "").trim(),
-                  edited: true,
-                })
-              }
-            >
-              Bỏ chọn
-            </button>
-          </div>
-        </>
+      {!!draft.choices?.length && (
+        <label className="ai-chat-consult-product">
+          Sản phẩm quan tâm
+          <select
+            name="product_slug"
+            value={draft.product?.slug ?? ""}
+            onChange={(event) => {
+              const product = draft.choices?.find((item) => item.slug === event.target.value);
+              const base =
+                !draft.edited && draft.initialCode === product?.code ? (draft.initialSummary ?? message) : message;
+              const other = base
+                .split("\n")
+                .filter(
+                  (line) =>
+                    !line.startsWith("Sản phẩm:") &&
+                    (draft.edited || draft.initialCode === product?.code || line.startsWith("Nhu cầu:")),
+                )
+                .join("\n")
+                .trim();
+              onChange({
+                ...draft,
+                product,
+                message: [other, product && "Sản phẩm: " + product.code].filter(Boolean).join("\n").slice(0, 880),
+              });
+            }}
+          >
+            <option value="">Chưa chọn mã</option>
+            {draft.choices.map((item) => (
+              <option key={item.slug} value={item.slug}>
+                {item.code}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       <label className="trap" aria-hidden="true">
         Website công ty
@@ -128,27 +145,30 @@ function ChatConsultation({
             onChange={(event) => onChange({ ...draft, phone: event.target.value })}
           />
         </label>
-        <label>
-          Họ tên (tùy chọn)
-          <input
-            name="name"
-            autoComplete="name"
-            placeholder="Nhập họ tên"
-            maxLength={80}
-            value={name}
-            onChange={(event) => onChange({ ...draft, name: event.target.value })}
-          />
-        </label>
-        <label>
-          Khu vực (tùy chọn)
-          <input
-            name="area"
-            value={draft.area ?? ""}
-            onChange={(e) => onChange({ ...draft, area: e.target.value })}
-            maxLength={100}
-            placeholder="Tỉnh, thành phố"
-          />
-        </label>
+        <details className="chat-extra" open={openDetails} onToggle={(e) => setOpenDetails(e.currentTarget.open)}>
+          <summary>{openDetails ? "Họ tên và khu vực" : "Thêm họ tên, khu vực (tùy chọn)"}</summary>
+          <label>
+            Họ tên (tùy chọn)
+            <input
+              name="name"
+              autoComplete="name"
+              placeholder="Nhập họ tên"
+              maxLength={80}
+              value={name}
+              onChange={(event) => onChange({ ...draft, name: event.target.value })}
+            />
+          </label>
+          <label>
+            Khu vực (tùy chọn)
+            <input
+              name="area"
+              value={draft.area ?? ""}
+              onChange={(e) => onChange({ ...draft, area: e.target.value })}
+              maxLength={100}
+              placeholder="Tỉnh, thành phố"
+            />
+          </label>
+        </details>
         <label>
           <span>
             Lời nhắn <small>(không bắt buộc)</small>
@@ -647,8 +667,21 @@ export function AISupportChat({
           .filter(Boolean)
           .join("\n")
       : reply?.summary || maskChatIdentifiers(question).slice(0, 900);
+    const choices = new Map<string, ChatConsultationProduct>();
+    for (const item of [product, pageProduct]) if (item) choices.set(item.slug, item);
+    for (const turn of messages.slice(-10).reverse()) {
+      for (const source of turn.sources ?? []) {
+        if (source.product && source.href?.startsWith("/san-pham/")) {
+          const slug = source.href.slice("/san-pham/".length);
+          choices.set(slug, { slug, code: source.product.code });
+        }
+      }
+    }
     setConsultation({
       ...prior,
+      choices: [...choices.values()],
+      initialCode: product?.code,
+      initialSummary: note.replace(/^Khu vực:.*$/gm, "").trim(),
       submission: prior?.submission ?? newSubmissionId(),
       thread: session.current.threadId,
       visit: visit.current,

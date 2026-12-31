@@ -1,3 +1,4 @@
+import { ReportFilter } from "./chat-admin-nav";
 import Link from "next/link";
 import { insights } from "@/lib/chat-insights";
 
@@ -14,11 +15,13 @@ const labels: Record<string, string> = {
 const money = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 8 }) + " USD";
 const ratio = (a: number, b: number) =>
   b ? ((100 * a) / b).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" : "—";
-export async function ChatReport({ days, tab }: { days: number; tab: string }) {
+export async function ChatReport({ days, tab, filter }: { days: number; tab: string; filter: string }) {
   const data = await insights(days).catch(() => null);
   if (!data)
     return <p className="empty">Chưa tải được báo cáo chi tiết. Kiểm tra kết nối và cập nhật dữ liệu Chatbox.</p>;
   const { opens, stages: s, products, intents, formIntents, models, clicks, asks, ms } = data;
+  const rows = [...products].filter(([code]) => code.toLowerCase().includes(filter.toLowerCase()));
+  const needs = data.intentConversions.filter((v) => !filter || filter === v.key);
   const funnel = [
     ["Mở chat", opens],
     ["Đặt câu hỏi", s.ask.size],
@@ -46,7 +49,13 @@ export async function ChatReport({ days, tab }: { days: number; tab: string }) {
               scroll={false}
               className={"chip" + (n === days ? " active" : "")}
               aria-current={n === days ? "page" : undefined}
-              href={"/quan-tri/chatbox?muc=" + tab + "&ngay=" + n}
+              href={
+                "/quan-tri/chatbox?muc=" +
+                tab +
+                "&ngay=" +
+                n +
+                (filter ? "&loc=" + encodeURIComponent(filter) : "")
+              }
             >
               {n === 1 ? "Hôm nay" : n + " ngày"}
             </Link>
@@ -54,19 +63,22 @@ export async function ChatReport({ days, tab }: { days: number; tab: string }) {
         </nav>
       </div>
       <p className="dim">Theo giờ Việt Nam · Dữ liệu chi tiết tính từ khi bật báo cáo.</p>
+      {(tab === "san-pham" || tab === "nhu-cau") && (
+        <ReportFilter days={days} tab={tab} value={filter} labels={labels} />
+      )}
       {tab === "san-pham" ? (
-        products.size ? (
+        rows.length ? (
           <div className="chat-report-table">
             <table>
               <thead>
                 <tr>
-                  {["Mã", "Hỏi", "Xem thẻ", "Mở form", "Đã gửi"].map((label) => (
+                  {["Mã", "Hỏi", "Xem thẻ", "Mở form", "Đã gửi", "Phiên gửi / quan tâm"].map((label) => (
                     <th key={label}>{label}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {[...products]
+                {rows
                   .sort((a, b) => b[1].ask - a[1].ask || b[1].submit - a[1].submit)
                   .map(([code, p]) => (
                     <tr key={code}>
@@ -75,6 +87,12 @@ export async function ChatReport({ days, tab }: { days: number; tab: string }) {
                       <td data-label="Xem thẻ">{p.view}</td>
                       <td data-label="Mở form">{p.form}</td>
                       <td data-label="Đã gửi">{p.submit}</td>
+                      <td data-label="Phiên gửi / quan tâm">
+                        {ratio(
+                          data.productConversions.get(code)?.sent ?? 0,
+                          data.productConversions.get(code)?.total ?? 0,
+                        )}
+                      </td>
                     </tr>
                   ))}
               </tbody>
@@ -85,13 +103,18 @@ export async function ChatReport({ days, tab }: { days: number; tab: string }) {
         )
       ) : tab === "nhu-cau" ? (
         <>
-          {" "}
-          {formIntents.size > 0 && (
+          {needs.map((v) => (
+            <p key={v.key}>
+              <strong>{labels[v.key]}</strong> · {v.sent}/{v.total} phiên có gửi yêu cầu ({ratio(v.sent, v.total)})
+            </p>
+          ))}
+          {formIntents.size > 0 && !filter && (
             <p>Mở biểu mẫu · {[...formIntents].map(([k, n]) => labels[k] + " " + n).join(" · ")}</p>
           )}
           {asks ? (
             <>
               {[...intents]
+                .filter(([key]) => !filter || key === filter)
                 .sort((a, b) => b[1] - a[1])
                 .map(([key, n]) => (
                   <div className="report-line" key={key}>
@@ -161,8 +184,8 @@ export async function ChatReport({ days, tab }: { days: number; tab: string }) {
             </div>
           ))}
           <p className="dim">
-            Mỗi bước tính một lần mỗi phiên. Có thể mở form trực tiếp. Trạng thái liên hệ và chốt đơn theo yêu cầu
-            hiện tại.
+            Có {data.abandoned} phiên mở biểu mẫu nhưng chưa gửi. Mỗi bước tính một lần mỗi phiên. Có thể mở form
+            trực tiếp. Trạng thái liên hệ và chốt đơn theo yêu cầu hiện tại.
           </p>
           <p>
             Lượt bấm liên hệ · Gọi {clicks.phone} · Zalo {clicks.zalo} · Messenger {clicks.messenger}

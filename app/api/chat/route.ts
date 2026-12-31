@@ -103,7 +103,7 @@ export async function POST(request: Request) {
     const actions = answerActions({role:"assistant",content:message.answer,needsContact,sources},
       conversation?.contact==="declined" || conversation?.contact==="submitted",
       choices ?? (conversation?.pending==="animal" && !missed ? ["Lợn","Gà","Vịt"] : undefined));
-    const answer = (conversation?.misses===2 && needsContact && !invitedThisTurn ?
+    const answer = (conversation?.misses===2 && needsContact && !invitedThisTurn && message.answer.startsWith(fallback) ?
       "Mình vẫn chưa giải đáp đúng điều bạn cần. Bạn có thể nhờ đội tư vấn gọi lại hoặc nhắn trực tiếp." : message.answer).trim().slice(0, 1800);
     const state = conversation;
     if (state?.code && consultationProduct?.code === state.code) state.productSlug = consultationProduct.slug;

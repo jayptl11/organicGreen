@@ -89,3 +89,6 @@
 .chat-report-table td{display:flex;justify-content:space-between;background:#edf5ed;border-radius:9px;font-weight:700;border:none;}
 .chat-report-table td:before{content:attr(data-label);font-size:.84rem;font-weight:500}
 }
+.report-filter {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
+.report-filter input {min-width:0;flex:1 1 135px;padding:10px 12px;border:1px solid #cad9ca;border-radius:12px}
+@media(max-width:600px){.chat-report-table td:last-child{grid-column:1/-1}}

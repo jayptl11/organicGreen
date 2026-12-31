@@ -43,4 +43,7 @@ it("counts visits, taps, repeated model calls and requests independently", () =>
   ]).toEqual([1, 2, 1, 1, 1, 1, 1]);
   expect([...s.models.values()][0]).toMatchObject({ calls: 2, unknown: 2 });
   expect(s.products.get("WIN54")?.ask).toBe(2);
+  expect(s.productConversions.get("WIN54")).toEqual({ total: 1, sent: 1 });
+  expect(s.abandoned).toBe(0);
+  expect(s.intentConversions).toEqual([{ key: "price", total: 1, sent: 1 }]);
 });
