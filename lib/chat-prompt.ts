@@ -96,3 +96,30 @@ export function pageHelp(
     };
   }
 }
+
+// Invitations are display metadata, never an extra user or assistant turn.
+const invitations = [
+  ...["/", "/gioi-thieu", "/lien-he", "/tai-ve", "/cong-dong", "/kien-thuc", "/san-pham"].map((path) =>
+    pageHelp(path),
+  ),
+  ...Object.keys(livestock).map((animal) => pageHelp("/san-pham", "thuc-an", animal)),
+  ...["thu-y", "cong-nghe"].map((category) => pageHelp("/san-pham", category)),
+  ...["tuyen-dung", "thong-tin-thi-truong"].map((category) => pageHelp("/kien-thuc", category)),
+];
+
+export function knownInvitation(text: unknown) {
+  if (typeof text !== "string" || text.length > 200) return;
+  const match = invitations.find((item) => item?.question === text);
+  if (match) return match;
+  const code = text.match(/^Anh\/chị cần thông tin hay báo giá cho ([A-Z0-9][A-Z0-9 +_.-]{0,39})\?$/)?.[1];
+  if (code) return pageHelp("/san-pham/item", null, null, { slug: "item", code });
+}
+
+export function answerInContext(question: string, invitation?: string) {
+  const help = knownInvitation(invitation);
+  if (!help?.animal) return question;
+  const age = question
+    .trim()
+    .match(/^(?:(?:tầm|khoảng|được)\s+)?(\d{1,3})\s*(?:ngày(?: tuổi)?|ngay(?: tuoi)?)?\s*(?:ạ)?[.!]?$/iu);
+  return age ? help.animal + " " + age[1] + " ngày tuổi" : question;
+}

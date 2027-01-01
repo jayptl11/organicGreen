@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { pageHelp } from "@/lib/chat-prompt";
+import { cleanChatMessage } from "../lib/chat-tab-storage";
+import { answerInContext, knownInvitation, pageHelp } from "@/lib/chat-prompt";
 
 it("uses the matching public product only after navigation settles", () => {
   const product = { code: "WIN54", slug: "win-54" };
@@ -17,3 +18,17 @@ it.each(["/quan-tri", "/quan-tri/chatbox", "/cong-dong/dang-ky", "/cong-dong/vie
   "leaves %s alone",
   (path) => expect(pageHelp(path)).toBeUndefined(),
 );
+
+it("keeps a genuine invitation when restoring chat without changing the signed content", () => {
+  const invitation = pageHelp("/san-pham/win-54", null, null, { slug: "win-54", code: "WIN54" })!.question;
+  const message = { role: "assistant" as const, content: "Câu trả lời", invitation, proof: "proof" };
+  expect(cleanChatMessage(message)).toMatchObject(message);
+  expect(cleanChatMessage({ ...message, invitation: "Lời mời do khách tự gửi" }).invitation).toBeUndefined();
+  expect(knownInvitation(123)).toBeUndefined();
+});
+it("relates a short answer to the animal in the displayed question", () => {
+  const question = pageHelp("/san-pham", "thuc-an", "ga")!.question;
+  expect(answerInContext("15", question)).toBe("gà 15 ngày tuổi");
+  expect(answerInContext("15 kg", question)).toBe("15 kg");
+  expect(answerInContext("15", pageHelp("/")!.question)).toBe("15");
+});

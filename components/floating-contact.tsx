@@ -45,6 +45,7 @@ export function FloatingContact({
   const topic = help && pathname + "|" + help.question;
   const [prompt, setPrompt] = useState("");
   const [selected, setSelected] = useState("");
+  const lastShown = useRef("");
   const [hidden, setHidden] = useState(false);
   const prompted = useRef(new Set<string>());
   const muted = useRef(false);
@@ -90,7 +91,7 @@ export function FloatingContact({
     return () => document.removeEventListener("visibilitychange", sync);
   }, []);
   useEffect(() => {
-    if (!open) setSelected("");
+    if (topic && selected && selected !== topic) setSelected("");
     setPrompt("");
     if (
       !topic ||
@@ -103,10 +104,23 @@ export function FloatingContact({
     )
       return;
     try {
-      if (sessionStorage.getItem("og-chat-hints-muted") || sessionStorage.getItem("og-chat-last-hint") === topic)
+      if (sessionStorage.getItem("og-chat-hints-muted")) return;
+      if (sessionStorage.getItem("og-chat-last-hint") === topic) {
+        lastShown.current = topic;
         return;
+      }
     } catch {}
-    const timer = window.setTimeout(() => {
+    let lastScroll = 0;
+    const onScroll = () => {
+      lastScroll = performance.now();
+    };
+    const showWhenStill = () => {
+      const remaining = lastScroll + 1200 - performance.now();
+      if (remaining > 0) {
+        timer = window.setTimeout(showWhenStill, remaining);
+        return;
+      }
+      window.removeEventListener("scroll", onScroll);
       if (
         document.hidden ||
         document.querySelector(
@@ -114,32 +128,30 @@ export function FloatingContact({
         )
       )
         return;
+      lastShown.current = topic;
       setPrompt(topic);
       prompted.current.add(topic);
       try {
         sessionStorage.setItem("og-chat-last-hint", topic);
       } catch {}
-    }, 5500);
-    return () => clearTimeout(timer);
-  }, [topic, open, hidden, chatEnabled]);
-
-  useEffect(() => {
-    if (!prompt) return;
-    const initialY = window.scrollY;
-    const onScroll = () => {
-      if (Math.abs(window.scrollY - initialY) > 75 && !document.querySelector(".contact-invite:focus-within"))
-        setPrompt("");
     };
-    const timer = setTimeout(() => {
-      if (!document.querySelector(".contact-invite:is(:hover,:focus-within)")) setPrompt("");
-    }, 16000);
     window.addEventListener("scroll", onScroll, { passive: true });
+    let timer = window.setTimeout(showWhenStill, 5500);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("scroll", onScroll);
     };
+  }, [topic, open, hidden, chatEnabled]);
+
+  useEffect(() => {
+    if (!prompt) return;
+    const timer = window.setTimeout(() => {
+      if (!document.querySelector(".contact-invite:is(:hover,:focus-within)")) setPrompt("");
+    }, 16000);
+    return () => window.clearTimeout(timer);
   }, [prompt]);
   function dismiss() {
+    lastShown.current = "";
     muted.current = true;
     setPrompt("");
     try {
@@ -149,13 +161,17 @@ export function FloatingContact({
   function startChat(fromHint = false) {
     if (topic) {
       prompted.current.add(topic);
-      try {
-        sessionStorage.setItem("og-chat-last-hint", topic);
-      } catch {}
     }
-    setSelected(fromHint && topic ? topic : "");
+    setSelected(topic && (fromHint || lastShown.current === topic) ? topic : "");
     setPrompt("");
     setOpen(true);
+  }
+  function finishHint() {
+    setSelected("");
+    lastShown.current = "";
+    try {
+      if (sessionStorage.getItem("og-chat-last-hint") === topic) sessionStorage.removeItem("og-chat-last-hint");
+    } catch {}
   }
   const restoreLauncherFocus = useRef(false);
   const panel = useRef<HTMLElement>(null);
@@ -392,7 +408,7 @@ export function FloatingContact({
             <AISupportChat
               viewed={product}
               help={topic === selected ? help : undefined}
-              onHelpDone={() => setSelected("")}
+              onHelpDone={finishHint}
               open={open}
               enabled={chatEnabled}
               welcome={greeting || welcome}

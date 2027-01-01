@@ -1,3 +1,4 @@
+import { answerInContext } from "@/lib/chat-prompt";
 import { background, track, measureModel } from "@/lib/chat-insights";
 import { isOpenRouter } from "@/lib/ai-connections";
 import { answerActions } from "@/lib/chat-actions";
@@ -133,7 +134,7 @@ export async function POST(request: Request) {
           context: conversation,
           reply: {
             role: "assistant",
-            content: answer, actions,
+            content: answer, actions, ...(input.invitation && {invitation:input.invitation}),
             sources,
             needsContact,
             via,
@@ -234,7 +235,7 @@ export async function POST(request: Request) {
         sources: [],
         needsContact: false,
       });
-    const safeQuestion = maskChatIdentifiers(question);
+    const safeQuestion = maskChatIdentifiers(answerInContext(question, input.invitation));
     const awaitingArea = conversation.awaitingArea;
     delete conversation.awaitingArea;
     const providerMessages: ChatMessage[] = owner

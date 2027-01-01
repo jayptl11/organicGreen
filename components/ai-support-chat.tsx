@@ -3,7 +3,7 @@ import { ProductImageDisplay } from "./product-packaging";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight, CircleCheck, History, Phone, Send, ThumbsUp, ThumbsDown } from "lucide-react";
-import { useActionState, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useActionState, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { requestConsultation } from "@/app/actions";
 import type { PageHelp } from "@/lib/chat-prompt";
@@ -461,7 +461,6 @@ export function AISupportChat({
     event?.preventDefault();
     const content = suggestion ?? input.trim();
     if (!enabled || !content || !restored || busy.current || historyRequest.current) return;
-    onHelpDone?.();
     reading.current = false;
     setMore(false);
     setFinding(false);
@@ -483,6 +482,7 @@ export function AISupportChat({
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
+          invitation: help?.question,
           pageProductSlug: pageProduct?.slug,
           visit: visit.current || undefined,
           submitted: submitted && !expired,
@@ -516,6 +516,7 @@ export function AISupportChat({
       const reply: ChatDisplayMessage = {
         role: "assistant",
         content: data.answer,
+        invitation: help?.question,
         actions: data.actions,
         sources: data.sources,
         summary: data.summary,
@@ -525,6 +526,7 @@ export function AISupportChat({
         consultationProduct: data.consultationProduct,
       };
       const next = [...(data.contextReset ? [] : previous), { role: "user" as const, content }, reply];
+      onHelpDone?.();
       setMessages(signedIn || data.threadId ? next : next.slice(-24));
       if (data.threadId) {
         session.current = { threadId: data.threadId };
@@ -572,6 +574,7 @@ export function AISupportChat({
   }
 
   function resetConversation() {
+    onHelpDone?.();
     savedDraft.current = null;
     setSubmitted(false);
     try {
@@ -621,6 +624,7 @@ export function AISupportChat({
     void runHistory(async (signal) => {
       const detail = await fetchHistory<ChatHistoryDetail>({ id }, signal);
       if (signal.aborted) return;
+      onHelpDone?.();
       session.current = { threadId: detail.session.id };
       savedDraft.current = null;
       setSubmitted(wasSubmitted(id));
@@ -645,7 +649,6 @@ export function AISupportChat({
   }
 
   function openConsultation(reply = latestReply, product = reply?.consultationProduct) {
-    onHelpDone?.();
     record(
       "form",
       product?.slug,
@@ -849,7 +852,7 @@ export function AISupportChat({
               if (!reading.current) setMore(false);
             }}
           >
-            {!help && (
+            {!help && !messages[1]?.invitation && (
               <p>{pageProduct && !messages.length ? "Bạn muốn biết gì về " + pageProduct.code + "?" : welcome}</p>
             )}
             {restored && before !== undefined && (
@@ -864,126 +867,131 @@ export function AISupportChat({
             )}
             {restored &&
               messages.map((message, index) => (
-                <div key={index} className={`ai-chat-message ${message.role}`}>
-                  <p>
-                    {message.sources?.some((s) => s.product)
-                      ? message.content
-                          .replace(/^• .*\n?/gm, "")
-                          .replace(/\n{3,}/g, "\n\n")
-                          .trim()
-                      : message.role === "assistant"
+                <Fragment key={index}>
+                  {message.role === "user" && messages[index + 1]?.invitation && (
+                    <p className="chat-page-question">{messages[index + 1].invitation}</p>
+                  )}
+                  <div className={`ai-chat-message ${message.role}`}>
+                    <p>
+                      {message.sources?.some((s) => s.product)
                         ? message.content
-                            .replace(
-                              "Bạn có thể bấm Để lại thông tin để đội tư vấn gọi lại.",
-                              "Bạn muốn đội tư vấn gọi lại để báo chi tiết không?",
-                            )
-                            .replace(/Để lại thông tin/gi, "Nhờ gọi lại")
-                        : message.content}
-                  </p>
-                  {message === latestReply && showContact && !error && contactLinks}
-                  {message !== latestReply && !quiet && chatActions(message, submitted).consult && (
-                    <div className="chat-actions">
-                      <button type="button" disabled={pending} onClick={() => openConsultation(message)}>
-                        Nhờ gọi lại
-                      </button>
-                    </div>
-                  )}
-                  {message === latestReply && !pending && !input && !error && actions.options.length > 0 && (
-                    <div className="chat-actions">
-                      <div className="chat-action-row">
-                        {actions.options.map((label) => (
-                          <button type="button" key={label} onClick={() => void send(undefined, label)}>
-                            {label}
-                          </button>
-                        ))}
+                            .replace(/^• .*\n?/gm, "")
+                            .replace(/\n{3,}/g, "\n\n")
+                            .trim()
+                        : message.role === "assistant"
+                          ? message.content
+                              .replace(
+                                "Bạn có thể bấm Để lại thông tin để đội tư vấn gọi lại.",
+                                "Bạn muốn đội tư vấn gọi lại để báo chi tiết không?",
+                              )
+                              .replace(/Để lại thông tin/gi, "Nhờ gọi lại")
+                          : message.content}
+                    </p>
+                    {message === latestReply && showContact && !error && contactLinks}
+                    {message !== latestReply && !quiet && chatActions(message, submitted).consult && (
+                      <div className="chat-actions">
+                        <button type="button" disabled={pending} onClick={() => openConsultation(message)}>
+                          Nhờ gọi lại
+                        </button>
                       </div>
-                    </div>
-                  )}
-                  {message.sources?.length ? (
-                    <ul aria-label="Nguồn tham khảo">
-                      {message.sources
-                        .filter(
-                          (source) =>
-                            !(
-                              (message === latestReply && showContact && isChatActionSource(source)) ||
-                              /mở form|gửi yêu cầu tư vấn/i.test(source.title)
-                            ),
-                        )
-                        .map((source, sourceIndex) => (
-                          <li key={sourceIndex}>
-                            {source.product && source.href ? (
-                              <div className="chat-item">
-                                <div className="chat-product">
-                                  {source.product.image && (
-                                    <span className="chat-product-art">
-                                      <ProductImageDisplay
-                                        image={source.product.image}
-                                        code={source.product.code}
-                                        thumbnail
-                                        lazy
-                                      />
-                                    </span>
-                                  )}
-                                  <span>
-                                    <strong>{source.product.code}</strong>
-                                    <small>{source.product.stage}</small>
-                                    {source.product.reason && (
-                                      <small className="chat-reason">{source.product.reason}</small>
+                    )}
+                    {message === latestReply && !pending && !input && !error && actions.options.length > 0 && (
+                      <div className="chat-actions">
+                        <div className="chat-action-row">
+                          {actions.options.map((label) => (
+                            <button type="button" key={label} onClick={() => void send(undefined, label)}>
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {message.sources?.length ? (
+                      <ul aria-label="Nguồn tham khảo">
+                        {message.sources
+                          .filter(
+                            (source) =>
+                              !(
+                                (message === latestReply && showContact && isChatActionSource(source)) ||
+                                /mở form|gửi yêu cầu tư vấn/i.test(source.title)
+                              ),
+                          )
+                          .map((source, sourceIndex) => (
+                            <li key={sourceIndex}>
+                              {source.product && source.href ? (
+                                <div className="chat-item">
+                                  <div className="chat-product">
+                                    {source.product.image && (
+                                      <span className="chat-product-art">
+                                        <ProductImageDisplay
+                                          image={source.product.image}
+                                          code={source.product.code}
+                                          thumbnail
+                                          lazy
+                                        />
+                                      </span>
                                     )}
-                                  </span>
-                                </div>
-                                <div className="chat-actions chat-action-row">
-                                  <Link
-                                    href={source.href}
-                                    onClick={() => {
-                                      record("view", source.href?.slice("/san-pham/".length));
-                                      onNavigate?.();
-                                    }}
-                                  >
-                                    Xem sản phẩm
-                                  </Link>
-                                  {!quiet && (
-                                    <button
-                                      type="button"
-                                      className="chat-primary"
-                                      disabled={pending}
-                                      aria-label={"Nhận tư vấn " + source.product.code}
-                                      onClick={() =>
-                                        openConsultation(message, {
-                                          code: source.product!.code,
-                                          slug: source.href!.slice("/san-pham/".length),
-                                        })
-                                      }
+                                    <span>
+                                      <strong>{source.product.code}</strong>
+                                      <small>{source.product.stage}</small>
+                                      {source.product.reason && (
+                                        <small className="chat-reason">{source.product.reason}</small>
+                                      )}
+                                    </span>
+                                  </div>
+                                  <div className="chat-actions chat-action-row">
+                                    <Link
+                                      href={source.href}
+                                      onClick={() => {
+                                        record("view", source.href?.slice("/san-pham/".length));
+                                        onNavigate?.();
+                                      }}
                                     >
-                                      Nhận tư vấn
-                                    </button>
-                                  )}
+                                      Xem sản phẩm
+                                    </Link>
+                                    {!quiet && (
+                                      <button
+                                        type="button"
+                                        className="chat-primary"
+                                        disabled={pending}
+                                        aria-label={"Nhận tư vấn " + source.product.code}
+                                        onClick={() =>
+                                          openConsultation(message, {
+                                            code: source.product!.code,
+                                            slug: source.href!.slice("/san-pham/".length),
+                                          })
+                                        }
+                                      >
+                                        Nhận tư vấn
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
-                            ) : source.href && /^https:\/\//i.test(source.href) ? (
-                              <a href={source.href} target="_blank" rel="noopener noreferrer">
-                                {source.title}
-                              </a>
-                            ) : source.href && /^(?:tel|mailto):/i.test(source.href) ? (
-                              <a href={source.href}>{source.title}</a>
-                            ) : source.href ? (
-                              <Link href={source.href} onClick={onNavigate}>
-                                {source.title}
-                              </Link>
-                            ) : (
-                              <span>Tài liệu · {source.title}</span>
-                            )}
-                          </li>
-                        ))}
-                    </ul>
-                  ) : null}
-                  {message.eventId && <ChatRating key={message.eventId} id={message.eventId} />}
-                </div>
+                              ) : source.href && /^https:\/\//i.test(source.href) ? (
+                                <a href={source.href} target="_blank" rel="noopener noreferrer">
+                                  {source.title}
+                                </a>
+                              ) : source.href && /^(?:tel|mailto):/i.test(source.href) ? (
+                                <a href={source.href}>{source.title}</a>
+                              ) : source.href ? (
+                                <Link href={source.href} onClick={onNavigate}>
+                                  {source.title}
+                                </Link>
+                              ) : (
+                                <span>Tài liệu · {source.title}</span>
+                              )}
+                            </li>
+                          ))}
+                      </ul>
+                    ) : null}
+                    {message.eventId && <ChatRating key={message.eventId} id={message.eventId} />}
+                  </div>
+                </Fragment>
               ))}
 
+            {help && <p className="chat-page-question">{help.question}</p>}
             {restored && (!messages.length || help || finding) && !pending && !input && !error && (
               <>
-                {help && <p className="chat-page-question">{help.question}</p>}
                 <div className="chat-shortcuts">
                   {finding || help?.kind === "choose" ? (
                     <>
@@ -1195,7 +1203,6 @@ export function AISupportChat({
                 value={restored ? input : ""}
                 disabled={!restored}
                 onChange={(event) => {
-                  onHelpDone?.();
                   setInput(event.target.value);
                 }}
                 maxLength={1000}

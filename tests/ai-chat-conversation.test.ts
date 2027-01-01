@@ -32,11 +32,11 @@ function visitor() {
   let session: string | undefined;
   let context: string | undefined;
   const history: { role: "user" | "assistant"; content: string; proof?: string }[] = [];
-  const send = async (content: string, options: { pageProductSlug?:string; token?: string; newContext?: boolean; cookie?: string; submitted?: boolean; withHistory?: boolean } = {}) => {
+  const send = async (content: string, options: { invitation?:string; pageProductSlug?:string; token?: string; newContext?: boolean; cookie?: string; submitted?: boolean; withHistory?: boolean } = {}) => {
     const cookie = options.cookie ?? session;
     const response = await POST(new Request("https://og.example.invalid/api/chat", { method: "POST",
       headers: { "Content-Type": "application/json", ...(cookie ? { cookie: `og_ai_session=${cookie}` } : {}) },
-      body: JSON.stringify({ submitted:options.submitted, pageProductSlug:options.pageProductSlug, messages: [...(options.withHistory ? history.slice(-10) : []), { role: "user", content }],
+      body: JSON.stringify({ submitted:options.submitted, invitation:options.invitation, pageProductSlug:options.pageProductSlug, messages: [...(options.withHistory ? history.slice(-10) : []), { role: "user", content }],
         conversation: options.newContext ? undefined : options.token ?? context }) }));
     session = response.headers.get("set-cookie")?.match(/og_ai_session=([^;]+)/)?.[1] ?? cookie;
     const body = await response.json() as ResponseBody;
@@ -61,6 +61,14 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 
 describe("Organic Green conversations", () => {
+  it("accepts a day count in response to a proactive animal prompt",async()=>{
+    const {send}=visitor();
+    const result=await send("10",{invitation:"Đàn gà bao nhiêu ngày tuổi rồi? Mình giúp chọn cám nhé."});
+    expect(result.state?.species?.key).toBe("ga");
+    expect(result.state?.age?.value).toBe(10);
+    expect(result.sources?.some(s=>s.href==="/san-pham/win-54")).toBe(true);
+    expect(askAI).not.toHaveBeenCalled();
+  });
   it.each(["gà", "lợn", "vịt"])("guides the visitor from a page suggestion to %s feed without a model call", async animal=>{
     const {send}=visitor();
     const result=await send("Chọn thức ăn cho "+animal);
