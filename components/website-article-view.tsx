@@ -17,7 +17,7 @@ export function WebsiteArticleView({ article, shareable = false }: { article: We
   const duplicateArchiveBanner = article.legacy && imageCount === 1 && body.length < 1800;
   const showCover = article.image && !body.includes(`src="${article.image}"`) && !duplicateArchiveBanner;
 
-  return <article className="og-public og-knowledge">
+  return <article className="og-public og-knowledge" data-chat-section={article.category}>
     <div className="og-public-wrap og-public-section legacy-reading">
       <Breadcrumb items={[[categoryUrl, categoryName], [null, "Bài viết"]]} />
       <div className="legacy-article-card">

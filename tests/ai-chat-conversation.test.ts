@@ -61,6 +61,13 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 
 describe("Organic Green conversations", () => {
+  it.each(["gà", "lợn", "vịt"])("guides the visitor from a page suggestion to %s feed without a model call", async animal=>{
+    const {send}=visitor();
+    const result=await send("Chọn thức ăn cho "+animal);
+    expect(result.answer).toContain("ngày tuổi");
+    expect(result.needsContact).toBe(false);
+    expect(askAI).not.toHaveBeenCalled();
+  });
   it("checks the current product on the server and lets explicit codes win",async()=>{
     const {send}=visitor();
     await send("1101S");

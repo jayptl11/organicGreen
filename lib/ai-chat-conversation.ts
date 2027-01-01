@@ -29,7 +29,7 @@ const sameSpecies = (a: ChatConversation["species"], b: ChatConversation["specie
 
 const units = "ngay(?: tuoi)?|tuan(?: tuoi)?|thang(?: tuoi)?|tuoi|kg|gam|g|ky|ki|can";
 const measure = new RegExp(`(?<![a-z0-9.,+\\-])([0-9]+(?:[.,][0-9]+)?)\\s*(${units})(?![a-z0-9])`, "g");
-const feedQuestion = /\b(an (?:gi|cam gi|(?:loai|cam) nao)|dung gi|nen (?:an|dung|chon|mua)|chon cam|phu hop|cho an gi|thuc an nao|cam nao|san pham nao)\b/;
+const feedQuestion = /\b(an (?:gi|cam gi|(?:loai|cam) nao)|dung gi|nen (?:an|dung|chon|mua)|(?:chon|tim) (?:cam|thuc an|san pham)|phu hop|cho an gi|thuc an nao|cam nao|san pham nao)\b/;
 const newChoice = /\b(?:ma|loai|san pham) (?:nao )?khac\b|\bcon (?:ma|loai|san pham) nao\b/;
 const stockCount = /\b\d+\s+con\b/;
 const listQuestion = /\b(?:co|ban|xem|liet ke|danh muc|gom)\b.*\b(?:thuc an|cam|san pham|ma|loai)\b|\b(?:thuc an|cam|san pham|loai) nao (?:cho|danh cho)\b/;

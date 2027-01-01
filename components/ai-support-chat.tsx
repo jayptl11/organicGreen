@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, CircleCheck, History, Phone, Send, ThumbsUp, Thu
 import { useActionState, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { requestConsultation } from "@/app/actions";
+import type { PageHelp } from "@/lib/chat-prompt";
 import { chatActions, isChatActionSource } from "@/lib/chat-actions";
 import { maskChatIdentifiers, type PublicChatContacts } from "@/lib/chat-privacy";
 import type { ChatConsultationProduct, ChatPhone, ChatSource } from "@/lib/ai-config";
@@ -219,6 +220,9 @@ function newSubmissionId() {
 
 export function AISupportChat({
   open,
+  viewed,
+  help,
+  onHelpDone,
   enabled = true,
   welcome,
   phones,
@@ -228,6 +232,9 @@ export function AISupportChat({
   onNavigate,
 }: {
   open: boolean;
+  viewed?: ChatConsultationProduct;
+  help?: PageHelp;
+  onHelpDone?: () => void;
   enabled?: boolean;
   welcome: string;
   phones: ChatPhone[];
@@ -256,6 +263,9 @@ export function AISupportChat({
   const markSubmitted = useCallback(() => {
     savedDraft.current = null;
     setSubmitted(true);
+    try {
+      sessionStorage.setItem("og-chat-hints-muted", "1");
+    } catch {}
     try {
       sessionStorage.setItem(
         "og-chat-sent-" + (session.current.threadId || "guest"),
@@ -291,7 +301,6 @@ export function AISupportChat({
   const visit = useRef("");
   const reading = useRef(false);
   const [more, setMore] = useState(false);
-  const [viewed, setViewed] = useState<ChatConsultationProduct>();
   const [dismissed, setDismissed] = useState("");
   const [finding, setFinding] = useState(false);
   const pageProduct =
@@ -300,23 +309,6 @@ export function AISupportChat({
     setDismissed("");
     setFinding(false);
   }, [pathname]);
-  useEffect(() => {
-    if (!open || !pathname.startsWith("/san-pham/")) return;
-    const read = () => {
-      const el = document.querySelector<HTMLElement>("[data-chat-code][data-chat-slug]");
-      const code = el?.dataset.chatCode,
-        slug = el?.dataset.chatSlug;
-      if (!code || !slug || pathname !== "/san-pham/" + slug) return false;
-      setViewed({ code, slug });
-      return true;
-    };
-    if (read()) return;
-    const observer = new MutationObserver(() => {
-      if (read()) observer.disconnect();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, [open, pathname]);
   function record(kind: string, slug?: string, intent?: string) {
     if (!visit.current) return;
     void fetch("/api/chat/event", {
@@ -463,12 +455,13 @@ export function AISupportChat({
         } else setMore(false);
       }
     }
-  }, [messages, pending, outgoingMessage, error, open, consultation, historyOpen]);
+  }, [messages, pending, outgoingMessage, error, open, consultation, historyOpen, restored, help?.question]);
 
   async function send(event?: FormEvent<HTMLFormElement>, suggestion?: string) {
     event?.preventDefault();
     const content = suggestion ?? input.trim();
     if (!enabled || !content || !restored || busy.current || historyRequest.current) return;
+    onHelpDone?.();
     reading.current = false;
     setMore(false);
     setFinding(false);
@@ -515,6 +508,11 @@ export function AISupportChat({
       };
       if (!response.ok || !data.answer) throw new Error(data.error || "Chưa nhận được phản hồi.");
       if (controller.signal.aborted) return;
+      if (data.actions?.some((a) => a.type === "QUIET")) {
+        try {
+          sessionStorage.setItem("og-chat-hints-muted", "1");
+        } catch {}
+      }
       const reply: ChatDisplayMessage = {
         role: "assistant",
         content: data.answer,
@@ -647,6 +645,7 @@ export function AISupportChat({
   }
 
   function openConsultation(reply = latestReply, product = reply?.consultationProduct) {
+    onHelpDone?.();
     record(
       "form",
       product?.slug,
@@ -827,7 +826,14 @@ export function AISupportChat({
               <span>
                 Đang xem <strong>{pageProduct.code}</strong>
               </span>
-              <button type="button" onClick={() => setDismissed(pathname)} aria-label="Bỏ sản phẩm đang xem">
+              <button
+                type="button"
+                onClick={() => {
+                  setDismissed(pathname);
+                  onHelpDone?.();
+                }}
+                aria-label="Bỏ sản phẩm đang xem"
+              >
                 ×
               </button>
             </div>
@@ -843,73 +849,8 @@ export function AISupportChat({
               if (!reading.current) setMore(false);
             }}
           >
-            <p>{pageProduct && !messages.length ? "Bạn muốn biết gì về " + pageProduct.code + "?" : welcome}</p>
-            {restored && !messages.length && !pending && !input && (
-              <div className="chat-shortcuts">
-                {finding ? (
-                  <>
-                    {["Lợn", "Gà", "Vịt"].map((animal) => (
-                      <button type="button" key={animal} onClick={() => void send(undefined, animal)}>
-                        {animal}
-                      </button>
-                    ))}
-                    <button type="button" onClick={() => setFinding(false)}>
-                      Quay lại
-                    </button>
-                  </>
-                ) : pageProduct ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => void send(undefined, pageProduct.code + " dùng cho con gì?")}
-                    >
-                      Hỏi về {pageProduct.code}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openConsultation(
-                          { role: "assistant", content: "", summary: "Nhu cầu: Báo giá" },
-                          pageProduct,
-                        )
-                      }
-                    >
-                      Nhận báo giá
-                    </button>
-                    <button type="button" onClick={() => void send(undefined, "So sánh " + pageProduct.code)}>
-                      So sánh
-                    </button>
-                    <button type="button" onClick={() => openConsultation(undefined, pageProduct)}>
-                      Nhờ gọi lại
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button type="button" onClick={() => setFinding(true)}>
-                      Tìm thức ăn
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openConsultation({ role: "assistant", content: "", summary: "Nhu cầu: Báo giá" })
-                      }
-                    >
-                      Nhận báo giá
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openConsultation({ role: "assistant", content: "", summary: "Nhu cầu: Đăng ký đại lý" })
-                      }
-                    >
-                      Đăng ký đại lý
-                    </button>
-                    <button type="button" onClick={() => openConsultation()}>
-                      Nhờ gọi lại
-                    </button>
-                  </>
-                )}
-              </div>
+            {!help && (
+              <p>{pageProduct && !messages.length ? "Bạn muốn biết gì về " + pageProduct.code + "?" : welcome}</p>
             )}
             {restored && before !== undefined && (
               <button
@@ -1039,6 +980,177 @@ export function AISupportChat({
                   {message.eventId && <ChatRating key={message.eventId} id={message.eventId} />}
                 </div>
               ))}
+
+            {restored && (!messages.length || help || finding) && !pending && !input && !error && (
+              <>
+                {help && <p className="chat-page-question">{help.question}</p>}
+                <div className="chat-shortcuts">
+                  {finding || help?.kind === "choose" ? (
+                    <>
+                      {["Lợn", "Gà", "Vịt"].map((animal) => (
+                        <button type="button" key={animal} onClick={() => void send(undefined, animal)}>
+                          {animal}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFinding(false);
+                          onHelpDone?.();
+                        }}
+                      >
+                        Quay lại
+                      </button>
+                    </>
+                  ) : help?.kind === "animal" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void send(undefined, "Có thức ăn nào cho " + help.animal + "?")}
+                      >
+                        Xem các loại cám
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void send(undefined, "Chọn thức ăn cho " + help.animal)}
+                      >
+                        Theo giai đoạn
+                      </button>
+                      <button type="button" onClick={() => setFinding(true)}>
+                        Chọn con khác
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openConsultation({
+                            role: "assistant",
+                            content: "",
+                            summary: "Tư vấn thức ăn cho " + help.animal,
+                          })
+                        }
+                      >
+                        Nhờ gọi lại
+                      </button>
+                    </>
+                  ) : help?.kind === "install" ? (
+                    <>
+                      {["Android", "iPhone"].map((os) => (
+                        <button
+                          key={os}
+                          type="button"
+                          onClick={() => void send(undefined, "Cách cài ứng dụng trên " + os + "?")}
+                        >
+                          {os}
+                        </button>
+                      ))}
+                    </>
+                  ) : help?.kind === "community" ? (
+                    <>
+                      <button type="button" onClick={() => setFinding(true)}>
+                        Tìm thức ăn
+                      </button>
+                      {!signedIn && (
+                        <Link href="/cong-dong/dang-ky" onClick={onNavigate}>
+                          Đăng ký Cộng đồng
+                        </Link>
+                      )}
+                      <button type="button" onClick={() => void send(undefined, "Liên hệ đội tư vấn")}>
+                        Liên hệ tư vấn
+                      </button>
+                    </>
+                  ) : help?.kind === "contact" ? (
+                    <>
+                      {phones.map(({ number, href }) => (
+                        <a key={href} href={href} onClick={() => record("phone")}>
+                          Gọi {number}
+                        </a>
+                      ))}
+                      {zalo && (
+                        <a href={zalo} onClick={() => record("zalo")} target="_blank" rel="noopener noreferrer">
+                          Nhắn Zalo
+                        </a>
+                      )}
+                      {messenger && (
+                        <a
+                          href={messenger}
+                          onClick={() => record("messenger")}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Messenger
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openConsultation({
+                            role: "assistant",
+                            content: "",
+                            summary: help.topic ?? "Nhờ đội tư vấn gọi lại",
+                          })
+                        }
+                      >
+                        Nhờ gọi lại
+                      </button>
+                    </>
+                  ) : pageProduct ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void send(undefined, pageProduct.code + " dùng cho con gì?")}
+                      >
+                        Hỏi về {pageProduct.code}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openConsultation(
+                            { role: "assistant", content: "", summary: "Nhu cầu: Báo giá" },
+                            pageProduct,
+                          )
+                        }
+                      >
+                        Nhận báo giá
+                      </button>
+                      <button type="button" onClick={() => void send(undefined, "So sánh " + pageProduct.code)}>
+                        So sánh
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openConsultation({ role: "assistant", content: "" }, pageProduct)}
+                      >
+                        Nhờ gọi lại
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => setFinding(true)}>
+                        Tìm thức ăn
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openConsultation({ role: "assistant", content: "", summary: "Nhu cầu: Báo giá" })
+                        }
+                      >
+                        Nhận báo giá
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openConsultation({ role: "assistant", content: "", summary: "Nhu cầu: Đăng ký đại lý" })
+                        }
+                      >
+                        Đăng ký đại lý
+                      </button>
+                      <button type="button" onClick={() => openConsultation()}>
+                        Nhờ gọi lại
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
             {restored && outgoingMessage && (
               <div className="ai-chat-message user">
                 <p>{outgoingMessage}</p>
@@ -1082,7 +1194,10 @@ export function AISupportChat({
                 id="ai-chat-question"
                 value={restored ? input : ""}
                 disabled={!restored}
-                onChange={(event) => setInput(event.target.value)}
+                onChange={(event) => {
+                  onHelpDone?.();
+                  setInput(event.target.value);
+                }}
                 maxLength={1000}
                 placeholder="Nhập câu hỏi của bạn…"
               />
@@ -1096,7 +1211,7 @@ export function AISupportChat({
               </button>
             </form>
           )}
-          {messages.length > 0 && !quiet && !inline && !error && (
+          {messages.length > 0 && !help && !quiet && !inline && !error && (
             <div className="floating-chat-links">
               <button
                 ref={consultationButton}
